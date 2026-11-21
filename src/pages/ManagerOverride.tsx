@@ -146,7 +146,9 @@ export default function ManagerOverridePage() {
           <Shield className="h-5 w-5" />
         </div>
         <div>
-          <PageTitle>Manager <span className="text-gradient">Override</span></PageTitle>
+          <PageTitle>
+            Manager <span className="text-gradient">Override</span>
+          </PageTitle>
           <p className="text-sm text-muted-foreground">
             Grant temporary edit access to users for specific products
           </p>
@@ -213,7 +215,9 @@ export default function ManagerOverridePage() {
               onValueChange={setSelectedSubProduct}
             >
               <SelectTrigger>
-                <SelectValue placeholder={selectedProduct ? "Select sub product" : "Select a product first"} />
+                <SelectValue
+                  placeholder={selectedProduct ? "Select sub product" : "Select a product first"}
+                />
               </SelectTrigger>
               <SelectContent>
                 {productSubProducts.length === 0 && (
@@ -231,11 +235,7 @@ export default function ManagerOverridePage() {
           </div>
           <div>
             <Label>Target Date</Label>
-            <Input
-              type="date"
-              value={targetDate}
-              onChange={(e) => setTargetDate(e.target.value)}
-            />
+            <Input type="date" value={targetDate} onChange={(e) => setTargetDate(e.target.value)} />
           </div>
           <div>
             <Label>Expires in (hours)</Label>

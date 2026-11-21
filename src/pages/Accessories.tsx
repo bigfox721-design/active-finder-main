@@ -59,7 +59,9 @@ export default function Accessories() {
     if (error) return toast.error(error.message);
     toast.success(`Added ${n}`);
     logActivity.mutate({ action: "accessory_created", description: `Accessory "${n}" created` });
-    setName(""); setCode(""); setUnit("pcs");
+    setName("");
+    setCode("");
+    setUnit("pcs");
     refresh();
   };
 
@@ -95,10 +97,10 @@ export default function Accessories() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">Accessories <span className="text-gradient">Catalog</span></h1>
-      <p className="text-muted-foreground text-sm mb-6">
-        Manage accessories, codes, and units.
-      </p>
+      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+        Accessories <span className="text-gradient">Catalog</span>
+      </h1>
+      <p className="text-muted-foreground text-sm mb-6">Manage accessories, codes, and units.</p>
 
       <Card className="glass rounded-2xl p-6">
         <form onSubmit={add} className="flex flex-col sm:flex-row gap-2 mb-4">
@@ -122,36 +124,105 @@ export default function Accessories() {
             maxLength={20}
             className="sm:max-w-[140px]"
           />
-          <Button type="submit" disabled={role?.role !== "manager"} className="bg-gradient-primary text-primary-foreground">
-            {<><Plus className="h-4 w-4 mr-1" /> Add</>}
+          <Button
+            type="submit"
+            disabled={role?.role !== "manager"}
+            className="bg-gradient-primary text-primary-foreground"
+          >
+            {
+              <>
+                <Plus className="h-4 w-4 mr-1" /> Add
+              </>
+            }
           </Button>
         </form>
 
         <ul className="space-y-2">
           {accessories.map((a) => (
-            <li key={a.id} className="flex items-center justify-between gap-2 p-3 rounded-lg bg-secondary/40">
+            <li
+              key={a.id}
+              className="flex items-center justify-between gap-2 p-3 rounded-lg bg-secondary/40"
+            >
               {editingId === a.id ? (
                 <>
                   <div className="flex-1 flex flex-col sm:flex-row gap-2">
-                    <Input autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} maxLength={60} onKeyDown={(e) => { if (e.key === "Enter") saveEdit(a.id); if (e.key === "Escape") cancelEdit(); }} className="h-9" />
-                    <Input value={editingCode} onChange={(e) => setEditingCode(e.target.value)} maxLength={40} placeholder="Code" onKeyDown={(e) => { if (e.key === "Enter") saveEdit(a.id); if (e.key === "Escape") cancelEdit(); }} className="h-9 sm:max-w-[160px]" />
-                    <Input value={editingUnit} onChange={(e) => setEditingUnit(e.target.value)} maxLength={20} placeholder="Unit" onKeyDown={(e) => { if (e.key === "Enter") saveEdit(a.id); if (e.key === "Escape") cancelEdit(); }} className="h-9 sm:max-w-[120px]" />
+                    <Input
+                      autoFocus
+                      value={editingName}
+                      onChange={(e) => setEditingName(e.target.value)}
+                      maxLength={60}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEdit(a.id);
+                        if (e.key === "Escape") cancelEdit();
+                      }}
+                      className="h-9"
+                    />
+                    <Input
+                      value={editingCode}
+                      onChange={(e) => setEditingCode(e.target.value)}
+                      maxLength={40}
+                      placeholder="Code"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEdit(a.id);
+                        if (e.key === "Escape") cancelEdit();
+                      }}
+                      className="h-9 sm:max-w-[160px]"
+                    />
+                    <Input
+                      value={editingUnit}
+                      onChange={(e) => setEditingUnit(e.target.value)}
+                      maxLength={20}
+                      placeholder="Unit"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") saveEdit(a.id);
+                        if (e.key === "Escape") cancelEdit();
+                      }}
+                      className="h-9 sm:max-w-[120px]"
+                    />
                   </div>
                   <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => saveEdit(a.id)} disabled={role?.role !== "manager"}><Check className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" onClick={cancelEdit}><X className="h-4 w-4" /></Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => saveEdit(a.id)}
+                      disabled={role?.role !== "manager"}
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                    <Button size="icon" variant="ghost" onClick={cancelEdit}>
+                      <X className="h-4 w-4" />
+                    </Button>
                   </div>
                 </>
               ) : (
                 <>
                   <span className="font-medium flex items-center gap-2">
                     {a.name}
-                    {a.code && <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-mono">{a.code}</span>}
+                    {a.code && (
+                      <span className="text-xs px-2 py-0.5 rounded bg-primary/10 text-primary font-mono">
+                        {a.code}
+                      </span>
+                    )}
                     <span className="text-xs text-muted-foreground">· {a.unit}</span>
                   </span>
                   <div className="flex gap-1">
-                    <Button size="icon" variant="ghost" onClick={() => startEdit(a)} disabled={role?.role !== "manager"}><Pencil className="h-4 w-4" /></Button>
-                    <Button size="icon" variant="ghost" onClick={() => remove(a.id)} disabled={role?.role !== "manager"} className="text-destructive hover:text-destructive"><Trash2 className="h-4 w-4" /></Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => startEdit(a)}
+                      disabled={role?.role !== "manager"}
+                    >
+                      <Pencil className="h-4 w-4" />
+                    </Button>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => remove(a.id)}
+                      disabled={role?.role !== "manager"}
+                      className="text-destructive hover:text-destructive"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
                 </>
               )}

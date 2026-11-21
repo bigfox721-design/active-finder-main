@@ -23,8 +23,6 @@ const STORAGE_KEY = "selected_branch_id";
 
 export const BranchProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
-  // Remember the selected branch per logged-in account, so two users testing
-  // in the same browser don't share one branch selection.
   const storageKey = user?.id ? `${STORAGE_KEY}_${user.id}` : STORAGE_KEY;
 
   const readStored = () =>
@@ -36,7 +34,6 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
     if (typeof window !== "undefined") window.localStorage.setItem(storageKey, id);
   };
 
-  // When the logged-in user changes, load that user's branch preference.
   useEffect(() => {
     setBranchIdState(readStored());
   }, [storageKey]);
@@ -47,6 +44,24 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
       const { data, error } = await supabase.from("branches").select("*").order("name");
       if (error) throw error;
       return data as Branch[];
+    },
+  });
+
+  const { data: userRole } = useQuery({
+    queryKey: ["user-role", user?.id],
+    enabled: !!user?.id,
+    queryFn: async () => {
+      const { data } = await supabase.from("users").select("role").eq("id", user!.id).single();
+      return data?.role as string | null;
+    },
+  });
+
+  const { data: dbBranchId } = useQuery({
+    queryKey: ["user-branch-id", user?.id],
+    enabled: !!user?.id && userRole !== "manager",
+    queryFn: async () => {
+      const { data } = await supabase.from("users").select("branch_id").eq("id", user!.id).single();
+      return data?.branch_id as string | null;
     },
   });
 
@@ -67,8 +82,12 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
     safeSet(id);
   };
 
+  const effectiveBranchId = userRole === "manager" ? branchId : (dbBranchId ?? branchId);
+
   return (
-    <BranchCtx.Provider value={{ branchId, setBranchId, branches, loading: isLoading }}>
+    <BranchCtx.Provider
+      value={{ branchId: effectiveBranchId, setBranchId, branches, loading: isLoading }}
+    >
       {children}
     </BranchCtx.Provider>
   );

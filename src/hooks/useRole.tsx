@@ -27,9 +27,25 @@ export const RoleProvider = ({ children }: { children: ReactNode }) => {
     queryFn: async (): Promise<AppUser | null> => {
       if (!user) return null;
 
-      // First try to get role from auth user metadata (set during signup)
+      // Primary source of truth: public.users table (manager controls roles here)
+      const { data, error } = await (supabase as any)
+        .from("users")
+        .select("id, name, email, role")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (data) {
+        return data as AppUser;
+      }
+
+      // Fallback: auth user metadata (set during signup)
       const metaRole = user.user_metadata?.role as string | undefined;
-      if (metaRole === "manager" || metaRole === "user") {
+      if (
+        metaRole === "manager" ||
+        metaRole === "user" ||
+        metaRole === "purchase" ||
+        metaRole === "quality" ||
+        metaRole === "accounts"
+      ) {
         return {
           id: user.id,
           name: user.email?.split("@")[0] ?? null,
@@ -38,27 +54,12 @@ export const RoleProvider = ({ children }: { children: ReactNode }) => {
         };
       }
 
-      // Fallback: query the public.users table
-      const { data, error } = await (supabase as any)
-        .from("users")
-        .select("id, name, email, role")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (error) {
-        console.error("useRole: users table query failed, using fallback role", error);
-        return { id: user.id, name: user.email?.split("@")[0] ?? null, email: user.email ?? null, role: "user" as UserRole };
-      }
-      if (!data) {
-        const fallback: AppUser = {
-          id: user.id,
-          name: user.email?.split("@")[0] ?? null,
-          email: user.email ?? null,
-          role: metaRole === "manager" ? "manager" as UserRole : "user" as UserRole,
-        };
-        (supabase as any).from("users").insert(fallback).then(() => {});
-        return fallback;
-      }
-      return data as AppUser;
+      return {
+        id: user.id,
+        name: user.email?.split("@")[0] ?? null,
+        email: user.email ?? null,
+        role: "user" as UserRole,
+      };
     },
   });
 

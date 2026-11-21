@@ -64,10 +64,7 @@ export default function RawMaterialsPage() {
   };
 
   const remove = async (id: string, name: string) => {
-    const { error } = await (supabase as any)
-      .from("raw_materials")
-      .delete()
-      .eq("id", id);
+    const { error } = await (supabase as any).from("raw_materials").delete().eq("id", id);
     if (error) return toast.error(error.message);
     toast.success(`Deleted ${name}`);
     refresh();
@@ -80,7 +77,9 @@ export default function RawMaterialsPage() {
           <Package className="h-5 w-5" />
         </div>
         <div>
-          <PageTitle>Raw <span className="text-gradient">Materials</span></PageTitle>
+          <PageTitle>
+            Raw <span className="text-gradient">Materials</span>
+          </PageTitle>
           <p className="text-sm text-muted-foreground">Manage raw material catalog</p>
         </div>
       </div>
@@ -90,7 +89,10 @@ export default function RawMaterialsPage() {
           <Plus className="h-4 w-4" /> Add Raw Material
         </h2>
         <form
-          onSubmit={(e) => { e.preventDefault(); add(); }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            add();
+          }}
           className="flex flex-col sm:flex-row gap-3"
         >
           <Input
@@ -122,7 +124,10 @@ export default function RawMaterialsPage() {
         ) : (
           <ul className="space-y-2">
             {materials.map((m) => (
-              <li key={m.id} className="flex items-center justify-between gap-3 rounded-lg bg-secondary/40 p-3">
+              <li
+                key={m.id}
+                className="flex items-center justify-between gap-3 rounded-lg bg-secondary/40 p-3"
+              >
                 {editingId === m.id ? (
                   <>
                     <div className="flex-1 flex flex-col sm:flex-row gap-2">

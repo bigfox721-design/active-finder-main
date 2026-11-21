@@ -11,11 +11,15 @@ function IndexRedirect() {
 
   useEffect(() => {
     if (loading) return;
-    if (role?.role === "manager") {
-      navigate("/manager-dashboard", { replace: true });
-    } else {
-      navigate("/user-dashboard", { replace: true });
-    }
+    if (!role) return;
+    const dashboardMap: Record<string, string> = {
+      manager: "/manager-dashboard",
+      user: "/user-dashboard",
+      purchase: "/purchase-dashboard",
+      quality: "/quality-dashboard",
+      accounts: "/accounts-dashboard",
+    };
+    navigate(dashboardMap[role.role] ?? "/user-dashboard", { replace: true });
   }, [role, loading, navigate]);
 
   return (

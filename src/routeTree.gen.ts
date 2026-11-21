@@ -9,15 +9,29 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as ZohoIntegrationRouteImport } from './routes/zoho-integration'
+import { Route as WhatsappConfigRouteImport } from './routes/whatsapp-config'
+import { Route as WeeklyTargetRouteImport } from './routes/weekly-target'
+import { Route as UserManagementRouteImport } from './routes/user-management'
 import { Route as UserDashboardRouteImport } from './routes/user-dashboard'
 import { Route as TvRouteImport } from './routes/tv'
+import { Route as SuppliersRouteImport } from './routes/suppliers'
+import { Route as StockRouteImport } from './routes/stock'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as SalesRouteImport } from './routes/sales'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RawMaterialsRouteImport } from './routes/raw-materials'
+import { Route as QualityStatusRouteImport } from './routes/quality-status'
+import { Route as QualityLoginRouteImport } from './routes/quality-login'
+import { Route as QualityDashboardRouteImport } from './routes/quality-dashboard'
 import { Route as QualityChecksRouteImport } from './routes/quality-checks'
+import { Route as QcApprovalsRouteImport } from './routes/qc-approvals'
+import { Route as PurchaseRequestsRouteImport } from './routes/purchase-requests'
+import { Route as PurchaseOrdersRouteImport } from './routes/purchase-orders'
+import { Route as PurchaseDashboardRouteImport } from './routes/purchase-dashboard'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ProductsRouteImport } from './routes/products'
+import { Route as ProductionOrderRouteImport } from './routes/production-order'
 import { Route as ProcessesRouteImport } from './routes/processes'
 import { Route as MonthlyTargetRouteImport } from './routes/monthly-target'
 import { Route as MaterialTransferRouteImport } from './routes/material-transfer'
@@ -26,13 +40,37 @@ import { Route as ManagerDashboardRouteImport } from './routes/manager-dashboard
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as HistoryRouteImport } from './routes/history'
+import { Route as GoodsReceiptRouteImport } from './routes/goods-receipt'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as DailyOverviewRouteImport } from './routes/daily-overview'
+import { Route as CustomerRequirementsRouteImport } from './routes/customer-requirements'
 import { Route as BranchesRouteImport } from './routes/branches'
+import { Route as BomRouteImport } from './routes/bom'
 import { Route as ActivityStatusRouteImport } from './routes/activity-status'
+import { Route as AccountsDashboardRouteImport } from './routes/accounts-dashboard'
 import { Route as AccessoriesRouteImport } from './routes/accessories'
 import { Route as IndexRouteImport } from './routes/index'
 
+const ZohoIntegrationRoute = ZohoIntegrationRouteImport.update({
+  id: '/zoho-integration',
+  path: '/zoho-integration',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WhatsappConfigRoute = WhatsappConfigRouteImport.update({
+  id: '/whatsapp-config',
+  path: '/whatsapp-config',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WeeklyTargetRoute = WeeklyTargetRouteImport.update({
+  id: '/weekly-target',
+  path: '/weekly-target',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const UserManagementRoute = UserManagementRouteImport.update({
+  id: '/user-management',
+  path: '/user-management',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const UserDashboardRoute = UserDashboardRouteImport.update({
   id: '/user-dashboard',
   path: '/user-dashboard',
@@ -41,6 +79,16 @@ const UserDashboardRoute = UserDashboardRouteImport.update({
 const TvRoute = TvRouteImport.update({
   id: '/tv',
   path: '/tv',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SuppliersRoute = SuppliersRouteImport.update({
+  id: '/suppliers',
+  path: '/suppliers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StockRoute = StockRouteImport.update({
+  id: '/stock',
+  path: '/stock',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -63,9 +111,44 @@ const RawMaterialsRoute = RawMaterialsRouteImport.update({
   path: '/raw-materials',
   getParentRoute: () => rootRouteImport,
 } as any)
+const QualityStatusRoute = QualityStatusRouteImport.update({
+  id: '/quality-status',
+  path: '/quality-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QualityLoginRoute = QualityLoginRouteImport.update({
+  id: '/quality-login',
+  path: '/quality-login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QualityDashboardRoute = QualityDashboardRouteImport.update({
+  id: '/quality-dashboard',
+  path: '/quality-dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const QualityChecksRoute = QualityChecksRouteImport.update({
   id: '/quality-checks',
   path: '/quality-checks',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QcApprovalsRoute = QcApprovalsRouteImport.update({
+  id: '/qc-approvals',
+  path: '/qc-approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseRequestsRoute = PurchaseRequestsRouteImport.update({
+  id: '/purchase-requests',
+  path: '/purchase-requests',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseOrdersRoute = PurchaseOrdersRouteImport.update({
+  id: '/purchase-orders',
+  path: '/purchase-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PurchaseDashboardRoute = PurchaseDashboardRouteImport.update({
+  id: '/purchase-dashboard',
+  path: '/purchase-dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -76,6 +159,11 @@ const ProfileRoute = ProfileRouteImport.update({
 const ProductsRoute = ProductsRouteImport.update({
   id: '/products',
   path: '/products',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProductionOrderRoute = ProductionOrderRouteImport.update({
+  id: '/production-order',
+  path: '/production-order',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProcessesRoute = ProcessesRouteImport.update({
@@ -118,6 +206,11 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
+const GoodsReceiptRoute = GoodsReceiptRouteImport.update({
+  id: '/goods-receipt',
+  path: '/goods-receipt',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -128,14 +221,29 @@ const DailyOverviewRoute = DailyOverviewRouteImport.update({
   path: '/daily-overview',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CustomerRequirementsRoute = CustomerRequirementsRouteImport.update({
+  id: '/customer-requirements',
+  path: '/customer-requirements',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BranchesRoute = BranchesRouteImport.update({
   id: '/branches',
   path: '/branches',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BomRoute = BomRouteImport.update({
+  id: '/bom',
+  path: '/bom',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ActivityStatusRoute = ActivityStatusRouteImport.update({
   id: '/activity-status',
   path: '/activity-status',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AccountsDashboardRoute = AccountsDashboardRouteImport.update({
+  id: '/accounts-dashboard',
+  path: '/accounts-dashboard',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AccessoriesRoute = AccessoriesRouteImport.update({
@@ -152,10 +260,14 @@ const IndexRoute = IndexRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accessories': typeof AccessoriesRoute
+  '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
+  '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
@@ -164,23 +276,41 @@ export interface FileRoutesByFullPath {
   '/material-transfer': typeof MaterialTransferRoute
   '/monthly-target': typeof MonthlyTargetRoute
   '/processes': typeof ProcessesRoute
+  '/production-order': typeof ProductionOrderRoute
   '/products': typeof ProductsRoute
   '/profile': typeof ProfileRoute
+  '/purchase-dashboard': typeof PurchaseDashboardRoute
+  '/purchase-orders': typeof PurchaseOrdersRoute
+  '/purchase-requests': typeof PurchaseRequestsRoute
+  '/qc-approvals': typeof QcApprovalsRoute
   '/quality-checks': typeof QualityChecksRoute
+  '/quality-dashboard': typeof QualityDashboardRoute
+  '/quality-login': typeof QualityLoginRoute
+  '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
+  '/stock': typeof StockRoute
+  '/suppliers': typeof SuppliersRoute
   '/tv': typeof TvRoute
   '/user-dashboard': typeof UserDashboardRoute
+  '/user-management': typeof UserManagementRoute
+  '/weekly-target': typeof WeeklyTargetRoute
+  '/whatsapp-config': typeof WhatsappConfigRoute
+  '/zoho-integration': typeof ZohoIntegrationRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accessories': typeof AccessoriesRoute
+  '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
+  '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
@@ -189,24 +319,42 @@ export interface FileRoutesByTo {
   '/material-transfer': typeof MaterialTransferRoute
   '/monthly-target': typeof MonthlyTargetRoute
   '/processes': typeof ProcessesRoute
+  '/production-order': typeof ProductionOrderRoute
   '/products': typeof ProductsRoute
   '/profile': typeof ProfileRoute
+  '/purchase-dashboard': typeof PurchaseDashboardRoute
+  '/purchase-orders': typeof PurchaseOrdersRoute
+  '/purchase-requests': typeof PurchaseRequestsRoute
+  '/qc-approvals': typeof QcApprovalsRoute
   '/quality-checks': typeof QualityChecksRoute
+  '/quality-dashboard': typeof QualityDashboardRoute
+  '/quality-login': typeof QualityLoginRoute
+  '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
+  '/stock': typeof StockRoute
+  '/suppliers': typeof SuppliersRoute
   '/tv': typeof TvRoute
   '/user-dashboard': typeof UserDashboardRoute
+  '/user-management': typeof UserManagementRoute
+  '/weekly-target': typeof WeeklyTargetRoute
+  '/whatsapp-config': typeof WhatsappConfigRoute
+  '/zoho-integration': typeof ZohoIntegrationRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/accessories': typeof AccessoriesRoute
+  '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
+  '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
@@ -215,25 +363,43 @@ export interface FileRoutesById {
   '/material-transfer': typeof MaterialTransferRoute
   '/monthly-target': typeof MonthlyTargetRoute
   '/processes': typeof ProcessesRoute
+  '/production-order': typeof ProductionOrderRoute
   '/products': typeof ProductsRoute
   '/profile': typeof ProfileRoute
+  '/purchase-dashboard': typeof PurchaseDashboardRoute
+  '/purchase-orders': typeof PurchaseOrdersRoute
+  '/purchase-requests': typeof PurchaseRequestsRoute
+  '/qc-approvals': typeof QcApprovalsRoute
   '/quality-checks': typeof QualityChecksRoute
+  '/quality-dashboard': typeof QualityDashboardRoute
+  '/quality-login': typeof QualityLoginRoute
+  '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
   '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
+  '/stock': typeof StockRoute
+  '/suppliers': typeof SuppliersRoute
   '/tv': typeof TvRoute
   '/user-dashboard': typeof UserDashboardRoute
+  '/user-management': typeof UserManagementRoute
+  '/weekly-target': typeof WeeklyTargetRoute
+  '/whatsapp-config': typeof WhatsappConfigRoute
+  '/zoho-integration': typeof ZohoIntegrationRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/accessories'
+    | '/accounts-dashboard'
     | '/activity-status'
+    | '/bom'
     | '/branches'
+    | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
+    | '/goods-receipt'
     | '/history'
     | '/inventory'
     | '/login'
@@ -242,23 +408,41 @@ export interface FileRouteTypes {
     | '/material-transfer'
     | '/monthly-target'
     | '/processes'
+    | '/production-order'
     | '/products'
     | '/profile'
+    | '/purchase-dashboard'
+    | '/purchase-orders'
+    | '/purchase-requests'
+    | '/qc-approvals'
     | '/quality-checks'
+    | '/quality-dashboard'
+    | '/quality-login'
+    | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
     | '/sales'
     | '/settings'
+    | '/stock'
+    | '/suppliers'
     | '/tv'
     | '/user-dashboard'
+    | '/user-management'
+    | '/weekly-target'
+    | '/whatsapp-config'
+    | '/zoho-integration'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/accessories'
+    | '/accounts-dashboard'
     | '/activity-status'
+    | '/bom'
     | '/branches'
+    | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
+    | '/goods-receipt'
     | '/history'
     | '/inventory'
     | '/login'
@@ -267,23 +451,41 @@ export interface FileRouteTypes {
     | '/material-transfer'
     | '/monthly-target'
     | '/processes'
+    | '/production-order'
     | '/products'
     | '/profile'
+    | '/purchase-dashboard'
+    | '/purchase-orders'
+    | '/purchase-requests'
+    | '/qc-approvals'
     | '/quality-checks'
+    | '/quality-dashboard'
+    | '/quality-login'
+    | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
     | '/sales'
     | '/settings'
+    | '/stock'
+    | '/suppliers'
     | '/tv'
     | '/user-dashboard'
+    | '/user-management'
+    | '/weekly-target'
+    | '/whatsapp-config'
+    | '/zoho-integration'
   id:
     | '__root__'
     | '/'
     | '/accessories'
+    | '/accounts-dashboard'
     | '/activity-status'
+    | '/bom'
     | '/branches'
+    | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
+    | '/goods-receipt'
     | '/history'
     | '/inventory'
     | '/login'
@@ -292,24 +494,42 @@ export interface FileRouteTypes {
     | '/material-transfer'
     | '/monthly-target'
     | '/processes'
+    | '/production-order'
     | '/products'
     | '/profile'
+    | '/purchase-dashboard'
+    | '/purchase-orders'
+    | '/purchase-requests'
+    | '/qc-approvals'
     | '/quality-checks'
+    | '/quality-dashboard'
+    | '/quality-login'
+    | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
     | '/sales'
     | '/settings'
+    | '/stock'
+    | '/suppliers'
     | '/tv'
     | '/user-dashboard'
+    | '/user-management'
+    | '/weekly-target'
+    | '/whatsapp-config'
+    | '/zoho-integration'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AccessoriesRoute: typeof AccessoriesRoute
+  AccountsDashboardRoute: typeof AccountsDashboardRoute
   ActivityStatusRoute: typeof ActivityStatusRoute
+  BomRoute: typeof BomRoute
   BranchesRoute: typeof BranchesRoute
+  CustomerRequirementsRoute: typeof CustomerRequirementsRoute
   DailyOverviewRoute: typeof DailyOverviewRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  GoodsReceiptRoute: typeof GoodsReceiptRoute
   HistoryRoute: typeof HistoryRoute
   InventoryRoute: typeof InventoryRoute
   LoginRoute: typeof LoginRoute
@@ -318,19 +538,61 @@ export interface RootRouteChildren {
   MaterialTransferRoute: typeof MaterialTransferRoute
   MonthlyTargetRoute: typeof MonthlyTargetRoute
   ProcessesRoute: typeof ProcessesRoute
+  ProductionOrderRoute: typeof ProductionOrderRoute
   ProductsRoute: typeof ProductsRoute
   ProfileRoute: typeof ProfileRoute
+  PurchaseDashboardRoute: typeof PurchaseDashboardRoute
+  PurchaseOrdersRoute: typeof PurchaseOrdersRoute
+  PurchaseRequestsRoute: typeof PurchaseRequestsRoute
+  QcApprovalsRoute: typeof QcApprovalsRoute
   QualityChecksRoute: typeof QualityChecksRoute
+  QualityDashboardRoute: typeof QualityDashboardRoute
+  QualityLoginRoute: typeof QualityLoginRoute
+  QualityStatusRoute: typeof QualityStatusRoute
   RawMaterialsRoute: typeof RawMaterialsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   SalesRoute: typeof SalesRoute
   SettingsRoute: typeof SettingsRoute
+  StockRoute: typeof StockRoute
+  SuppliersRoute: typeof SuppliersRoute
   TvRoute: typeof TvRoute
   UserDashboardRoute: typeof UserDashboardRoute
+  UserManagementRoute: typeof UserManagementRoute
+  WeeklyTargetRoute: typeof WeeklyTargetRoute
+  WhatsappConfigRoute: typeof WhatsappConfigRoute
+  ZohoIntegrationRoute: typeof ZohoIntegrationRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/zoho-integration': {
+      id: '/zoho-integration'
+      path: '/zoho-integration'
+      fullPath: '/zoho-integration'
+      preLoaderRoute: typeof ZohoIntegrationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/whatsapp-config': {
+      id: '/whatsapp-config'
+      path: '/whatsapp-config'
+      fullPath: '/whatsapp-config'
+      preLoaderRoute: typeof WhatsappConfigRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/weekly-target': {
+      id: '/weekly-target'
+      path: '/weekly-target'
+      fullPath: '/weekly-target'
+      preLoaderRoute: typeof WeeklyTargetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/user-management': {
+      id: '/user-management'
+      path: '/user-management'
+      fullPath: '/user-management'
+      preLoaderRoute: typeof UserManagementRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/user-dashboard': {
       id: '/user-dashboard'
       path: '/user-dashboard'
@@ -343,6 +605,20 @@ declare module '@tanstack/react-router' {
       path: '/tv'
       fullPath: '/tv'
       preLoaderRoute: typeof TvRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/suppliers': {
+      id: '/suppliers'
+      path: '/suppliers'
+      fullPath: '/suppliers'
+      preLoaderRoute: typeof SuppliersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/stock': {
+      id: '/stock'
+      path: '/stock'
+      fullPath: '/stock'
+      preLoaderRoute: typeof StockRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -373,11 +649,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RawMaterialsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/quality-status': {
+      id: '/quality-status'
+      path: '/quality-status'
+      fullPath: '/quality-status'
+      preLoaderRoute: typeof QualityStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quality-login': {
+      id: '/quality-login'
+      path: '/quality-login'
+      fullPath: '/quality-login'
+      preLoaderRoute: typeof QualityLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quality-dashboard': {
+      id: '/quality-dashboard'
+      path: '/quality-dashboard'
+      fullPath: '/quality-dashboard'
+      preLoaderRoute: typeof QualityDashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/quality-checks': {
       id: '/quality-checks'
       path: '/quality-checks'
       fullPath: '/quality-checks'
       preLoaderRoute: typeof QualityChecksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/qc-approvals': {
+      id: '/qc-approvals'
+      path: '/qc-approvals'
+      fullPath: '/qc-approvals'
+      preLoaderRoute: typeof QcApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase-requests': {
+      id: '/purchase-requests'
+      path: '/purchase-requests'
+      fullPath: '/purchase-requests'
+      preLoaderRoute: typeof PurchaseRequestsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase-orders': {
+      id: '/purchase-orders'
+      path: '/purchase-orders'
+      fullPath: '/purchase-orders'
+      preLoaderRoute: typeof PurchaseOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/purchase-dashboard': {
+      id: '/purchase-dashboard'
+      path: '/purchase-dashboard'
+      fullPath: '/purchase-dashboard'
+      preLoaderRoute: typeof PurchaseDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/profile': {
@@ -392,6 +717,13 @@ declare module '@tanstack/react-router' {
       path: '/products'
       fullPath: '/products'
       preLoaderRoute: typeof ProductsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/production-order': {
+      id: '/production-order'
+      path: '/production-order'
+      fullPath: '/production-order'
+      preLoaderRoute: typeof ProductionOrderRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/processes': {
@@ -450,6 +782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/goods-receipt': {
+      id: '/goods-receipt'
+      path: '/goods-receipt'
+      fullPath: '/goods-receipt'
+      preLoaderRoute: typeof GoodsReceiptRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
@@ -464,6 +803,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DailyOverviewRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/customer-requirements': {
+      id: '/customer-requirements'
+      path: '/customer-requirements'
+      fullPath: '/customer-requirements'
+      preLoaderRoute: typeof CustomerRequirementsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/branches': {
       id: '/branches'
       path: '/branches'
@@ -471,11 +817,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BranchesRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bom': {
+      id: '/bom'
+      path: '/bom'
+      fullPath: '/bom'
+      preLoaderRoute: typeof BomRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/activity-status': {
       id: '/activity-status'
       path: '/activity-status'
       fullPath: '/activity-status'
       preLoaderRoute: typeof ActivityStatusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/accounts-dashboard': {
+      id: '/accounts-dashboard'
+      path: '/accounts-dashboard'
+      fullPath: '/accounts-dashboard'
+      preLoaderRoute: typeof AccountsDashboardRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/accessories': {
@@ -498,10 +858,14 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AccessoriesRoute: AccessoriesRoute,
+  AccountsDashboardRoute: AccountsDashboardRoute,
   ActivityStatusRoute: ActivityStatusRoute,
+  BomRoute: BomRoute,
   BranchesRoute: BranchesRoute,
+  CustomerRequirementsRoute: CustomerRequirementsRoute,
   DailyOverviewRoute: DailyOverviewRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  GoodsReceiptRoute: GoodsReceiptRoute,
   HistoryRoute: HistoryRoute,
   InventoryRoute: InventoryRoute,
   LoginRoute: LoginRoute,
@@ -510,15 +874,29 @@ const rootRouteChildren: RootRouteChildren = {
   MaterialTransferRoute: MaterialTransferRoute,
   MonthlyTargetRoute: MonthlyTargetRoute,
   ProcessesRoute: ProcessesRoute,
+  ProductionOrderRoute: ProductionOrderRoute,
   ProductsRoute: ProductsRoute,
   ProfileRoute: ProfileRoute,
+  PurchaseDashboardRoute: PurchaseDashboardRoute,
+  PurchaseOrdersRoute: PurchaseOrdersRoute,
+  PurchaseRequestsRoute: PurchaseRequestsRoute,
+  QcApprovalsRoute: QcApprovalsRoute,
   QualityChecksRoute: QualityChecksRoute,
+  QualityDashboardRoute: QualityDashboardRoute,
+  QualityLoginRoute: QualityLoginRoute,
+  QualityStatusRoute: QualityStatusRoute,
   RawMaterialsRoute: RawMaterialsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   SalesRoute: SalesRoute,
   SettingsRoute: SettingsRoute,
+  StockRoute: StockRoute,
+  SuppliersRoute: SuppliersRoute,
   TvRoute: TvRoute,
   UserDashboardRoute: UserDashboardRoute,
+  UserManagementRoute: UserManagementRoute,
+  WeeklyTargetRoute: WeeklyTargetRoute,
+  WhatsappConfigRoute: WhatsappConfigRoute,
+  ZohoIntegrationRoute: ZohoIntegrationRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

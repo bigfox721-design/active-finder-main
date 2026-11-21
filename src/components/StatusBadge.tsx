@@ -46,7 +46,9 @@ export const StatusBadge = ({
     >
       <Icon className={big ? "h-5 w-5" : "h-3.5 w-3.5"} />
       {label}
-      {target > 0 && <span className="opacity-75 ml-1 font-mono text-[10px]">{pct(completed, target)}%</span>}
+      {target > 0 && (
+        <span className="opacity-75 ml-1 font-mono text-[10px]">{pct(completed, target)}%</span>
+      )}
     </span>
   );
 };

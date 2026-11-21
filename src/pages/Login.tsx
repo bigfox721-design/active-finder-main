@@ -3,6 +3,7 @@ import { useNavigate, Link } from "@/lib/router-shim";
 import { gsap } from "gsap";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
+import { useCreateActivityLog } from "@/hooks/useActivityLog";
 import { toast } from "sonner";
 import { Activity, Eye, EyeOff, Loader2 } from "lucide-react";
 import character from "@/assets/login-character.png";
@@ -14,6 +15,7 @@ const schema = z.object({
 
 export default function Login() {
   const navigate = useNavigate();
+  const logActivity = useCreateActivityLog();
 
   const characterRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
@@ -37,32 +39,22 @@ export default function Login() {
       tl.fromTo(
         cardRef.current,
         { y: 50, opacity: 0, scale: 0.94 },
-        { y: 0, opacity: 1, scale: 1, duration: 0.75, ease: "back.out(1.6)" }
+        { y: 0, opacity: 1, scale: 1, duration: 0.75, ease: "back.out(1.6)" },
       )
         .fromTo(
           [logoRef.current, titleRef.current, subRef.current],
           { y: 18, opacity: 0 },
           { y: 0, opacity: 1, duration: 0.45, stagger: 0.09 },
-          "-=0.4"
+          "-=0.4",
         )
         .fromTo(
           fieldsRef.current?.children ?? [],
           { y: 18, opacity: 0 },
           { y: 0, opacity: 1, duration: 0.4, stagger: 0.1 },
-          "-=0.25"
+          "-=0.25",
         )
-        .fromTo(
-          btnRef.current,
-          { y: 18, opacity: 0 },
-          { y: 0, opacity: 1, duration: 0.4 },
-          "-=0.1"
-        )
-        .fromTo(
-          footerRef.current,
-          { opacity: 0 },
-          { opacity: 1, duration: 0.35 },
-          "-=0.2"
-        );
+        .fromTo(btnRef.current, { y: 18, opacity: 0 }, { y: 0, opacity: 1, duration: 0.4 }, "-=0.1")
+        .fromTo(footerRef.current, { opacity: 0 }, { opacity: 1, duration: 0.35 }, "-=0.2");
     });
     return () => ctx.revert();
   }, []);
@@ -79,36 +71,13 @@ export default function Login() {
       if (mode === "login") {
         const { error } = await supabase.auth.signInWithPassword({ email, password });
         if (error) throw error;
+        logActivity.mutate({
+          action: "user_login",
+          description: `User logged in: ${email}`,
+          user_name: email.split("@")[0],
+        });
         toast.success("Welcome back");
-        const { data: userData } = await supabase.auth.getUser();
-        if (userData?.user) {
-          const metaRole = userData.user.user_metadata?.role as string | undefined;
-          let role = "user";
-          if (metaRole === "manager") {
-            role = "manager";
-          } else {
-            const { data: appUser } = await (supabase as any)
-              .from("users")
-              .select("role")
-              .eq("id", userData.user.id)
-              .maybeSingle();
-            role = appUser?.role ?? "user";
-          }
-          await (supabase as any).from("activity_logs").insert({
-            action: "user_login",
-            description: `User logged in: ${userData.user.email}`,
-            user_id: userData.user.id,
-            user_name: userData.user.email?.split("@")[0] ?? "Unknown",
-            user_role: role,
-          }).then(({ error: logErr }: any) => {
-            if (logErr) console.error("Failed to log login event:", logErr);
-          });
-          navigate(role === "manager" ? "/manager-dashboard" : "/user-dashboard", {
-            replace: true,
-          });
-        } else {
-          navigate("/", { replace: true });
-        }
+        navigate("/", { replace: true });
       } else {
         const { error } = await supabase.auth.signUp({
           email,
@@ -136,7 +105,7 @@ export default function Login() {
       <div className="relative w-full max-w-5xl flex items-center justify-center">
         <div
           ref={characterRef}
-          className="hidden md:block absolute left-0 bottom-0 h-full w-auto max-w-[260px] lg:max-w-[320px] select-none pointer-events-none drop-shadow-2xl z-10"
+          className="hidden md:block absolute left-16 bottom-0 h-full w-auto max-w-[260px] lg:max-w-[320px] select-none pointer-events-none drop-shadow-2xl z-10"
           style={{ transformOrigin: "bottom center" }}
         >
           <img
@@ -151,7 +120,7 @@ export default function Login() {
 
         <div
           ref={cardRef}
-          className="relative w-full max-w-md md:ml-[260px] lg:ml-52 glass rounded-2xl p-8"
+          className="relative w-full max-w-md md:ml-[210px] lg:ml-40 glass rounded-2xl p-8"
         >
           <div ref={logoRef} className="flex justify-center mb-6">
             <div className="flex items-center gap-2.5">
@@ -169,16 +138,10 @@ export default function Login() {
             </div>
           </div>
 
-          <h1
-            ref={titleRef}
-            className="text-2xl font-bold text-center mb-1 text-foreground"
-          >
+          <h1 ref={titleRef} className="text-2xl font-bold text-center mb-1 text-foreground">
             {mode === "login" ? "Sign In" : "Create Account"}
           </h1>
-          <p
-            ref={subRef}
-            className="text-sm text-muted-foreground text-center mb-6"
-          >
+          <p ref={subRef} className="text-sm text-muted-foreground text-center mb-6">
             {mode === "login"
               ? "Access your factory's live production pulse."
               : "Set up your shared factory account."}

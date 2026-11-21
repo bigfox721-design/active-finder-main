@@ -9,7 +9,7 @@ export default defineConfig({
   vite: {
     preview: {
       host: true,
-      allowedHosts: true
-    }
-  }
+      allowedHosts: true,
+    },
+  },
 });

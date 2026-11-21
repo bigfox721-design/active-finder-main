@@ -1,0 +1,2689 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "accessories": {
+                  Row: {
+                    "branch_id": string,"code": string | null,"created_at": string,"id": string,"name": string,"unit": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"code"?: string | null,"created_at"?: string,"id"?: string,"name": string,"unit"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"code"?: string | null,"created_at"?: string,"id"?: string,"name"?: string,"unit"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "accessories_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"accessory_inventory": {
+                  Row: {
+                    "accessory_id": string,"actual_complete_qty": number,"branch_id": string,"created_at": string,"id": string,"plan_qty": number,"stock_qty": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accessory_id": string,"actual_complete_qty"?: number,"branch_id": string,"created_at"?: string,"id"?: string,"plan_qty"?: number,"stock_qty"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "accessory_id"?: string,"actual_complete_qty"?: number,"branch_id"?: string,"created_at"?: string,"id"?: string,"plan_qty"?: number,"stock_qty"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "accessory_inventory_accessory_id_fkey"
+      columns: ["accessory_id"]
+isOneToOne: false
+      referencedRelation: "accessories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "accessory_inventory_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"activity_logs": {
+                  Row: {
+                    "action": string,"branch_id": string | null,"created_at": string | null,"description": string,"id": string,"metadata": Json | null,"product_id": string | null,"user_id": string | null,"user_name": string | null,"user_role": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"branch_id"?: string | null,"created_at"?: string | null,"description": string,"id"?: string,"metadata"?: Json | null,"product_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"user_role"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"branch_id"?: string | null,"created_at"?: string | null,"description"?: string,"id"?: string,"metadata"?: Json | null,"product_id"?: string | null,"user_id"?: string | null,"user_name"?: string | null,"user_role"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "activity_logs_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "activity_logs_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"approved_stock": {
+                  Row: {
+                    "approved_at": string,"batch_number": string | null,"branch_id": string,"created_at": string,"finished_goods_id": string,"id": string,"product_id": string,"quantity": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string,"batch_number"?: string | null,"branch_id": string,"created_at"?: string,"finished_goods_id": string,"id"?: string,"product_id": string,"quantity": number
+                  }
+                  Update: {
+                    "approved_at"?: string,"batch_number"?: string | null,"branch_id"?: string,"created_at"?: string,"finished_goods_id"?: string,"id"?: string,"product_id"?: string,"quantity"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "approved_stock_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "approved_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "approved_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "approved_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "approved_stock_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"branches": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"customer_fulfillments": {
+                  Row: {
+                    "batch_number": string | null,"branch_id": string,"created_at": string,"customer_id": string,"finished_goods_id": string | null,"fulfilled_at": string | null,"fulfilled_by": string | null,"fulfilled_qty": number,"id": string,"invoice_number": string | null,"product_id": string,"requirement_id": string,"sale_id": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_number"?: string | null,"branch_id": string,"created_at"?: string,"customer_id": string,"finished_goods_id"?: string | null,"fulfilled_at"?: string | null,"fulfilled_by"?: string | null,"fulfilled_qty": number,"id"?: string,"invoice_number"?: string | null,"product_id": string,"requirement_id": string,"sale_id"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "batch_number"?: string | null,"branch_id"?: string,"created_at"?: string,"customer_id"?: string,"finished_goods_id"?: string | null,"fulfilled_at"?: string | null,"fulfilled_by"?: string | null,"fulfilled_qty"?: number,"id"?: string,"invoice_number"?: string | null,"product_id"?: string,"requirement_id"?: string,"sale_id"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_fulfillments_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_fulfillment_summary"
+      referencedColumns: ["requirement_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_requirements"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_requirements_view"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: false
+      referencedRelation: "outbound_invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: false
+      referencedRelation: "sales_entries"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"customer_requirements": {
+                  Row: {
+                    "approved_stock_snapshot": number,"branch_id": string,"created_at": string,"created_by": string | null,"customer_id": string,"fulfilled_qty": number,"id": string,"product_id": string,"production_required": number,"remaining_qty": number,"required_qty": number,"requirement_month": number,"requirement_year": number,"status": string,"sub_product_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_stock_snapshot"?: number,"branch_id": string,"created_at"?: string,"created_by"?: string | null,"customer_id": string,"fulfilled_qty"?: number,"id"?: string,"product_id": string,"production_required"?: number,"remaining_qty"?: number,"required_qty": number,"requirement_month": number,"requirement_year": number,"status"?: string,"sub_product_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "approved_stock_snapshot"?: number,"branch_id"?: string,"created_at"?: string,"created_by"?: string | null,"customer_id"?: string,"fulfilled_qty"?: number,"id"?: string,"product_id"?: string,"production_required"?: number,"remaining_qty"?: number,"required_qty"?: number,"requirement_month"?: number,"requirement_year"?: number,"status"?: string,"sub_product_id"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_requirements_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"customers": {
+                  Row: {
+                    "address": string | null,"branch_id": string,"contact_person": string | null,"created_at": string,"email": string | null,"gst_number": string | null,"id": string,"name": string,"phone": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address"?: string | null,"branch_id": string,"contact_person"?: string | null,"created_at"?: string,"email"?: string | null,"gst_number"?: string | null,"id"?: string,"name": string,"phone"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "address"?: string | null,"branch_id"?: string,"contact_person"?: string | null,"created_at"?: string,"email"?: string | null,"gst_number"?: string | null,"id"?: string,"name"?: string,"phone"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "customers_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"daily_inventory_snapshot": {
+                  Row: {
+                    "branch_id": string,"closing_stock": number,"created_at": string,"id": string,"opening_stock": number,"product_id": string,"snapshot_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"closing_stock"?: number,"created_at"?: string,"id"?: string,"opening_stock"?: number,"product_id": string,"snapshot_date"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"closing_stock"?: number,"created_at"?: string,"id"?: string,"opening_stock"?: number,"product_id"?: string,"snapshot_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_inventory_snapshot_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_inventory_snapshot_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"edit_overrides": {
+                  Row: {
+                    "created_at": string | null,"expires_at": string,"granted_by": string | null,"id": string,"product_id": string | null,"reason": string | null,"target_date": string | null,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string | null,"expires_at": string,"granted_by"?: string | null,"id"?: string,"product_id"?: string | null,"reason"?: string | null,"target_date"?: string | null,"user_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string | null,"expires_at"?: string,"granted_by"?: string | null,"id"?: string,"product_id"?: string | null,"reason"?: string | null,"target_date"?: string | null,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "edit_overrides_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "edit_overrides_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "edit_overrides_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"finished_goods": {
+                  Row: {
+                    "batch_number": string | null,"billable": boolean,"branch_id": string,"created_at": string,"id": string,"notes": string | null,"produced_at": string,"produced_by": string | null,"product_id": string,"production_order_id": string,"qa_status": string,"quantity": number,"sub_product_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_number"?: string | null,"billable"?: boolean,"branch_id": string,"created_at"?: string,"id"?: string,"notes"?: string | null,"produced_at"?: string,"produced_by"?: string | null,"product_id": string,"production_order_id": string,"qa_status"?: string,"quantity": number,"sub_product_id"?: string | null
+                  }
+                  Update: {
+                    "batch_number"?: string | null,"billable"?: boolean,"branch_id"?: string,"created_at"?: string,"id"?: string,"notes"?: string | null,"produced_at"?: string,"produced_by"?: string | null,"product_id"?: string,"production_order_id"?: string,"qa_status"?: string,"quantity"?: number,"sub_product_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "finished_goods_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "finished_goods_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "finished_goods_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "finished_goods_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inventory": {
+                  Row: {
+                    "actual_complete_qty": number,"branch_id": string | null,"created_at": string | null,"id": string,"plan_qty": number,"product_id": string | null,"product_name": string | null,"quantity": number,"unit": string | null,"updated_at": string | null,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actual_complete_qty"?: number,"branch_id"?: string | null,"created_at"?: string | null,"id"?: string,"plan_qty"?: number,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "actual_complete_qty"?: number,"branch_id"?: string | null,"created_at"?: string | null,"id"?: string,"plan_qty"?: number,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number,"unit"?: string | null,"updated_at"?: string | null,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inventory_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inventory_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"inventory_logs": {
+                  Row: {
+                    "branch_id": string | null,"change_type": string,"created_at": string,"created_by": string | null,"id": string,"new_stock": number | null,"notes": string | null,"previous_stock": number | null,"product_id": string | null,"product_name": string | null,"quantity_change": number,"raw_material_id": string | null,"reference_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"change_type": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"new_stock"?: number | null,"notes"?: string | null,"previous_stock"?: number | null,"product_id"?: string | null,"product_name"?: string | null,"quantity_change": number,"raw_material_id"?: string | null,"reference_id"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"change_type"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"new_stock"?: number | null,"notes"?: string | null,"previous_stock"?: number | null,"product_id"?: string | null,"product_name"?: string | null,"quantity_change"?: number,"raw_material_id"?: string | null,"reference_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "inventory_logs_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inventory_logs_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "inventory_logs_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "inventory_logs_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invoice_line_items": {
+                  Row: {
+                    "created_at": string,"error_message": string | null,"id": string,"item_name": string,"new_stock": number | null,"previous_stock": number | null,"processed_invoice_id": string,"product_id": string | null,"quantity": number,"rate": number | null,"sku": string | null,"status": string,"zoho_item_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"error_message"?: string | null,"id"?: string,"item_name": string,"new_stock"?: number | null,"previous_stock"?: number | null,"processed_invoice_id": string,"product_id"?: string | null,"quantity": number,"rate"?: number | null,"sku"?: string | null,"status"?: string,"zoho_item_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"error_message"?: string | null,"id"?: string,"item_name"?: string,"new_stock"?: number | null,"previous_stock"?: number | null,"processed_invoice_id"?: string,"product_id"?: string | null,"quantity"?: number,"rate"?: number | null,"sku"?: string | null,"status"?: string,"zoho_item_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoice_line_items_processed_invoice_id_fkey"
+      columns: ["processed_invoice_id"]
+isOneToOne: false
+      referencedRelation: "processed_invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoice_line_items_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"manager_exceptions": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"exception_type": string,"id": string,"metadata": Json | null,"module": string,"product_id": string | null,"product_name": string | null,"quantity": number | null,"reason": string,"related_record_id": string | null,"requested_by": string | null,"requested_by_name": string | null,"review_reason": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"reviewed_by_name": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"exception_type": string,"id"?: string,"metadata"?: Json | null,"module": string,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number | null,"reason": string,"related_record_id"?: string | null,"requested_by"?: string | null,"requested_by_name"?: string | null,"review_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"reviewed_by_name"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"exception_type"?: string,"id"?: string,"metadata"?: Json | null,"module"?: string,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number | null,"reason"?: string,"related_record_id"?: string | null,"requested_by"?: string | null,"requested_by_name"?: string | null,"review_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"reviewed_by_name"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "manager_exceptions_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "manager_exceptions_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"material_consumption": {
+                  Row: {
+                    "branch_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"consumed_at": string,"consumed_by": string | null,"id": string,"new_stock": number | null,"previous_stock": number | null,"product_id": string | null,"production_order_id": string,"quantity": number,"raw_material_id": string,"reference_number": string | null,"sub_product_id": string | null,"unit": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"consumed_at"?: string,"consumed_by"?: string | null,"id"?: string,"new_stock"?: number | null,"previous_stock"?: number | null,"product_id"?: string | null,"production_order_id": string,"quantity": number,"raw_material_id": string,"reference_number"?: string | null,"sub_product_id"?: string | null,"unit"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"consumed_at"?: string,"consumed_by"?: string | null,"id"?: string,"new_stock"?: number | null,"previous_stock"?: number | null,"product_id"?: string | null,"production_order_id"?: string,"quantity"?: number,"raw_material_id"?: string,"reference_number"?: string | null,"sub_product_id"?: string | null,"unit"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "material_consumption_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_consumption_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_consumption_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_consumption_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "material_consumption_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_consumption_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"material_transfers": {
+                  Row: {
+                    "completed_by": string | null,"created_at": string | null,"dest_branch_id": string | null,"id": string,"notes": string | null,"product_id": string | null,"product_name": string | null,"quantity": number,"raw_material_id": string | null,"received_at": string | null,"received_by": string | null,"requested_by": string | null,"source_branch_id": string | null,"status": string,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed_by"?: string | null,"created_at"?: string | null,"dest_branch_id"?: string | null,"id"?: string,"notes"?: string | null,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number,"raw_material_id"?: string | null,"received_at"?: string | null,"received_by"?: string | null,"requested_by"?: string | null,"source_branch_id"?: string | null,"status"?: string,"updated_at"?: string | null
+                  }
+                  Update: {
+                    "completed_by"?: string | null,"created_at"?: string | null,"dest_branch_id"?: string | null,"id"?: string,"notes"?: string | null,"product_id"?: string | null,"product_name"?: string | null,"quantity"?: number,"raw_material_id"?: string | null,"received_at"?: string | null,"received_by"?: string | null,"requested_by"?: string | null,"source_branch_id"?: string | null,"status"?: string,"updated_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "material_transfers_dest_branch_id_fkey"
+      columns: ["dest_branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_transfers_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_transfers_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "material_transfers_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_transfers_received_by_fkey"
+      columns: ["received_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "material_transfers_source_branch_id_fkey"
+      columns: ["source_branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"monthly_targets": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"created_by": string | null,"customer_requirement": number,"id": string,"month": number,"product_id": string,"sub_product_id": string | null,"target_qty": number,"updated_at": string,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_requirement"?: number,"id"?: string,"month": number,"product_id": string,"sub_product_id"?: string | null,"target_qty"?: number,"updated_at"?: string,"year": number
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_requirement"?: number,"id"?: string,"month"?: number,"product_id"?: string,"sub_product_id"?: string | null,"target_qty"?: number,"updated_at"?: string,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "monthly_targets_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "monthly_targets_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "monthly_targets_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"id": string,"is_read": boolean,"message": string | null,"module": string | null,"priority": string,"reference_id": string | null,"target_role": string | null,"title": string,"type": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"id"?: string,"is_read"?: boolean,"message"?: string | null,"module"?: string | null,"priority"?: string,"reference_id"?: string | null,"target_role"?: string | null,"title": string,"type": string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"id"?: string,"is_read"?: boolean,"message"?: string | null,"module"?: string | null,"priority"?: string,"reference_id"?: string | null,"target_role"?: string | null,"title"?: string,"type"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"processed_invoices": {
+                  Row: {
+                    "branch_id": string | null,"customer_name": string | null,"error_message": string | null,"id": string,"invoice_date": string | null,"invoice_id": string,"invoice_number": string | null,"processed_at": string,"status": string,"synced_by": string | null,"total_amount": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"customer_name"?: string | null,"error_message"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_id": string,"invoice_number"?: string | null,"processed_at"?: string,"status"?: string,"synced_by"?: string | null,"total_amount"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"customer_name"?: string | null,"error_message"?: string | null,"id"?: string,"invoice_date"?: string | null,"invoice_id"?: string,"invoice_number"?: string | null,"processed_at"?: string,"status"?: string,"synced_by"?: string | null,"total_amount"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "processed_invoices_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"product_materials": {
+                  Row: {
+                    "created_at": string,"id": string,"product_id": string,"quantity": number,"raw_material_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"product_id": string,"quantity"?: number,"raw_material_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"product_id"?: string,"quantity"?: number,"raw_material_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "product_materials_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "product_materials_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "product_materials_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"production_entries": {
+                  Row: {
+                    "branch_id": string | null,"completed_qty": number,"created_at": string,"created_by": string | null,"delay_reason": string | null,"entry_date": string,"id": string,"manpower": number | null,"notes": string | null,"product_id": string,"quality_check_id": string | null,"status": string | null,"stock_updated_at": string | null,"target_qty": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"completed_qty"?: number,"created_at"?: string,"created_by"?: string | null,"delay_reason"?: string | null,"entry_date"?: string,"id"?: string,"manpower"?: number | null,"notes"?: string | null,"product_id": string,"quality_check_id"?: string | null,"status"?: string | null,"stock_updated_at"?: string | null,"target_qty"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"completed_qty"?: number,"created_at"?: string,"created_by"?: string | null,"delay_reason"?: string | null,"entry_date"?: string,"id"?: string,"manpower"?: number | null,"notes"?: string | null,"product_id"?: string,"quality_check_id"?: string | null,"status"?: string | null,"stock_updated_at"?: string | null,"target_qty"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "production_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "production_entries_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "production_entries_quality_check_id_fkey"
+      columns: ["quality_check_id"]
+isOneToOne: false
+      referencedRelation: "quality_checks"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"production_orders": {
+                  Row: {
+                    "actual_qty": number | null,"branch_id": string,"created_at": string,"created_by": string | null,"id": string,"material_status": string,"notes": string | null,"product_id": string,"production_started_at": string | null,"production_status": string,"quantity": number,"status": string,"sub_product_id": string | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actual_qty"?: number | null,"branch_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"material_status"?: string,"notes"?: string | null,"product_id": string,"production_started_at"?: string | null,"production_status"?: string,"quantity": number,"status"?: string,"sub_product_id"?: string | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "actual_qty"?: number | null,"branch_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"material_status"?: string,"notes"?: string | null,"product_id"?: string,"production_started_at"?: string | null,"production_status"?: string,"quantity"?: number,"status"?: string,"sub_product_id"?: string | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "production_orders_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "production_orders_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "production_orders_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"production_updates": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"created_by": string | null,"entry_date": string,"id": string,"notes": string | null,"product_id": string,"quantity": number,"update_time": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"entry_date": string,"id"?: string,"notes"?: string | null,"product_id": string,"quantity": number,"update_time": string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"entry_date"?: string,"id"?: string,"notes"?: string | null,"product_id"?: string,"quantity"?: number,"update_time"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "production_updates_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "production_updates_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"products": {
+                  Row: {
+                    "active": boolean,"branch_id": string | null,"code": string | null,"created_at": string,"id": string,"materials": NonNullable<Json>,"name": string,"product_code": string | null,"product_name": string | null,"sku": string | null,"sub_product": string | null,"unit": string,"zoho_item_id": string | null,"zoho_last_synced_at": string | null,"zoho_stock_on_hand": number | null,"zoho_stock_source": boolean,"zoho_sync_enabled": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"branch_id"?: string | null,"code"?: string | null,"created_at"?: string,"id"?: string,"materials"?: NonNullable<Json>,"name": string,"product_code"?: string | null,"product_name"?: string | null,"sku"?: string | null,"sub_product"?: string | null,"unit"?: string,"zoho_item_id"?: string | null,"zoho_last_synced_at"?: string | null,"zoho_stock_on_hand"?: number | null,"zoho_stock_source"?: boolean,"zoho_sync_enabled"?: boolean
+                  }
+                  Update: {
+                    "active"?: boolean,"branch_id"?: string | null,"code"?: string | null,"created_at"?: string,"id"?: string,"materials"?: NonNullable<Json>,"name"?: string,"product_code"?: string | null,"product_name"?: string | null,"sku"?: string | null,"sub_product"?: string | null,"unit"?: string,"zoho_item_id"?: string | null,"zoho_last_synced_at"?: string | null,"zoho_stock_on_hand"?: number | null,"zoho_stock_source"?: boolean,"zoho_sync_enabled"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "products_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"profiles": {
+                  Row: {
+                    "avatar_url": string | null,"created_at": string,"display_name": string | null,"id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string | null,"id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "avatar_url"?: string | null,"created_at"?: string,"display_name"?: string | null,"id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"purchase_bills": {
+                  Row: {
+                    "bill_number": string,"branch_id": string,"created_at": string,"created_by": string | null,"due_date": string | null,"finalized_at": string | null,"finalized_by": string | null,"goods_receipt_id": string | null,"id": string,"invoice_amount": number,"invoice_document_url": string | null,"invoiced_qty": number | null,"notes": string | null,"payment_notes": string | null,"payment_reference": string | null,"purchase_order_id": string,"quantity_mismatch": boolean | null,"raw_material_id": string,"status": string,"supplier_id": string,"supplier_invoice_date": string,"supplier_invoice_number": string,"tax_percent": number | null,"total_amount": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "bill_number": string,"branch_id": string,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"finalized_at"?: string | null,"finalized_by"?: string | null,"goods_receipt_id"?: string | null,"id"?: string,"invoice_amount": number,"invoice_document_url"?: string | null,"invoiced_qty"?: number | null,"notes"?: string | null,"payment_notes"?: string | null,"payment_reference"?: string | null,"purchase_order_id": string,"quantity_mismatch"?: boolean | null,"raw_material_id": string,"status"?: string,"supplier_id": string,"supplier_invoice_date": string,"supplier_invoice_number": string,"tax_percent"?: number | null,"total_amount": number,"updated_at"?: string
+                  }
+                  Update: {
+                    "bill_number"?: string,"branch_id"?: string,"created_at"?: string,"created_by"?: string | null,"due_date"?: string | null,"finalized_at"?: string | null,"finalized_by"?: string | null,"goods_receipt_id"?: string | null,"id"?: string,"invoice_amount"?: number,"invoice_document_url"?: string | null,"invoiced_qty"?: number | null,"notes"?: string | null,"payment_notes"?: string | null,"payment_reference"?: string | null,"purchase_order_id"?: string,"quantity_mismatch"?: boolean | null,"raw_material_id"?: string,"status"?: string,"supplier_id"?: string,"supplier_invoice_date"?: string,"supplier_invoice_number"?: string,"tax_percent"?: number | null,"total_amount"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_bills_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_goods_receipt_id_fkey"
+      columns: ["goods_receipt_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_receipts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_order_summary"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "purchase_bills_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_supplier_id_fkey"
+      columns: ["supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"purchase_orders": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"created_by": string | null,"expected_delivery_date": string | null,"id": string,"notes": string | null,"payment_amount": number | null,"payment_approved_at": string | null,"payment_approved_by": string | null,"payment_date": string | null,"payment_method": string | null,"payment_notes": string | null,"payment_recorded_at": string | null,"payment_recorded_by": string | null,"payment_reference": string | null,"payment_rejection_reason": string | null,"payment_status": string,"payment_submitted_at": string | null,"payment_submitted_by": string | null,"po_number": string,"proforma_invoice_date": string | null,"proforma_invoice_number": string | null,"proforma_invoice_url": string | null,"proforma_uploaded_at": string | null,"proforma_uploaded_by": string | null,"purchase_request_id": string,"quantity": number,"raw_material_id": string,"received_qty": number,"status": string,"supplier_id": string,"tax_percent": number | null,"total_amount": number | null,"unit": string,"unit_price": number | null,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"created_by"?: string | null,"expected_delivery_date"?: string | null,"id"?: string,"notes"?: string | null,"payment_amount"?: number | null,"payment_approved_at"?: string | null,"payment_approved_by"?: string | null,"payment_date"?: string | null,"payment_method"?: string | null,"payment_notes"?: string | null,"payment_recorded_at"?: string | null,"payment_recorded_by"?: string | null,"payment_reference"?: string | null,"payment_rejection_reason"?: string | null,"payment_status"?: string,"payment_submitted_at"?: string | null,"payment_submitted_by"?: string | null,"po_number": string,"proforma_invoice_date"?: string | null,"proforma_invoice_number"?: string | null,"proforma_invoice_url"?: string | null,"proforma_uploaded_at"?: string | null,"proforma_uploaded_by"?: string | null,"purchase_request_id": string,"quantity": number,"raw_material_id": string,"received_qty"?: number,"status"?: string,"supplier_id": string,"tax_percent"?: number | null,"total_amount"?: number | null,"unit"?: string,"unit_price"?: number | null,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"created_by"?: string | null,"expected_delivery_date"?: string | null,"id"?: string,"notes"?: string | null,"payment_amount"?: number | null,"payment_approved_at"?: string | null,"payment_approved_by"?: string | null,"payment_date"?: string | null,"payment_method"?: string | null,"payment_notes"?: string | null,"payment_recorded_at"?: string | null,"payment_recorded_by"?: string | null,"payment_reference"?: string | null,"payment_rejection_reason"?: string | null,"payment_status"?: string,"payment_submitted_at"?: string | null,"payment_submitted_by"?: string | null,"po_number"?: string,"proforma_invoice_date"?: string | null,"proforma_invoice_number"?: string | null,"proforma_invoice_url"?: string | null,"proforma_uploaded_at"?: string | null,"proforma_uploaded_by"?: string | null,"purchase_request_id"?: string,"quantity"?: number,"raw_material_id"?: string,"received_qty"?: number,"status"?: string,"supplier_id"?: string,"tax_percent"?: number | null,"total_amount"?: number | null,"unit"?: string,"unit_price"?: number | null,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_orders_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_purchase_request_id_fkey"
+      columns: ["purchase_request_id"]
+isOneToOne: false
+      referencedRelation: "purchase_requests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "purchase_orders_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_supplier_id_fkey"
+      columns: ["supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"purchase_requests": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"branch_id": string,"created_at": string,"id": string,"notes": string | null,"priority": string | null,"product_id": string | null,"purchased_at": string | null,"quantity": number,"raw_material_id": string,"received_at": string | null,"received_qty": number,"requested_by": string | null,"status": string,"unit": string,"updated_at": string,"week_end": string,"week_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"branch_id": string,"created_at"?: string,"id"?: string,"notes"?: string | null,"priority"?: string | null,"product_id"?: string | null,"purchased_at"?: string | null,"quantity": number,"raw_material_id": string,"received_at"?: string | null,"received_qty"?: number,"requested_by"?: string | null,"status"?: string,"unit"?: string,"updated_at"?: string,"week_end": string,"week_start": string
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"branch_id"?: string,"created_at"?: string,"id"?: string,"notes"?: string | null,"priority"?: string | null,"product_id"?: string | null,"purchased_at"?: string | null,"quantity"?: number,"raw_material_id"?: string,"received_at"?: string | null,"received_qty"?: number,"requested_by"?: string | null,"status"?: string,"unit"?: string,"updated_at"?: string,"week_end"?: string,"week_start"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_requests_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_requests_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_requests_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "purchase_requests_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"quality_checks": {
+                  Row: {
+                    "branch_id": string,"checked_at": string,"checked_by": string | null,"created_at": string,"delivered_qty": number,"id": string,"passed_qty": number,"photo_after": Json | null,"photo_before": Json | null,"photo_rejection": Json | null,"product_id": string,"production_entry_id": string | null,"quality_notes": string | null,"rejected_qty": number,"rejection_reason": string | null,"total_produced": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"checked_at"?: string,"checked_by"?: string | null,"created_at"?: string,"delivered_qty"?: number,"id"?: string,"passed_qty"?: number,"photo_after"?: Json | null,"photo_before"?: Json | null,"photo_rejection"?: Json | null,"product_id": string,"production_entry_id"?: string | null,"quality_notes"?: string | null,"rejected_qty"?: number,"rejection_reason"?: string | null,"total_produced"?: number
+                  }
+                  Update: {
+                    "branch_id"?: string,"checked_at"?: string,"checked_by"?: string | null,"created_at"?: string,"delivered_qty"?: number,"id"?: string,"passed_qty"?: number,"photo_after"?: Json | null,"photo_before"?: Json | null,"photo_rejection"?: Json | null,"product_id"?: string,"production_entry_id"?: string | null,"quality_notes"?: string | null,"rejected_qty"?: number,"rejection_reason"?: string | null,"total_produced"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "quality_checks_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "quality_checks_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "quality_checks_production_entry_id_fkey"
+      columns: ["production_entry_id"]
+isOneToOne: false
+      referencedRelation: "production_entries"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"raw_inventory": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"id": string,"quantity": number,"raw_material_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "raw_inventory_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_inventory_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "raw_inventory_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"raw_material_receipts": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"id": string,"notes": string | null,"purchase_order_id": string | null,"purchase_request_id": string,"quantity_received": number,"raw_material_id": string,"receipt_number": string | null,"received_by": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"id"?: string,"notes"?: string | null,"purchase_order_id"?: string | null,"purchase_request_id": string,"quantity_received": number,"raw_material_id": string,"receipt_number"?: string | null,"received_by"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"id"?: string,"notes"?: string | null,"purchase_order_id"?: string | null,"purchase_request_id"?: string,"quantity_received"?: number,"raw_material_id"?: string,"receipt_number"?: string | null,"received_by"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "raw_material_receipts_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_material_receipts_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_order_summary"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_material_receipts_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_material_receipts_purchase_request_id_fkey"
+      columns: ["purchase_request_id"]
+isOneToOne: false
+      referencedRelation: "purchase_requests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_material_receipts_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "raw_material_receipts_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"raw_material_stock": {
+                  Row: {
+                    "branch_id": string,"created_at": string,"id": string,"quantity": number,"raw_material_id": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id": string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string,"created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "raw_material_stock_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "raw_material_stock_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "raw_material_stock_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"raw_materials": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"unit": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"unit"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"unit"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"rejected_stock": {
+                  Row: {
+                    "batch_number": string | null,"branch_id": string,"created_at": string,"created_by": string | null,"finished_goods_id": string,"id": string,"manager_decision": string | null,"manager_notes": string | null,"product_id": string,"production_order_id": string | null,"quantity": number,"rejection_reason": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"rework_qty": number,"status": string,"sub_product_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_number"?: string | null,"branch_id": string,"created_at"?: string,"created_by"?: string | null,"finished_goods_id": string,"id"?: string,"manager_decision"?: string | null,"manager_notes"?: string | null,"product_id": string,"production_order_id"?: string | null,"quantity": number,"rejection_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rework_qty"?: number,"status"?: string,"sub_product_id"?: string | null
+                  }
+                  Update: {
+                    "batch_number"?: string | null,"branch_id"?: string,"created_at"?: string,"created_by"?: string | null,"finished_goods_id"?: string,"id"?: string,"manager_decision"?: string | null,"manager_notes"?: string | null,"product_id"?: string,"production_order_id"?: string | null,"quantity"?: number,"rejection_reason"?: string | null,"reviewed_at"?: string | null,"reviewed_by"?: string | null,"rework_qty"?: number,"status"?: string,"sub_product_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rejected_stock_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rework_orders": {
+                  Row: {
+                    "branch_id": string,"completed_at": string | null,"completed_by": string | null,"completed_finished_goods_id": string | null,"created_at": string,"created_by": string | null,"finished_goods_id": string,"id": string,"original_qty": number,"parent_rework_id": string | null,"product_id": string,"production_order_id": string,"rework_cycle": number,"rework_qty": number,"rework_reason": string | null,"status": string,"sub_product_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id": string,"completed_at"?: string | null,"completed_by"?: string | null,"completed_finished_goods_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"finished_goods_id": string,"id"?: string,"original_qty": number,"parent_rework_id"?: string | null,"product_id": string,"production_order_id": string,"rework_cycle"?: number,"rework_qty": number,"rework_reason"?: string | null,"status"?: string,"sub_product_id"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string,"completed_at"?: string | null,"completed_by"?: string | null,"completed_finished_goods_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"finished_goods_id"?: string,"id"?: string,"original_qty"?: number,"parent_rework_id"?: string | null,"product_id"?: string,"production_order_id"?: string,"rework_cycle"?: number,"rework_qty"?: number,"rework_reason"?: string | null,"status"?: string,"sub_product_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "rework_orders_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_parent_rework_id_fkey"
+      columns: ["parent_rework_id"]
+isOneToOne: false
+      referencedRelation: "rework_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_parent_rework_id_fkey"
+      columns: ["parent_rework_id"]
+isOneToOne: false
+      referencedRelation: "rework_orders_view"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sales_entries": {
+                  Row: {
+                    "batch_number": string | null,"branch_id": string,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"created_by": string | null,"customer_name": string | null,"finished_goods_id": string | null,"id": string,"product_id": string,"quantity": number,"reference_no": string | null,"reversed_at": string | null,"reversed_by": string | null,"sale_date": string,"status": string,"subtotal": number,"tax_rate": number,"total_amount": number,"unit_price": number,"zoho_invoice_id": string | null,"zoho_sync_error": string | null,"zoho_sync_status": string,"zoho_synced_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "batch_number"?: string | null,"branch_id": string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_name"?: string | null,"finished_goods_id"?: string | null,"id"?: string,"product_id": string,"quantity": number,"reference_no"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"sale_date"?: string,"status"?: string,"subtotal"?: number,"tax_rate"?: number,"total_amount"?: number,"unit_price"?: number,"zoho_invoice_id"?: string | null,"zoho_sync_error"?: string | null,"zoho_sync_status"?: string,"zoho_synced_at"?: string | null
+                  }
+                  Update: {
+                    "batch_number"?: string | null,"branch_id"?: string,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"customer_name"?: string | null,"finished_goods_id"?: string | null,"id"?: string,"product_id"?: string,"quantity"?: number,"reference_no"?: string | null,"reversed_at"?: string | null,"reversed_by"?: string | null,"sale_date"?: string,"status"?: string,"subtotal"?: number,"tax_rate"?: number,"total_amount"?: number,"unit_price"?: number,"zoho_invoice_id"?: string | null,"zoho_sync_error"?: string | null,"zoho_sync_status"?: string,"zoho_synced_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sales_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sales_entries_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "sales_entries_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "sales_entries_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sales_entries_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sales_entries_reversed_by_fkey"
+      columns: ["reversed_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"smtp_config": {
+                  Row: {
+                    "created_at": string,"smtp_email": string,"smtp_host": string,"smtp_password": string,"smtp_port": number,"smtp_secure": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"smtp_email": string,"smtp_host"?: string,"smtp_password": string,"smtp_port"?: number,"smtp_secure"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"smtp_email"?: string,"smtp_host"?: string,"smtp_password"?: string,"smtp_port"?: number,"smtp_secure"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"status_updates": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string | null,"id": string,"message": string,"product_id": string | null,"update_type": string,"user_id": string | null,"user_name": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string | null,"id"?: string,"message": string,"product_id"?: string | null,"update_type"?: string,"user_id"?: string | null,"user_name"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string | null,"id"?: string,"message"?: string,"product_id"?: string | null,"update_type"?: string,"user_id"?: string | null,"user_name"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "status_updates_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "status_updates_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_entries": {
+                  Row: {
+                    "accessory_id": string | null,"actual_complete_qty": number,"branch_id": string,"category": string,"created_at": string,"entry_date": string,"id": string,"plan_qty": number,"product_id": string | null,"stock_qty": number,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accessory_id"?: string | null,"actual_complete_qty"?: number,"branch_id": string,"category"?: string,"created_at"?: string,"entry_date"?: string,"id"?: string,"plan_qty"?: number,"product_id"?: string | null,"stock_qty"?: number,"updated_at"?: string
+                  }
+                  Update: {
+                    "accessory_id"?: string | null,"actual_complete_qty"?: number,"branch_id"?: string,"category"?: string,"created_at"?: string,"entry_date"?: string,"id"?: string,"plan_qty"?: number,"product_id"?: string | null,"stock_qty"?: number,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_entries_accessory_id_fkey"
+      columns: ["accessory_id"]
+isOneToOne: false
+      referencedRelation: "accessories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_entries_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"stock_override_requests": {
+                  Row: {
+                    "action_type": string,"approved_by": string | null,"branch_id": string | null,"created_at": string,"current_stock": number,"id": string,"params": Json | null,"product_id": string | null,"reason": string | null,"requested_by": string | null,"requested_quantity": number,"reviewed_at": string | null,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action_type": string,"approved_by"?: string | null,"branch_id"?: string | null,"created_at"?: string,"current_stock": number,"id"?: string,"params"?: Json | null,"product_id"?: string | null,"reason"?: string | null,"requested_by"?: string | null,"requested_quantity": number,"reviewed_at"?: string | null,"status"?: string
+                  }
+                  Update: {
+                    "action_type"?: string,"approved_by"?: string | null,"branch_id"?: string | null,"created_at"?: string,"current_stock"?: number,"id"?: string,"params"?: Json | null,"product_id"?: string | null,"reason"?: string | null,"requested_by"?: string | null,"requested_quantity"?: number,"reviewed_at"?: string | null,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "stock_override_requests_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_override_requests_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_override_requests_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "stock_override_requests_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "users"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sub_product_materials": {
+                  Row: {
+                    "created_at": string,"id": string,"quantity": number,"raw_material_id": string,"sub_product_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id": string,"sub_product_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"quantity"?: number,"raw_material_id"?: string,"sub_product_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sub_product_materials_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "sub_product_materials_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sub_product_materials_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sub_products": {
+                  Row: {
+                    "code": string | null,"created_at": string,"id": string,"materials": NonNullable<Json>,"name": string,"product_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code"?: string | null,"created_at"?: string,"id"?: string,"materials"?: NonNullable<Json>,"name": string,"product_id": string
+                  }
+                  Update: {
+                    "code"?: string | null,"created_at"?: string,"id"?: string,"materials"?: NonNullable<Json>,"name"?: string,"product_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sub_products_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"suppliers": {
+                  Row: {
+                    "address": string | null,"contact_person": string | null,"created_at": string,"email": string | null,"gst_number": string | null,"id": string,"name": string,"notes": string | null,"phone": string | null,"status": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "address"?: string | null,"contact_person"?: string | null,"created_at"?: string,"email"?: string | null,"gst_number"?: string | null,"id"?: string,"name": string,"notes"?: string | null,"phone"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "address"?: string | null,"contact_person"?: string | null,"created_at"?: string,"email"?: string | null,"gst_number"?: string | null,"id"?: string,"name"?: string,"notes"?: string | null,"phone"?: string | null,"status"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"users": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"email": string | null,"id": string,"name": string | null,"role": string,"updated_at": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"email"?: string | null,"id": string,"name"?: string | null,"role"?: string,"updated_at"?: string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"email"?: string | null,"id"?: string,"name"?: string | null,"role"?: string,"updated_at"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "users_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"weekly_targets": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"created_by": string | null,"id": string,"month": number,"notes": string | null,"product_id": string,"sub_product_id": string | null,"target_qty": number,"updated_at": string,"week_end": string,"week_number": number,"week_start": string,"year": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month": number,"notes"?: string | null,"product_id": string,"sub_product_id"?: string | null,"target_qty"?: number,"updated_at"?: string,"week_end": string,"week_number": number,"week_start": string,"year": number
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month"?: number,"notes"?: string | null,"product_id"?: string,"sub_product_id"?: string | null,"target_qty"?: number,"updated_at"?: string,"week_end"?: string,"week_number"?: number,"week_start"?: string,"year"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "weekly_targets_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "weekly_targets_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "weekly_targets_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"whatsapp_config": {
+                  Row: {
+                    "api_key": string,"api_secret": string | null,"branch_id": string | null,"business_account_id": string | null,"created_at": string,"created_by": string | null,"id": string,"is_active": boolean | null,"phone_number_id": string,"provider": string,"updated_at": string,"webhook_url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "api_key": string,"api_secret"?: string | null,"branch_id"?: string | null,"business_account_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean | null,"phone_number_id": string,"provider"?: string,"updated_at"?: string,"webhook_url"?: string | null
+                  }
+                  Update: {
+                    "api_key"?: string,"api_secret"?: string | null,"branch_id"?: string | null,"business_account_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"is_active"?: boolean | null,"phone_number_id"?: string,"provider"?: string,"updated_at"?: string,"webhook_url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "whatsapp_config_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"whatsapp_contacts": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"id": string,"is_active": boolean | null,"name": string,"phone_number": string,"role": string,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"id"?: string,"is_active"?: boolean | null,"name": string,"phone_number": string,"role": string,"user_id"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"id"?: string,"is_active"?: boolean | null,"name"?: string,"phone_number"?: string,"role"?: string,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "whatsapp_contacts_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"whatsapp_logs": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string,"error_message": string | null,"external_id": string | null,"id": string,"message_content": string,"message_type": string,"queue_id": string | null,"recipient_name": string | null,"recipient_phone": string,"status": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"created_at"?: string,"error_message"?: string | null,"external_id"?: string | null,"id"?: string,"message_content": string,"message_type": string,"queue_id"?: string | null,"recipient_name"?: string | null,"recipient_phone": string,"status": string
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"created_at"?: string,"error_message"?: string | null,"external_id"?: string | null,"id"?: string,"message_content"?: string,"message_type"?: string,"queue_id"?: string | null,"recipient_name"?: string | null,"recipient_phone"?: string,"status"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "whatsapp_logs_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "whatsapp_logs_queue_id_fkey"
+      columns: ["queue_id"]
+isOneToOne: false
+      referencedRelation: "whatsapp_queue"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"whatsapp_queue": {
+                  Row: {
+                    "attempts": number | null,"branch_id": string | null,"created_at": string,"error_message": string | null,"external_id": string | null,"id": string,"max_attempts": number | null,"message_content": string,"message_type": string,"recipient_name": string | null,"recipient_phone": string,"reference_id": string | null,"scheduled_at": string | null,"sent_at": string | null,"status": string,"template_name": string | null,"template_params": Json | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempts"?: number | null,"branch_id"?: string | null,"created_at"?: string,"error_message"?: string | null,"external_id"?: string | null,"id"?: string,"max_attempts"?: number | null,"message_content": string,"message_type": string,"recipient_name"?: string | null,"recipient_phone": string,"reference_id"?: string | null,"scheduled_at"?: string | null,"sent_at"?: string | null,"status"?: string,"template_name"?: string | null,"template_params"?: Json | null
+                  }
+                  Update: {
+                    "attempts"?: number | null,"branch_id"?: string | null,"created_at"?: string,"error_message"?: string | null,"external_id"?: string | null,"id"?: string,"max_attempts"?: number | null,"message_content"?: string,"message_type"?: string,"recipient_name"?: string | null,"recipient_phone"?: string,"reference_id"?: string | null,"scheduled_at"?: string | null,"sent_at"?: string | null,"status"?: string,"template_name"?: string | null,"template_params"?: Json | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "whatsapp_queue_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"zoho_config": {
+                  Row: {
+                    "access_token": string | null,"access_token_expires_at": string | null,"client_id": string | null,"client_secret": string | null,"config": Json | null,"created_at": string,"id": string,"is_active": boolean,"last_reconciliation_at": string | null,"last_sync_at": string | null,"org_name": string | null,"organization_id": string | null,"redirect_uri": string | null,"refresh_token": string | null,"total_errors": number,"total_invoices_synced": number,"updated_at": string,"zoho_domain": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "access_token"?: string | null,"access_token_expires_at"?: string | null,"client_id"?: string | null,"client_secret"?: string | null,"config"?: Json | null,"created_at"?: string,"id"?: string,"is_active"?: boolean,"last_reconciliation_at"?: string | null,"last_sync_at"?: string | null,"org_name"?: string | null,"organization_id"?: string | null,"redirect_uri"?: string | null,"refresh_token"?: string | null,"total_errors"?: number,"total_invoices_synced"?: number,"updated_at"?: string,"zoho_domain"?: string
+                  }
+                  Update: {
+                    "access_token"?: string | null,"access_token_expires_at"?: string | null,"client_id"?: string | null,"client_secret"?: string | null,"config"?: Json | null,"created_at"?: string,"id"?: string,"is_active"?: boolean,"last_reconciliation_at"?: string | null,"last_sync_at"?: string | null,"org_name"?: string | null,"organization_id"?: string | null,"redirect_uri"?: string | null,"refresh_token"?: string | null,"total_errors"?: number,"total_invoices_synced"?: number,"updated_at"?: string,"zoho_domain"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"zoho_sync_log": {
+                  Row: {
+                    "branch_id": string | null,"completed_at": string | null,"details": Json | null,"duration_ms": number | null,"errors": Json | null,"id": string,"invoices_processed": number,"invoices_skipped": number,"started_at": string,"status": string,"stock_updates": number,"sync_type": string,"triggered_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "branch_id"?: string | null,"completed_at"?: string | null,"details"?: Json | null,"duration_ms"?: number | null,"errors"?: Json | null,"id"?: string,"invoices_processed"?: number,"invoices_skipped"?: number,"started_at"?: string,"status"?: string,"stock_updates"?: number,"sync_type": string,"triggered_by"?: string | null
+                  }
+                  Update: {
+                    "branch_id"?: string | null,"completed_at"?: string | null,"details"?: Json | null,"duration_ms"?: number | null,"errors"?: Json | null,"id"?: string,"invoices_processed"?: number,"invoices_skipped"?: number,"started_at"?: string,"status"?: string,"stock_updates"?: number,"sync_type"?: string,"triggered_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "zoho_sync_log_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"zoho_sync_queue": {
+                  Row: {
+                    "attempt_count": number,"branch_id": string,"created_at": string,"customer_name": string | null,"id": string,"invoice_number": string | null,"last_attempt_at": string | null,"last_error": string | null,"product_name": string | null,"quantity": number,"sale_id": string,"status": string,"synced_at": string | null,"tax_rate": number,"total_amount": number,"unit_price": number,"updated_at": string,"zoho_invoice_id": string | null,"zoho_invoice_number": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attempt_count"?: number,"branch_id": string,"created_at"?: string,"customer_name"?: string | null,"id"?: string,"invoice_number"?: string | null,"last_attempt_at"?: string | null,"last_error"?: string | null,"product_name"?: string | null,"quantity": number,"sale_id": string,"status"?: string,"synced_at"?: string | null,"tax_rate"?: number,"total_amount"?: number,"unit_price"?: number,"updated_at"?: string,"zoho_invoice_id"?: string | null,"zoho_invoice_number"?: string | null
+                  }
+                  Update: {
+                    "attempt_count"?: number,"branch_id"?: string,"created_at"?: string,"customer_name"?: string | null,"id"?: string,"invoice_number"?: string | null,"last_attempt_at"?: string | null,"last_error"?: string | null,"product_name"?: string | null,"quantity"?: number,"sale_id"?: string,"status"?: string,"synced_at"?: string | null,"tax_rate"?: number,"total_amount"?: number,"unit_price"?: number,"updated_at"?: string,"zoho_invoice_id"?: string | null,"zoho_invoice_number"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "zoho_sync_queue_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "zoho_sync_queue_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: true
+      referencedRelation: "outbound_invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "zoho_sync_queue_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: true
+      referencedRelation: "sales_entries"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"zoho_webhook_log": {
+                  Row: {
+                    "created_at": string,"customer_name": string | null,"error_message": string | null,"event_type": string,"id": string,"invoice_date": string | null,"invoice_total": number | null,"processed_at": string | null,"products_processed": number,"raw_payload": Json | null,"retry_count": number,"status": string,"total_quantity_deducted": number,"updated_at": string,"zoho_invoice_id": string,"zoho_invoice_number": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"customer_name"?: string | null,"error_message"?: string | null,"event_type"?: string,"id"?: string,"invoice_date"?: string | null,"invoice_total"?: number | null,"processed_at"?: string | null,"products_processed"?: number,"raw_payload"?: Json | null,"retry_count"?: number,"status"?: string,"total_quantity_deducted"?: number,"updated_at"?: string,"zoho_invoice_id": string,"zoho_invoice_number"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"customer_name"?: string | null,"error_message"?: string | null,"event_type"?: string,"id"?: string,"invoice_date"?: string | null,"invoice_total"?: number | null,"processed_at"?: string | null,"products_processed"?: number,"raw_payload"?: Json | null,"retry_count"?: number,"status"?: string,"total_quantity_deducted"?: number,"updated_at"?: string,"zoho_invoice_id"?: string,"zoho_invoice_number"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                }
+          }
+          Views: {
+            "approved_stock_summary": {
+                  Row: {
+                    "approved_qty": number | null,"branch_id": string | null,"product_id": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "approved_stock_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "approved_stock_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_blocked_view": {
+                  Row: {
+                    "batch_number": string | null,"billable": boolean | null,"block_reason": string | null,"branch_id": string | null,"finished_goods_id": string | null,"produced_at": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"qa_status": string | null,"quantity": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "finished_goods_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "finished_goods_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_queue_view": {
+                  Row: {
+                    "approved_qty": number | null,"available_qty": number | null,"batch_number": string | null,"billed_qty": number | null,"branch_id": string | null,"finished_goods_id": string | null,"produced_at": string | null,"produced_qty": number | null,"product_code": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"qa_approved_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "finished_goods_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "finished_goods_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"billing_summary": {
+                  Row: {
+                    "branch_id": string | null,"cancelled_count": number | null,"cancelled_qty": number | null,"confirmed_count": number | null,"confirmed_qty": number | null,"confirmed_revenue": number | null,"draft_count": number | null,"draft_qty": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "sales_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"customer_fulfillment_summary": {
+                  Row: {
+                    "branch_id": string | null,"confirmed_fulfilled": number | null,"customer_id": string | null,"customer_name": string | null,"fulfilled_qty": number | null,"is_overdue": boolean | null,"pending_fulfilled": number | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"production_required": number | null,"remaining_qty": number | null,"required_qty": number | null,"requirement_id": string | null,"status": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_requirements_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"customer_fulfillments_view": {
+                  Row: {
+                    "batch_number": string | null,"branch_id": string | null,"created_at": string | null,"customer_gst": string | null,"customer_id": string | null,"customer_name": string | null,"finished_goods_id": string | null,"fulfilled_at": string | null,"fulfilled_by": string | null,"fulfilled_by_name": string | null,"fulfilled_qty": number | null,"id": string | null,"invoice_created_at": string | null,"invoice_number": string | null,"invoice_status": string | null,"product_code": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"requirement_id": string | null,"requirement_month": number | null,"requirement_qty": number | null,"requirement_status": string | null,"requirement_year": number | null,"sale_id": string | null,"status": string | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_fulfillments_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_fulfillment_summary"
+      referencedColumns: ["requirement_id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_requirements"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_requirement_id_fkey"
+      columns: ["requirement_id"]
+isOneToOne: false
+      referencedRelation: "customer_requirements_view"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: false
+      referencedRelation: "outbound_invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_fulfillments_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: false
+      referencedRelation: "sales_entries"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"customer_requirements_view": {
+                  Row: {
+                    "approved_stock_snapshot": number | null,"branch_id": string | null,"created_at": string | null,"created_by": string | null,"created_by_name": string | null,"current_approved_stock": number | null,"customer_contact": string | null,"customer_gst": string | null,"customer_id": string | null,"customer_name": string | null,"customer_phone": string | null,"fulfilled_qty": number | null,"id": string | null,"is_overdue": boolean | null,"produced_approved_qty": number | null,"product_code": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"production_required": number | null,"remaining_qty": number | null,"required_qty": number | null,"requirement_month": number | null,"requirement_year": number | null,"status": string | null,"sub_product_id": string | null,"sub_product_name": string | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "customer_requirements_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_customer_id_fkey"
+      columns: ["customer_id"]
+isOneToOne: false
+      referencedRelation: "customers"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "customer_requirements_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invoice_summary": {
+                  Row: {
+                    "branch_id": string | null,"invoice_count": number | null,"product_id": string | null,"status": string | null,"total_qty": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "sales_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sales_entries_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"manager_exceptions_view": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string | null,"exception_type": string | null,"id": string | null,"metadata": Json | null,"module": string | null,"product_display_name": string | null,"product_id": string | null,"product_name": string | null,"quantity": number | null,"reason": string | null,"related_record_id": string | null,"requested_by": string | null,"requested_by_name": string | null,"review_reason": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"reviewed_by_name": string | null,"reviewer_email": string | null,"status": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "manager_exceptions_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "manager_exceptions_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"outbound_invoices": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string | null,"created_by": string | null,"id": string | null,"invoice_status": string | null,"product_id": string | null,"product_name": string | null,"quantity": number | null,"reference_no": string | null,"sale_date": string | null,"sku": string | null,"zoho_invoice_id": string | null,"zoho_item_id": string | null,"zoho_sync_error": string | null,"zoho_sync_status": string | null,"zoho_synced_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "sales_entries_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sales_entries_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"purchase_bills_view": {
+                  Row: {
+                    "bill_number": string | null,"branch_id": string | null,"created_at": string | null,"created_by": string | null,"due_date": string | null,"finalized_at": string | null,"finalized_by": string | null,"goods_receipt_id": string | null,"id": string | null,"invoice_amount": number | null,"invoice_document_url": string | null,"invoiced_qty": number | null,"material_name": string | null,"material_unit": string | null,"notes": string | null,"payment_notes": string | null,"payment_reference": string | null,"po_number": string | null,"po_quantity": number | null,"po_received_qty": number | null,"po_status": string | null,"purchase_order_id": string | null,"quantity_mismatch": boolean | null,"raw_material_id": string | null,"receipt_date": string | null,"receipt_number": string | null,"receipt_qty": number | null,"status": string | null,"supplier_contact": string | null,"supplier_id": string | null,"supplier_invoice_date": string | null,"supplier_invoice_number": string | null,"supplier_name": string | null,"tax_percent": number | null,"total_amount": number | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_bills_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_goods_receipt_id_fkey"
+      columns: ["goods_receipt_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_receipts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_order_summary"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_purchase_order_id_fkey"
+      columns: ["purchase_order_id"]
+isOneToOne: false
+      referencedRelation: "purchase_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "purchase_bills_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_bills_supplier_id_fkey"
+      columns: ["supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"purchase_order_summary": {
+                  Row: {
+                    "branch_id": string | null,"created_at": string | null,"created_by": string | null,"expected_delivery_date": string | null,"id": string | null,"notes": string | null,"ordered_qty": number | null,"po_number": string | null,"purchase_request_id": string | null,"raw_material_id": string | null,"raw_material_name": string | null,"received_qty": number | null,"remaining_qty": number | null,"request_status": string | null,"status": string | null,"supplier_contact": string | null,"supplier_id": string | null,"supplier_name": string | null,"supplier_phone": string | null,"tax_percent": number | null,"total_amount": number | null,"unit": string | null,"unit_price": number | null,"updated_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "purchase_orders_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_purchase_request_id_fkey"
+      columns: ["purchase_request_id"]
+isOneToOne: false
+      referencedRelation: "purchase_requests"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_material_stock_summary"
+      referencedColumns: ["raw_material_id"]
+    },{
+      foreignKeyName: "purchase_orders_raw_material_id_fkey"
+      columns: ["raw_material_id"]
+isOneToOne: false
+      referencedRelation: "raw_materials"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "purchase_orders_supplier_id_fkey"
+      columns: ["supplier_id"]
+isOneToOne: false
+      referencedRelation: "suppliers"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"raw_material_stock_summary": {
+                  Row: {
+                    "available_stock": number | null,"current_stock": number | null,"last_receipt_date": string | null,"raw_material_id": string | null,"raw_material_name": string | null,"total_consumed": number | null,"total_purchased": number | null,"unit": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"rejected_stock_view": {
+                  Row: {
+                    "batch_number": string | null,"branch_id": string | null,"created_at": string | null,"created_by": string | null,"finished_goods_id": string | null,"id": string | null,"manager_decision": string | null,"manager_notes": string | null,"original_notes": string | null,"original_qa_status": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"production_order_id": string | null,"quantity": number | null,"rejection_reason": string | null,"reviewed_at": string | null,"reviewed_by": string | null,"reviewed_by_email": string | null,"rework_qty": number | null,"status": string | null,"sub_product_id": string | null,"sub_product_name": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "rejected_stock_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rejected_stock_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rejected_stock_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"rework_orders_view": {
+                  Row: {
+                    "branch_id": string | null,"completed_at": string | null,"completed_by": string | null,"completed_by_email": string | null,"completed_finished_goods_id": string | null,"created_at": string | null,"created_by": string | null,"created_by_email": string | null,"finished_goods_id": string | null,"id": string | null,"order_quantity": number | null,"original_batch_number": string | null,"original_notes": string | null,"original_qa_status": string | null,"original_qty": number | null,"parent_rework_id": string | null,"product_id": string | null,"product_name": string | null,"product_unit": string | null,"production_order_id": string | null,"rework_cycle": number | null,"rework_qty": number | null,"rework_reason": string | null,"reworked_batch_number": string | null,"reworked_qa_status": string | null,"reworked_quantity": number | null,"status": string | null,"sub_product_id": string | null,"sub_product_name": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "rework_orders_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_completed_finished_goods_id_fkey"
+      columns: ["completed_finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_blocked_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "billing_queue_view"
+      referencedColumns: ["finished_goods_id"]
+    },{
+      foreignKeyName: "rework_orders_finished_goods_id_fkey"
+      columns: ["finished_goods_id"]
+isOneToOne: false
+      referencedRelation: "finished_goods"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_parent_rework_id_fkey"
+      columns: ["parent_rework_id"]
+isOneToOne: false
+      referencedRelation: "rework_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_parent_rework_id_fkey"
+      columns: ["parent_rework_id"]
+isOneToOne: false
+      referencedRelation: "rework_orders_view"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_product_id_fkey"
+      columns: ["product_id"]
+isOneToOne: false
+      referencedRelation: "products"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_production_order_id_fkey"
+      columns: ["production_order_id"]
+isOneToOne: false
+      referencedRelation: "production_orders"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "rework_orders_sub_product_id_fkey"
+      columns: ["sub_product_id"]
+isOneToOne: false
+      referencedRelation: "sub_products"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"workflow_stats_view": {
+                  Row: {
+                    "active_pos": number | null,"billing_blocked_count": number | null,"billing_ready_count": number | null,"billing_ready_qty": number | null,"branch_id": string | null,"cancelled_invoices": number | null,"confirmed_invoices": number | null,"draft_invoices": number | null,"partially_received_pos": number | null,"pending_approvals": number | null,"pending_pr": number | null,"pending_requirements": number | null,"production_in_progress": number | null,"production_orders_ready": number | null,"production_required": number | null,"qa_pending": number | null,"qa_pending_qty": number | null,"qa_rejected": number | null,"qa_rejected_qty": number | null,"rejected_stock_pending": number | null,"rework_pending": number | null,"rework_pending_qty": number | null,"zoho_failed": number | null,"zoho_pending": number | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    
+                  ]
+                },"zoho_sync_queue_view": {
+                  Row: {
+                    "attempt_count": number | null,"branch_id": string | null,"branch_name": string | null,"created_at": string | null,"customer_name": string | null,"id": string | null,"invoice_created_at": string | null,"invoice_number": string | null,"last_attempt_at": string | null,"last_error": string | null,"product_full_name": string | null,"product_name": string | null,"quantity": number | null,"sale_date": string | null,"sale_id": string | null,"status": string | null,"synced_at": string | null,"tax_rate": number | null,"total_amount": number | null,"unit_price": number | null,"updated_at": string | null,"zoho_invoice_id": string | null,"zoho_invoice_number": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "zoho_sync_queue_branch_id_fkey"
+      columns: ["branch_id"]
+isOneToOne: false
+      referencedRelation: "branches"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "zoho_sync_queue_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: true
+      referencedRelation: "outbound_invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "zoho_sync_queue_sale_id_fkey"
+      columns: ["sale_id"]
+isOneToOne: true
+      referencedRelation: "sales_entries"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Functions: {
+            "add_raw_material_stock":
+{ Args: { "p_branch_id": string,"p_quantity": number,"p_raw_material_id": string }; Returns: Json
+                           },
+"approve_payment":
+{ Args: { "p_approve": boolean,"p_notes"?: string,"p_po_id": string }; Returns: Json
+                           },
+"approve_purchase_request":
+{ Args: { "p_request_id": string }; Returns: Json
+                           },
+"calculate_all_weekly_targets":
+{ Args: { "p_month": number,"p_year": number }; Returns: Json
+                           },
+"calculate_weekly_targets_from_monthly":
+{ Args: { "p_monthly_target_id": string }; Returns: Json
+                           },
+"cancel_customer_fulfillment":
+{ Args: { "p_fulfillment_id": string,"p_reason"?: string }; Returns: Json
+                           },
+"cancel_customer_requirement":
+{ Args: { "p_requirement_id": string }; Returns: Json
+                           },
+"cancel_invoice":
+{ Args: { "p_sale_id": string }; Returns: Json
+                           } |
+{ Args: { "p_cancel_reason"?: string,"p_sale_id": string }; Returns: undefined
+                           },
+"cancel_material_issue":
+{ Args: { "p_order_id": string,"p_reason"?: string }; Returns: Json
+                           },
+"cancel_material_request":
+{ Args: { "p_transfer_id": string }; Returns: Json
+                           },
+"cancel_receipt":
+{ Args: { "p_receipt_id": string }; Returns: Json
+                           },
+"claim_whatsapp_queue_item":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"clear_all_data":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"complete_production_order":
+{ Args: { "p_actual_qty": number,"p_notes"?: string,"p_order_id": string }; Returns: Json
+                           },
+"complete_rework":
+{ Args: { "p_actual_qty"?: number,"p_rework_order_id": string }; Returns: Json
+                           } |
+{ Args: { "p_notes"?: string,"p_quantity": number,"p_rework_order_id": string }; Returns: string
+                           },
+"complete_whatsapp_queue_item":
+{ Args: { "p_external_id"?: string,"p_queue_id": string }; Returns: Json
+                           },
+"confirm_customer_fulfillment":
+{ Args: { "p_fulfillment_id": string }; Returns: undefined
+                           },
+"confirm_invoice":
+{ Args: { "p_sale_id": string }; Returns: undefined
+                           },
+"confirm_receipt":
+{ Args: { "p_receipt_id": string }; Returns: Json
+                           },
+"create_customer_fulfillment":
+{ Args: { "p_batch_number"?: string,"p_finished_goods_id"?: string,"p_fulfilled_qty": number,"p_invoice_number"?: string,"p_requirement_id": string,"p_sale_id"?: string }; Returns: Json
+                           } |
+{ Args: { "p_finished_goods_id": string,"p_notes"?: string,"p_product_id": string,"p_quantity": number,"p_requirement_id": string }; Returns: string
+                           },
+"create_customer_requirement":
+{ Args: { "p_approved_stock_snapshot"?: number,"p_branch_id": string,"p_customer_id": string,"p_product_id": string,"p_required_qty": number,"p_requirement_month": number,"p_requirement_year": number,"p_sub_product_id"?: string }; Returns: string
+                           } |
+{ Args: { "p_customer_id": string,"p_product_id": string,"p_required_qty": number,"p_requirement_month": number,"p_requirement_year": number,"p_sub_product_id"?: string }; Returns: Json
+                           },
+"create_manager_exception":
+{ Args: { "p_branch_id": string,"p_exception_type": string,"p_metadata"?: Json,"p_module": string,"p_product_id"?: string,"p_product_name"?: string,"p_quantity"?: number,"p_reason"?: string,"p_related_record_id"?: string }; Returns: Json
+                           },
+"create_material_request":
+{ Args: { "p_notes"?: string,"p_quantity": number,"p_raw_material_id": string,"p_requested_from_branch_id": string,"p_requesting_branch_id": string }; Returns: Json
+                           },
+"create_notification":
+{ Args: { "p_branch_id": string,"p_message": string,"p_module"?: string,"p_priority"?: string,"p_reference_id"?: string,"p_target_role"?: string,"p_title": string,"p_type": string }; Returns: string
+                           },
+"create_purchase_bill":
+{ Args: { "p_due_date"?: string,"p_goods_receipt_id"?: string,"p_invoice_amount": number,"p_invoice_document_url"?: string,"p_invoiced_qty"?: number,"p_notes"?: string,"p_payment_notes"?: string,"p_payment_reference"?: string,"p_purchase_order_id": string,"p_supplier_invoice_date": string,"p_supplier_invoice_number": string,"p_tax_percent"?: number,"p_total_amount": number }; Returns: Json
+                           },
+"create_purchase_order":
+{ Args: { "p_expected_delivery_date"?: string,"p_notes"?: string,"p_purchase_request_id": string,"p_quantity": number,"p_supplier_id": string,"p_tax_percent"?: number,"p_unit_price"?: number }; Returns: Json
+                           },
+"create_zoho_sync_task":
+{ Args: { "p_sale_id": string }; Returns: Json
+                           },
+"deduct_raw_material_stock":
+{ Args: { "p_branch_id": string,"p_quantity": number,"p_raw_material_id": string }; Returns: Json
+                           },
+"fail_whatsapp_queue_item":
+{ Args: { "p_error_message": string,"p_queue_id": string }; Returns: Json
+                           },
+"finalize_purchase_bill":
+{ Args: { "p_bill_id": string }; Returns: Json
+                           },
+"fulfill_material_request":
+{ Args: { "p_transfer_id": string }; Returns: Json
+                           },
+"generate_batch_number":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"generate_bill_number":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"generate_invoice_number":
+{ Args: { "p_branch_id": string }; Returns: string
+                           },
+"generate_po_number":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"generate_purchase_requests_from_weekly_targets":
+{ Args: { "p_week_end": string,"p_week_start": string }; Returns: Json
+                           },
+"generate_receipt_number":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"get_current_user_role":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"get_daily_target":
+{ Args: { "p_date": string,"p_product_id": string }; Returns: number
+                           },
+"get_material_requirements":
+{ Args: { "p_order_id": string }; Returns: Json
+                           },
+"get_production_status_summary":
+{ Args: { "p_date"?: string }; Returns: {
+              "in_stock": number,"product_id": string,"product_name": string,"status": string,"total_passed": number,"total_produced": number,"total_rejected": number
+            }[]
+                           },
+"get_stock_forecast":
+{ Args: { "p_branch_id": string,"p_product_id": string }; Returns: {
+              "avg_daily_sales": number,"current_stock": number,"days_remaining": number
+            }[]
+                           },
+"get_user_display_names":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "id": string,"name": string,"role": string
+            }[]
+                           },
+"get_zoho_sync_queue":
+{ Args: { "p_branch_id"?: string,"p_status"?: string }; Returns: {
+              "attempt_count": number,
+"branch_id": string,
+"created_at": string,
+"customer_name": string | null,
+"id": string,
+"invoice_number": string | null,
+"last_attempt_at": string | null,
+"last_error": string | null,
+"product_name": string | null,
+"quantity": number,
+"sale_id": string,
+"status": string,
+"synced_at": string | null,
+"tax_rate": number,
+"total_amount": number,
+"unit_price": number,
+"updated_at": string,
+"zoho_invoice_id": string | null,
+"zoho_invoice_number": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "zoho_sync_queue"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"issue_production_materials":
+{ Args: { "p_notes"?: string,"p_order_id": string }; Returns: Json
+                           } |
+{ Args: { "p_materials": Json,"p_production_order_id": string }; Returns: undefined
+                           },
+"mark_invoice_zoho_failed":
+{ Args: { "p_error_message": string,"p_sale_id": string }; Returns: Json
+                           },
+"mark_invoice_zoho_synced":
+{ Args: { "p_sale_id": string,"p_zoho_invoice_id": string,"p_zoho_invoice_number"?: string }; Returns: Json
+                           },
+"notify_daily_summary_via_whatsapp":
+{ Args: { "p_date"?: string }; Returns: Json
+                           },
+"notify_purchase_request_via_whatsapp":
+{ Args: { "p_request_id": string }; Returns: Json
+                           },
+"notify_qc_via_whatsapp":
+{ Args: { "p_entry_id": string }; Returns: Json
+                           },
+"process_qa_result":
+{ Args: { "p_finished_goods_id": string,"p_passed_qty": number }; Returns: Json
+                           } |
+{ Args: { "p_finished_goods_id": string,"p_passed_qty": number,"p_rework_qty"?: number,"p_rework_reason"?: string }; Returns: Json
+                           },
+"process_zoho_invoice":
+{ Args: { "p_customer_name"?: string,"p_invoice_date"?: string,"p_invoice_total"?: number,"p_items"?: Json,"p_zoho_invoice_id": string,"p_zoho_invoice_number"?: string }; Returns: Json
+                           },
+"push_invoice_to_zoho":
+{ Args: { "p_sale_id": string }; Returns: Json
+                           },
+"receive_po_goods":
+{ Args: { "p_notes"?: string,"p_po_id": string,"p_quantity": number }; Returns: Json
+                           },
+"receive_purchase_goods":
+{ Args: { "p_notes"?: string,"p_quantity": number,"p_request_id": string }; Returns: Json
+                           },
+"receive_raw_material":
+{ Args: { "p_transfer_id": string }; Returns: Json
+                           },
+"record_daily_snapshot":
+{ Args: { "p_snapshot_date"?: string }; Returns: number
+                           },
+"record_payment":
+{ Args: { "p_payment_amount": number,"p_payment_date": string,"p_payment_method": string,"p_payment_notes"?: string,"p_payment_reference"?: string,"p_po_id": string }; Returns: Json
+                           },
+"record_sale":
+{ Args: { "p_branch_id": string,"p_product_id": string,"p_quantity": number,"p_reference_no"?: string,"p_sale_date"?: string }; Returns: {
+              "new_stock": number,"previous_stock": number,"sale_id": string
+            }[]
+                           } |
+{ Args: { "p_branch_id": string,"p_override_approved_by"?: string,"p_product_id": string,"p_quantity": number,"p_reference_no"?: string,"p_sale_date"?: string }; Returns: Json
+                           },
+"record_sale_approved":
+{ Args: { "p_batch_number"?: string,"p_branch_id": string,"p_customer_name"?: string,"p_finished_goods_id": string,"p_product_id": string,"p_quantity": number,"p_reference_no"?: string,"p_tax_rate"?: number,"p_unit_price"?: number }; Returns: string
+                           } |
+{ Args: { "p_branch_id": string,"p_product_id": string,"p_quantity": number,"p_reference_no"?: string,"p_sale_date"?: string }; Returns: Json
+                           } |
+{ Args: { "p_branch_id": string,"p_customer_name"?: string,"p_finished_goods_id"?: string,"p_product_id": string,"p_quantity": number,"p_reference_no"?: string,"p_sale_date"?: string,"p_tax_rate"?: number,"p_unit_price"?: number }; Returns: Json
+                           },
+"reduce_stock":
+{ Args: { "p_change_type"?: string,"p_product_name": string,"p_qty": number,"p_reference_id"?: string }; Returns: {
+              "matched": boolean,"new_stock": number,"previous_stock": number
+            }[]
+                           } |
+{ Args: { "p_change_type"?: string,"p_override_approved_by"?: string,"p_product_name": string,"p_qty": number,"p_reference_id"?: string }; Returns: {
+              "matched": boolean,"new_stock": number,"previous_stock": number
+            }[]
+                           },
+"reject_finished_goods":
+{ Args: { "p_finished_goods_id": string,"p_reason"?: string }; Returns: Json
+                           } |
+{ Args: { "p_finished_goods_id": string,"p_reason"?: string,"p_rework_qty"?: number }; Returns: Json
+                           },
+"retry_zoho_webhook":
+{ Args: { "p_log_id": string }; Returns: Json
+                           },
+"reverse_sale":
+{ Args: { "p_reason"?: string,"p_sale_id": string }; Returns: Json
+                           },
+"reverse_zoho_invoice":
+{ Args: { "p_zoho_invoice_id": string }; Returns: Json
+                           },
+"review_manager_exception":
+{ Args: { "p_exception_id": string,"p_reason": string,"p_status": string }; Returns: Json
+                           },
+"review_rejected_stock":
+{ Args: { "p_decision": string,"p_notes"?: string,"p_rejected_stock_id": string }; Returns: undefined
+                           },
+"send_raw_material":
+{ Args: { "p_dest_branch_id": string,"p_notes"?: string,"p_quantity": number,"p_raw_material_id": string,"p_source_branch_id": string }; Returns: Json
+                           },
+"start_production":
+{ Args: { "p_order_id": string }; Returns: Json
+                           },
+"start_rework":
+{ Args: { "p_rework_order_id": string }; Returns: undefined
+                           },
+"submit_payment_request":
+{ Args: { "p_notes"?: string,"p_po_id": string }; Returns: Json
+                           },
+"update_customer_requirement":
+{ Args: { "p_product_id"?: string,"p_required_qty": number,"p_requirement_id": string,"p_requirement_month": number,"p_requirement_year": number }; Returns: Json
+                           },
+"update_po_status":
+{ Args: { "p_new_status": string,"p_po_id": string }; Returns: Json
+                           },
+"update_purchase_bill":
+{ Args: { "p_bill_id": string,"p_due_date"?: string,"p_invoice_amount"?: number,"p_invoice_document_url"?: string,"p_invoiced_qty"?: number,"p_notes"?: string,"p_payment_notes"?: string,"p_payment_reference"?: string,"p_supplier_invoice_date"?: string,"p_supplier_invoice_number"?: string,"p_tax_percent"?: number,"p_total_amount"?: number }; Returns: Json
+                           },
+"update_user_branch":
+{ Args: { "p_branch_id": string,"p_user_id": string }; Returns: Json
+                           },
+"update_user_role":
+{ Args: { "p_new_role": string,"p_user_id": string }; Returns: Json
+                           },
+"update_zoho_sync_status":
+{ Args: { "p_error_message"?: string,"p_sale_id": string,"p_status": string,"p_zoho_invoice_id"?: string,"p_zoho_invoice_number"?: string }; Returns: Json
+                           },
+"upload_proforma_invoice":
+{ Args: { "p_expected_delivery_date": string,"p_notes"?: string,"p_po_id": string,"p_proforma_date": string,"p_proforma_number": string,"p_proforma_url": string,"p_tax_percent": number,"p_unit_price": number }; Returns: Json
+                           },
+"upsert_raw_material_stock":
+{ Args: { "p_branch_id": string,"p_quantity": number,"p_raw_material_id": string }; Returns: Json
+                           },
+"user_branch_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"zoho_reconcile_stock":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "product_id": string,"product_name": string,"sku": string,"status": string,"website_stock": number
+            }[]
+                           },
+"zoho_reduce_stock":
+{ Args: { "p_invoice_id": string,"p_invoice_number": string,"p_item_name"?: string,"p_product_id": string,"p_qty": number,"p_zoho_item_id"?: string }; Returns: {
+              "message": string,"new_stock": number,"previous_stock": number,"success": boolean
+            }[]
+                           },
+"zoho_restore_stock":
+{ Args: { "p_invoice_id": string,"p_product_id": string,"p_qty": number }; Returns: {
+              "message": string,"new_stock": number,"previous_stock": number,"success": boolean
+            }[]
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            
+          }
+        }
+} as const

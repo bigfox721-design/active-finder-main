@@ -12,6 +12,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/hooks/useAuth";
 import { BranchProvider } from "@/hooks/useBranch";
 import { RoleProvider } from "@/hooks/useRole";
+import { useWhatsAppProcessor } from "@/hooks/useWhatsAppProcessor";
 
 import appCss from "../styles.css?url";
 
@@ -96,6 +97,7 @@ function RootShell({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
+  useWhatsAppProcessor();
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

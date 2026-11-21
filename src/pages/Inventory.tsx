@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
@@ -15,548 +15,695 @@ import {
 } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
 import { useProducts } from "@/hooks/useProduction";
-import {
-  useInventory,
-  useAccessories,
-  useAccessoryInventory,
-  useSaveProductInventory,
-  useSaveAccessoryInventory,
-  useInventoryLogs,
-} from "@/hooks/useInventory";
-import { useUpsertStockEntry } from "@/hooks/useStockEntries";
 import { useBranch } from "@/hooks/useBranch";
-import { Package, Save, Loader2, History, ChevronDown, ChevronUp, TrendingDown } from "lucide-react";
-import { todayISO, localISO } from "@/lib/format";
+import {
+  Package,
+  Loader2,
+  Calendar,
+  Filter,
+  Download,
+  Printer,
+  BarChart3,
+  PieChart as PieChartIcon,
+} from "lucide-react";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  Legend,
+  PieChart,
+  Pie,
+  Cell,
+} from "recharts";
+import * as XLSX from "xlsx";
 import { toast } from "sonner";
 
-function sevenDaysAgo() {
+const todayISO = () => {
   const d = new Date();
-  d.setDate(d.getDate() - 7);
-  return localISO(d);
-}
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 
-type SubProduct = { id: string; product_id: string; name: string; code: string | null };
+type SubProduct = { id: string; product_id: string; name: string };
+type RawMaterial = { id: string; name: string; unit: string | null };
+type ProductMaterial = {
+  product_id: string;
+  raw_material_id: string;
+  quantity: number;
+  raw_material?: RawMaterial | null;
+};
+type SubProductMaterial = {
+  sub_product_id: string;
+  raw_material_id: string;
+  quantity: number;
+  raw_material?: RawMaterial | null;
+};
+type ProductionEntry = {
+  id: string;
+  product_id: string;
+  entry_date: string;
+  target_qty: number;
+  completed_qty: number;
+  branch_id: string;
+  products?: { name: string } | null;
+};
 
 export default function InventoryPage() {
   const { branchId, branches } = useBranch();
   const { data: products = [] } = useProducts();
-  const { data: inventory = [] } = useInventory();
-  const { data: accessories = [] } = useAccessories();
-  const { data: accessoryInv = [] } = useAccessoryInventory();
-  const saveProduct = useSaveProductInventory();
-  const saveAccessory = useSaveAccessoryInventory();
-  const saveStockEntry = useUpsertStockEntry();
+  const printRef = useRef<HTMLDivElement>(null);
 
   const { data: subProducts = [] } = useQuery({
-    queryKey: ["sub_products", "inventory"],
+    queryKey: ["sub_products"],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("sub_products")
-        .select("id, product_id, name, code");
+        .select("id, product_id, name");
       if (error) throw error;
       return data as SubProduct[];
     },
   });
-
-  const { data: recentSales = [] } = useQuery({
-    queryKey: ["sales_7days", branchId],
-    enabled: !!branchId,
+  const { data: productMaterials = [] } = useQuery({
+    queryKey: ["product_materials"],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("sales_entries")
-        .select("product_id, quantity")
-        .gte("sale_date", sevenDaysAgo())
-        .eq("branch_id", branchId);
+        .from("product_materials")
+        .select("*, raw_material:raw_materials(id, name, unit)");
       if (error) throw error;
-      return data as { product_id: string; quantity: number }[];
+      return data as ProductMaterial[];
+    },
+  });
+  const { data: subProductMaterials = [] } = useQuery({
+    queryKey: ["sub_product_materials"],
+    queryFn: async () => {
+      const { data, error } = await (supabase as any)
+        .from("sub_product_materials")
+        .select("*, raw_material:raw_materials(id, name, unit)");
+      if (error) throw error;
+      return data as SubProductMaterial[];
     },
   });
 
-  const salesAvg = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const s of recentSales) {
-      map[s.product_id] = (map[s.product_id] ?? 0) + s.quantity;
-    }
-    for (const k of Object.keys(map)) {
-      map[k] = map[k] / 7;
-    }
-    return map;
-  }, [recentSales]);
+  const [filterDate, setFilterDate] = useState(todayISO());
+  const [filterProduct, setFilterProduct] = useState("all");
+  const [filterSubProduct, setFilterSubProduct] = useState("all");
 
-  const [category, setCategory] = useState<"products" | "accessories">("products");
-  const [selectedProduct, setSelectedProduct] = useState("");
-  const [selectedSubProduct, setSelectedSubProduct] = useState("");
-  const [selectedAccessory, setSelectedAccessory] = useState("");
-  const [planQty, setPlanQty] = useState("");
-  const [actualQty, setActualQty] = useState("");
-  const [stockQty, setStockQty] = useState("");
+  const filteredSubProducts = useMemo(() => {
+    if (filterProduct === "all") return [];
+    return subProducts.filter((s) => s.product_id === filterProduct);
+  }, [filterProduct, subProducts]);
 
-  const filteredSubs = useMemo(
-    () => (selectedProduct ? subProducts.filter((s) => s.product_id === selectedProduct) : []),
-    [selectedProduct, subProducts],
-  );
-
-  const targetId = useMemo(() => {
-    if (category === "products") return selectedSubProduct || selectedProduct;
-    return selectedAccessory;
-  }, [category, selectedProduct, selectedSubProduct, selectedAccessory]);
-
-  const { data: todayProdEntry } = useQuery({
-    queryKey: ["entries", "inventory-check", targetId],
-    enabled: !!targetId && category === "products",
+  const { data: productionEntries = [], isLoading } = useQuery({
+    queryKey: ["production_entries_inventory", branchId, filterDate, filterProduct],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data } = await (supabase as any)
+      let q = (supabase as any)
         .from("production_entries")
-        .select("target_qty, completed_qty")
-        .eq("product_id", targetId)
-        .eq("entry_date", todayISO())
-        .maybeSingle();
-      return data as { target_qty: number; completed_qty: number } | null;
+        .select("id, product_id, entry_date, target_qty, completed_qty, branch_id, products(name)")
+        .eq("branch_id", branchId)
+        .eq("entry_date", filterDate)
+        .gt("completed_qty", 0)
+        .order("entry_date", { ascending: false });
+
+      if (filterProduct !== "all") {
+        q = q.eq("product_id", filterProduct);
+      }
+
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as ProductionEntry[];
     },
   });
 
-  const { data: existingInv } = useQuery({
-    queryKey: ["inv-stock-check", targetId],
-    enabled: !!targetId && category === "products",
-    queryFn: async () => {
-      const { data } = await (supabase as any)
-        .from("inventory")
-        .select("quantity")
-        .eq("product_id", targetId)
-        .maybeSingle();
-      return data as { quantity: number } | null;
-    },
-  });
+  const inventoryData = useMemo(() => {
+    let entries = productionEntries;
+    if (filterSubProduct !== "all") {
+      entries = entries.filter((e) => e.product_id === filterSubProduct);
+    }
 
-  const productionCompleted = category === "accessories" || !targetId
-    || (todayProdEntry && todayProdEntry.completed_qty > 0)
-    || (existingInv && existingInv.quantity > 0);
+    return entries.map((entry) => {
+      const product = products.find((p) => p.id === entry.product_id);
+      const sub = subProducts.find((s) => s.id === entry.product_id);
+      const productName = sub
+        ? `${product?.name ?? ""} — ${sub.name}`
+        : (product?.name ?? entry.product_id);
 
-  const [logsFilter, setLogsFilter] = useState("");
-  const [showLogs, setShowLogs] = useState(false);
-  const { data: logEntries = [] } = useInventoryLogs(
-    logsFilter && showLogs ? logsFilter : undefined,
-    200,
-  );
+      const materials: { name: string; unit: string; qtyPerUnit: number; totalConsumed: number }[] =
+        [];
+
+      const prodMats = productMaterials.filter((pm) => pm.product_id === entry.product_id);
+      const subMats = subProductMaterials.filter((spm) => spm.sub_product_id === entry.product_id);
+      const mats = prodMats.length > 0 ? prodMats : subMats;
+
+      for (const m of mats) {
+        const rm = m.raw_material;
+        materials.push({
+          name: rm?.name ?? "Unknown",
+          unit: rm?.unit ?? "pcs",
+          qtyPerUnit: m.quantity,
+          totalConsumed: m.quantity * entry.completed_qty,
+        });
+      }
+
+      return {
+        id: entry.id,
+        date: entry.entry_date,
+        productName,
+        target: entry.target_qty,
+        completed: entry.completed_qty,
+        materials,
+      };
+    });
+  }, [
+    productionEntries,
+    products,
+    subProducts,
+    productMaterials,
+    subProductMaterials,
+    filterSubProduct,
+  ]);
+
+  const summary = useMemo(() => {
+    const materialTotals: Record<string, { name: string; unit: string; total: number }> = {};
+    for (const entry of inventoryData) {
+      for (const m of entry.materials) {
+        if (!materialTotals[m.name]) {
+          materialTotals[m.name] = { name: m.name, unit: m.unit, total: 0 };
+        }
+        materialTotals[m.name].total += m.totalConsumed;
+      }
+    }
+    return {
+      totalProduced: inventoryData.reduce((s, e) => s + e.completed, 0),
+      materialTotals: Object.values(materialTotals),
+    };
+  }, [inventoryData]);
 
   const branchName = branches.find((b) => b.id === branchId)?.name ?? "Current Branch";
 
-  const productName = useMemo(() => {
-    if (!targetId || category !== "products") return null;
-    const p = products.find((x) => x.id === targetId);
-    if (p) return p.name;
-    const s = subProducts.find((x) => x.id === targetId);
-    return s?.name ?? null;
-  }, [targetId, category, products, subProducts]);
-
-  const handleSave = async () => {
-    if (!targetId) return toast.error("Select an item");
-
-    const plan = Number(planQty);
-    const actual = Number(actualQty);
-    const stock = Number(stockQty);
-    if (!Number.isFinite(plan) || !Number.isFinite(actual) || !Number.isFinite(stock)) {
-      return toast.error("Enter valid numbers");
-    }
-
-    try {
-      if (category === "products") {
-        const name = productName ?? "Unknown";
-        await saveProduct.mutateAsync({
-          product_id: targetId,
-          product_name: name,
-          plan_qty: plan,
-          actual_complete_qty: actual,
-          stock_qty: stock,
-        });
-        await saveStockEntry.mutateAsync({
-          product_id: targetId,
-          entry_date: todayISO(),
-          plan_qty: plan,
-          actual_complete_qty: actual,
-          stock_qty: stock,
-          category: "product",
+  // Export to CSV/Excel
+  const exportToExcel = () => {
+    const rows: any[] = [];
+    for (const entry of inventoryData) {
+      if (entry.materials.length === 0) {
+        rows.push({
+          Date: entry.date,
+          Product: entry.productName,
+          Target: entry.target,
+          Produced: entry.completed,
+          Material: "—",
+          "Per Unit": "—",
+          "Total Consumed": "—",
+          Unit: "—",
         });
       } else {
-        await saveAccessory.mutateAsync({
-          accessory_id: targetId,
-          plan_qty: plan,
-          actual_complete_qty: actual,
-          stock_qty: stock,
-        });
-        await saveStockEntry.mutateAsync({
-          accessory_id: targetId,
-          entry_date: todayISO(),
-          plan_qty: plan,
-          actual_complete_qty: actual,
-          stock_qty: stock,
-          category: "accessory",
+        entry.materials.forEach((m, i) => {
+          rows.push({
+            Date: entry.date,
+            Product: i === 0 ? entry.productName : "",
+            Target: i === 0 ? entry.target : "",
+            Produced: i === 0 ? entry.completed : "",
+            Material: m.name,
+            "Per Unit": m.qtyPerUnit,
+            "Total Consumed": m.totalConsumed,
+            Unit: m.unit,
+          });
         });
       }
-      toast.success("Saved");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to save");
     }
+
+    // Add summary
+    rows.push({});
+    rows.push({
+      Date: "SUMMARY",
+      Product: "",
+      Target: "",
+      Produced: summary.totalProduced,
+      Material: "",
+      "Per Unit": "",
+      "Total Consumed": "",
+      Unit: "",
+    });
+    for (const m of summary.materialTotals) {
+      rows.push({
+        Date: "",
+        Product: "",
+        Target: "",
+        Produced: "",
+        Material: m.name,
+        "Per Unit": "",
+        "Total Consumed": m.total,
+        Unit: m.unit,
+      });
+    }
+
+    const ws = XLSX.utils.json_to_sheet(rows);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Inventory");
+    XLSX.writeFile(wb, `inventory-${filterDate}.xlsx`);
+    toast.success("Exported to Excel");
   };
 
-  const handleItemSelect = (id: string) => {
-    const inv = inventory.find((i) => i.product_id === id);
-    const accInv = accessoryInv.find((a) => a.accessory_id === id);
-    if (category === "products" && inv) {
-      setPlanQty(String(inv.plan_qty));
-      setActualQty(String(inv.actual_complete_qty));
-      setStockQty(String(inv.quantity));
-    } else if (category === "accessories" && accInv) {
-      setPlanQty(String(accInv.plan_qty));
-      setActualQty(String(accInv.actual_complete_qty));
-      setStockQty(String(accInv.stock_qty));
-    } else {
-      setPlanQty("");
-      setActualQty("");
-      setStockQty("");
-    }
+  // Print
+  const handlePrint = () => {
+    const content = printRef.current;
+    if (!content) return;
+    const printWindow = window.open("", "_blank");
+    if (!printWindow) return;
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Inventory Report - ${filterDate}</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; }
+            h1 { font-size: 20px; margin-bottom: 5px; }
+            h2 { font-size: 14px; color: #666; margin-bottom: 20px; }
+            table { width: 100%; border-collapse: collapse; margin-bottom: 16px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; font-size: 12px; }
+            th { background: #f5f5f5; font-weight: bold; }
+            .summary { margin-top: 20px; }
+            .summary h3 { font-size: 14px; margin-bottom: 10px; }
+            @media print { body { padding: 0; } }
+          </style>
+        </head>
+        <body>
+          <h1>Inventory Report</h1>
+          <h2>Date: ${filterDate} | Branch: ${branchName} | Total Produced: ${summary.totalProduced}</h2>
+          <table>
+            <thead>
+              <tr><th>Product</th><th>Target</th><th>Produced</th><th>Material</th><th>Per Unit</th><th>Total Consumed</th><th>Unit</th></tr>
+            </thead>
+            <tbody>
+              ${inventoryData
+                .map((e) =>
+                  e.materials.length > 0
+                    ? e.materials
+                        .map(
+                          (m, i) => `<tr>
+                      ${i === 0 ? `<td rowspan="${e.materials.length}">${e.productName}</td><td rowspan="${e.materials.length}">${e.target}</td><td rowspan="${e.materials.length}">${e.completed}</td>` : ""}
+                      <td>${m.name}</td><td>${m.qtyPerUnit}</td><td>${m.totalConsumed}</td><td>${m.unit}</td>
+                    </tr>`,
+                        )
+                        .join("")
+                    : `<tr><td>${e.productName}</td><td>${e.target}</td><td>${e.completed}</td><td>—</td><td>—</td><td>—</td><td>—</td></tr>`,
+                )
+                .join("")}
+            </tbody>
+          </table>
+          <div class="summary">
+            <h3>Materials Summary</h3>
+            <table>
+              <thead><tr><th>Material</th><th>Total Consumed</th><th>Unit</th></tr></thead>
+              <tbody>
+                ${summary.materialTotals.map((m) => `<tr><td>${m.name}</td><td>${m.total}</td><td>${m.unit}</td></tr>`).join("")}
+              </tbody>
+            </table>
+          </div>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+    printWindow.print();
   };
 
   return (
     <AppShell>
-      <div className="flex items-center gap-3 mb-6">
-        <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <Package className="h-5 w-5" />
+      <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center gap-3">
+          <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
+            <Package className="h-5 w-5" />
+          </div>
+          <div>
+            <PageTitle>
+              Inventory <span className="text-gradient">Records</span>
+            </PageTitle>
+            <p className="text-sm text-muted-foreground">
+              Production records with raw material consumption — {branchName}
+            </p>
+          </div>
         </div>
-        <div>
-          <PageTitle>Inventory <span className="text-gradient">Management</span></PageTitle>
-          <p className="text-sm text-muted-foreground">Monthly stock tracking for {branchName}</p>
+        <div className="flex gap-2">
+          <Button variant="outline" size="sm" onClick={exportToExcel} className="gap-1">
+            <Download className="h-4 w-4" /> Export
+          </Button>
+          <Button variant="outline" size="sm" onClick={handlePrint} className="gap-1">
+            <Printer className="h-4 w-4" /> Print
+          </Button>
         </div>
       </div>
 
-      <Card className="p-5 mb-6">
-        <h2 className="text-base font-semibold mb-4">Update Stock</h2>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSave();
-          }}
-          className="grid grid-cols-1 md:grid-cols-4 gap-4"
-        >
+      {/* Filters */}
+      <Card className="p-4 mb-6">
+        <div className="flex items-center gap-2 mb-3">
+          <Filter className="h-4 w-4 text-muted-foreground" />
+          <span className="text-sm font-medium">Filters</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
-            <Label>Category</Label>
+            <Label className="text-xs">Date</Label>
+            <Input type="date" value={filterDate} onChange={(e) => setFilterDate(e.target.value)} />
+          </div>
+          <div>
+            <Label className="text-xs">Product</Label>
             <Select
-              value={category}
-              onValueChange={(v: "products" | "accessories") => {
-                setCategory(v);
-                setSelectedProduct("");
-                setSelectedSubProduct("");
-                setSelectedAccessory("");
-                setPlanQty("");
-                setActualQty("");
-                setStockQty("");
+              value={filterProduct}
+              onValueChange={(v) => {
+                setFilterProduct(v);
+                setFilterSubProduct("all");
               }}
             >
               <SelectTrigger>
-                <SelectValue placeholder="Select category" />
+                <SelectValue placeholder="All products" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="products">Products</SelectItem>
-                <SelectItem value="accessories">Accessories</SelectItem>
+                <SelectItem value="all">All products</SelectItem>
+                {products.map((p) => (
+                  <SelectItem key={p.id} value={p.id}>
+                    {p.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>
-
-          {category === "products" && (
-            <>
-              <div>
-                <Label>Product</Label>
-                <Select
-                  value={selectedProduct}
-                  onValueChange={(v) => {
-                    setSelectedProduct(v);
-                    setSelectedSubProduct("");
-                    handleItemSelect(v);
-                  }}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select product" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {products.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div>
-                <Label>Sub Product</Label>
-                <Select
-                  value={selectedSubProduct}
-                  onValueChange={(v) => {
-                    setSelectedSubProduct(v);
-                    if (v) handleItemSelect(v);
-                  }}
-                  disabled={!selectedProduct || filteredSubs.length === 0}
-                >
-                  <SelectTrigger>
-                    <SelectValue
-                      placeholder={
-                        selectedProduct && filteredSubs.length === 0 ? "No sub products" : "All"
-                      }
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">No sub product</SelectItem>
-                    {filteredSubs.map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            </>
-          )}
-
-          {category === "accessories" && (
-            <div>
-              <Label>Accessory</Label>
-              <Select
-                value={selectedAccessory}
-                onValueChange={(v) => {
-                  setSelectedAccessory(v);
-                  handleItemSelect(v);
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select accessory" />
-                </SelectTrigger>
-                <SelectContent>
-                  {accessories.map((a) => (
-                    <SelectItem key={a.id} value={a.id}>
-                      {a.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
           <div>
-            <Label>Target</Label>
-            <Input
-              type="number"
-              min={0}
-              value={planQty}
-              onChange={(e) => setPlanQty(e.target.value)}
-              placeholder="Planned qty"
-            />
-          </div>
-          <div>
-            <Label>Completed</Label>
-            <Input
-              type="number"
-              min={0}
-              value={actualQty}
-              onChange={(e) => setActualQty(e.target.value)}
-              placeholder="Completed qty"
-            />
-          </div>
-          <div>
-            <Label>Stock</Label>
-            <Input
-              type="number"
-              min={0}
-              value={stockQty}
-              onChange={(e) => setStockQty(e.target.value)}
-              placeholder="Stock qty"
-            />
-          </div>
-          <div className="flex items-end">
-            <Button
-              type="submit"
-              disabled={saveProduct.isPending || saveAccessory.isPending || (!productionCompleted && !!targetId && category === "products")}
-              className="w-full"
+            <Label className="text-xs">Sub Product</Label>
+            <Select
+              value={filterSubProduct}
+              onValueChange={setFilterSubProduct}
+              disabled={filterProduct === "all" || filteredSubProducts.length === 0}
             >
-              {(saveProduct.isPending || saveAccessory.isPending) ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Package className="h-4 w-4 mr-2" />
-              )}
-              Add Inventory Entry
-            </Button>
+              <SelectTrigger>
+                <SelectValue
+                  placeholder={
+                    filterProduct === "all" ? "Select product first" : "All sub products"
+                  }
+                />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All sub products</SelectItem>
+                {filteredSubProducts.map((s) => (
+                  <SelectItem key={s.id} value={s.id}>
+                    {s.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-          {!productionCompleted && targetId && category === "products" && (
-            <p className="text-xs text-warning bg-warning/10 rounded-md px-3 py-2 w-full text-center">
-              Complete production in Daily Overview first (set Evening Completed)
-            </p>
-          )}
-        </form>
+        </div>
       </Card>
 
-      <Card className="p-5">
-        <h2 className="text-base font-semibold mb-4">Current Inventory</h2>
-        <div className="overflow-x-auto">
-          {(() => {
-            const prodRows = inventory
-              .filter((i) => i.plan_qty > 0 || i.actual_complete_qty > 0 || i.quantity > 0)
-              .map((i) => ({
-                type: "Product" as const,
-                product_id: i.product_id,
-                name: i.product_name ?? "—",
-                plan: i.plan_qty,
-                actual: i.actual_complete_qty,
-                stock: i.quantity,
-                updated: i.updated_at,
-              }));
-            const accRows = accessoryInv
-              .filter((a) => a.plan_qty > 0 || a.actual_complete_qty > 0 || a.stock_qty > 0)
-              .map((a) => {
-                const acc = accessories.find((x) => x.id === a.accessory_id);
-                return {
-                  type: "Accessory" as const,
-                  name: acc?.name ?? "—",
-                  plan: a.plan_qty,
-                  actual: a.actual_complete_qty,
-                  stock: a.stock_qty,
-                  updated: a.updated_at,
-                };
-              });
-            const allRows = [...prodRows, ...accRows];
-            if (allRows.length === 0) {
-              return (
-                <p className="text-center text-muted-foreground py-8">No inventory records yet</p>
-              );
-            }
+      <div ref={printRef}>
+        {/* Summary Card */}
+        {summary.materialTotals.length > 0 && (
+          <Card className="p-4 mb-6">
+            <h3 className="text-sm font-semibold mb-3">Total Materials Consumed</h3>
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
+              {summary.materialTotals.map((m, i) => (
+                <div key={i} className="p-2 rounded-lg bg-secondary/30">
+                  <p className="text-xs text-muted-foreground">{m.name}</p>
+                  <p className="text-lg font-bold tabular-nums">{m.total}</p>
+                  <p className="text-[10px] text-muted-foreground">{m.unit}</p>
+                </div>
+              ))}
+            </div>
+          </Card>
+        )}
+
+        {/* Daily Consumption Chart */}
+        {summary.materialTotals.length > 0 &&
+          (() => {
+            const COLORS = [
+              "#10b981",
+              "#3b82f6",
+              "#8b5cf6",
+              "#f59e0b",
+              "#ef4444",
+              "#06b6d4",
+              "#f97316",
+              "#84cc16",
+              "#ec4899",
+              "#6366f1",
+            ];
+            const sorted = [...summary.materialTotals].sort((a, b) => b.total - a.total);
+            const totalAll = sorted.reduce((s, m) => s + m.total, 0);
+            const MAX_BARS = 12;
+            const barItems = sorted.slice(0, MAX_BARS);
+            const othersTotal = sorted.slice(MAX_BARS).reduce((s, m) => s + m.total, 0);
+            const barData =
+              othersTotal > 0
+                ? [...barItems, { name: "Others", unit: "", total: othersTotal }]
+                : barItems;
+
+            const MAX_PIE = 8;
+            const pieItems = sorted.slice(0, MAX_PIE);
+            const pieOthersTotal = sorted.slice(MAX_PIE).reduce((s, m) => s + m.total, 0);
+            const pieData =
+              pieOthersTotal > 0
+                ? [
+                    ...pieItems.map((m) => ({ name: m.name, value: m.total, unit: m.unit })),
+                    { name: "Others", value: pieOthersTotal, unit: "" },
+                  ]
+                : pieItems.map((m) => ({ name: m.name, value: m.total, unit: m.unit }));
+
             return (
-              <table className="w-full">
-                <thead>
-                  <tr className="border-b text-sm font-medium text-muted-foreground">
-                    <th className="text-left py-3 px-2">Type</th>
-                    <th className="text-left py-3 px-2">Name</th>
-                    <th className="text-right py-3 px-2">Target</th>
-                    <th className="text-right py-3 px-2">Completed</th>
-                    <th className="text-right py-3 px-2">Stock</th>
-                    <th className="text-right py-3 px-2">Forecast</th>
-                    <th className="text-right py-3 px-2">Last Updated</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allRows.map((r, i) => (
-                    <tr key={i} className="border-b last:border-0">
-                      <td className="py-3 px-2 text-sm text-muted-foreground">{r.type}</td>
-                      <td className="py-3 px-2 font-medium">{r.name}</td>
-                      <td className="py-3 px-2 text-right tabular-nums">{r.plan}</td>
-                      <td className="py-3 px-2 text-right tabular-nums">{r.actual}</td>
-                    <td className="py-3 px-2 text-right tabular-nums font-semibold">{r.stock}</td>
-                    <td className="py-3 px-2 text-right tabular-nums text-sm">
-                      {(() => {
-                        const pid = r.type === "Product" ? (r as any).product_id : null;
-                        const avg = pid ? (salesAvg[pid] ?? 0) : 0;
-                        if (!avg || avg <= 0 || r.stock <= 0) return <span className="text-muted-foreground">—</span>;
-                        const days = Math.round(r.stock / avg);
-                        const color = days <= 3 ? "text-red-600" : days <= 7 ? "text-amber-600" : "text-green-600";
-                        return <span className={`font-medium ${color}`}>{days}d</span>;
-                      })()}
-                    </td>
-                    <td className="py-3 px-2 text-right text-sm text-muted-foreground">
-                      {new Date(r.updated).toLocaleDateString()}
-                    </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+                {/* Horizontal Bar Chart */}
+                <Card className="p-4 lg:col-span-2">
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="flex items-center gap-2">
+                      <BarChart3 className="h-4 w-4 text-muted-foreground" />
+                      <h3 className="text-sm font-semibold">Material Consumption</h3>
+                    </div>
+                    {sorted.length > MAX_BARS && (
+                      <span className="text-[10px] text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full">
+                        Top {MAX_BARS} + {sorted.length - MAX_BARS} more
+                      </span>
+                    )}
+                  </div>
+                  <ResponsiveContainer
+                    width="100%"
+                    height={Math.min(380, Math.max(180, barData.length * 36))}
+                  >
+                    <BarChart
+                      data={barData}
+                      layout="vertical"
+                      margin={{ left: 10, right: 20, top: 0, bottom: 0 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        stroke="hsl(var(--border))"
+                        horizontal={false}
+                      />
+                      <XAxis
+                        type="number"
+                        tick={{ fontSize: 11 }}
+                        stroke="hsl(var(--muted-foreground))"
+                      />
+                      <YAxis
+                        type="category"
+                        dataKey="name"
+                        tick={{ fontSize: 11 }}
+                        stroke="hsl(var(--muted-foreground))"
+                        width={100}
+                      />
+                      <Tooltip
+                        content={({ active, payload }) => {
+                          if (!active || !payload?.length) return null;
+                          const d = payload[0].payload;
+                          return (
+                            <div className="bg-card border border-border rounded-lg px-3 py-2 shadow-lg text-xs max-w-[220px]">
+                              <p className="font-semibold mb-1">{d.name}</p>
+                              <p className="tabular-nums">
+                                Consumed:{" "}
+                                <span className="font-bold">{d.total.toLocaleString()}</span>{" "}
+                                {d.unit}
+                              </p>
+                              <p className="text-muted-foreground">
+                                {totalAll > 0 ? ((d.total / totalAll) * 100).toFixed(1) : 0}% of
+                                total
+                              </p>
+                            </div>
+                          );
+                        }}
+                      />
+                      <Bar dataKey="total" name="Consumed" radius={[0, 6, 6, 0]} barSize={20}>
+                        {barData.map((_, i) => (
+                          <Cell
+                            key={i}
+                            fill={i < barItems.length ? COLORS[i % COLORS.length] : "#94a3b8"}
+                          />
+                        ))}
+                      </Bar>
+                    </BarChart>
+                  </ResponsiveContainer>
+                </Card>
+
+                {/* Donut Chart + Legend */}
+                <Card className="p-4 flex flex-col">
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <PieChartIcon className="h-4 w-4 text-muted-foreground" />
+                      <h3 className="text-sm font-semibold">Proportion</h3>
+                    </div>
+                    {sorted.length > MAX_PIE && (
+                      <span className="text-[10px] text-muted-foreground bg-muted/50 px-2 py-0.5 rounded-full">
+                        Top {MAX_PIE}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-center">
+                    <ResponsiveContainer width="100%" height={200}>
+                      <PieChart>
+                        <Pie
+                          data={pieData}
+                          cx="50%"
+                          cy="50%"
+                          innerRadius={50}
+                          outerRadius={80}
+                          paddingAngle={3}
+                          dataKey="value"
+                          stroke="hsl(var(--background))"
+                          strokeWidth={2}
+                        >
+                          {pieData.map((_, i) => (
+                            <Cell
+                              key={i}
+                              fill={i < pieItems.length ? COLORS[i % COLORS.length] : "#94a3b8"}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          content={({ active, payload }) => {
+                            if (!active || !payload?.length) return null;
+                            const d = payload[0].payload;
+                            return (
+                              <div className="bg-card border border-border rounded-lg px-3 py-2 shadow-lg text-xs">
+                                <p className="font-semibold mb-1">{d.name}</p>
+                                <p className="tabular-nums">
+                                  {d.value.toLocaleString()} {d.unit}
+                                </p>
+                                <p className="text-muted-foreground">
+                                  {totalAll > 0 ? ((d.value / totalAll) * 100).toFixed(1) : 0}%
+                                </p>
+                              </div>
+                            );
+                          }}
+                        />
+                        <text
+                          x="50%"
+                          y="47%"
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          className="fill-muted-foreground text-[10px]"
+                        >
+                          Total
+                        </text>
+                        <text
+                          x="50%"
+                          y="58%"
+                          textAnchor="middle"
+                          dominantBaseline="middle"
+                          className="fill-foreground text-[14px] font-bold tabular-nums"
+                        >
+                          {totalAll.toLocaleString()}
+                        </text>
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
+                  {/* Scrollable Legend */}
+                  <div className="mt-2 max-h-[180px] overflow-y-auto space-y-1.5 pr-1 scrollbar-thin">
+                    {sorted.map((m, i) => (
+                      <div key={m.name} className="flex items-center gap-2 text-xs">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{
+                            backgroundColor: i < MAX_PIE ? COLORS[i % COLORS.length] : "#94a3b8",
+                          }}
+                        />
+                        <span className="truncate flex-1 text-muted-foreground" title={m.name}>
+                          {m.name}
+                        </span>
+                        <span className="tabular-nums font-medium">{m.total.toLocaleString()}</span>
+                        <span className="text-muted-foreground text-[10px]">{m.unit}</span>
+                      </div>
+                    ))}
+                  </div>
+                </Card>
+              </div>
             );
           })()}
-        </div>
-      </Card>
 
-      <Card className="p-5 mt-6">
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-base font-semibold">Stock Change History</h2>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShowLogs(!showLogs)}
-          >
-            {showLogs ? (
-              <><ChevronUp className="h-4 w-4 mr-1" /> Hide</>
-            ) : (
-              <><ChevronDown className="h-4 w-4 mr-1" /> Show</>
-            )}
-          </Button>
-        </div>
-        {showLogs && (
-          <>
-            <div className="mb-4">
-              <Label>Filter by Product</Label>
-              <Select value={logsFilter} onValueChange={setLogsFilter}>
-                <SelectTrigger>
-                  <SelectValue placeholder="All products" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="">All products</SelectItem>
-                  {inventory.map((i) => (
-                    <SelectItem key={i.id} value={i.product_id ?? ""}>
-                      {i.product_name ?? "—"}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+        {/* Production Records */}
+        <Card className="p-5">
+          <h3 className="text-sm font-semibold mb-3">
+            Production Records — {filterDate} ({inventoryData.length})
+          </h3>
+          {isLoading ? (
+            <div className="text-center py-8 flex items-center justify-center gap-2 text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" /> Loading...
             </div>
-            <div className="overflow-x-auto">
-              {logEntries.length === 0 ? (
-                <p className="text-center text-muted-foreground py-8">No stock changes recorded yet</p>
-              ) : (
-                <table className="w-full">
-                  <thead>
-                    <tr className="border-b text-sm font-medium text-muted-foreground">
-                      <th className="text-left py-3 px-2">Date</th>
-                      <th className="text-left py-3 px-2">Product</th>
-                      <th className="text-left py-3 px-2">Type</th>
-                      <th className="text-right py-3 px-2">Change</th>
-                      <th className="text-right py-3 px-2">Before</th>
-                      <th className="text-right py-3 px-2">After</th>
-                      <th className="text-left py-3 px-2">Reference</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {logEntries.map((log) => (
-                      <tr key={log.id} className="border-b last:border-0">
-                        <td className="py-3 px-2 text-sm text-muted-foreground whitespace-nowrap">
-                          {new Date(log.created_at).toLocaleString()}
-                        </td>
-                        <td className="py-3 px-2 font-medium">{log.product_name ?? "—"}</td>
-                        <td className="py-3 px-2">
-                          <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
-                            log.change_type === "SALE"
-                              ? "bg-red-100 text-red-700"
-                              : log.change_type === "PRODUCTION"
-                                ? "bg-green-100 text-green-700"
-                                : log.change_type === "TRANSFER"
-                                  ? "bg-blue-100 text-blue-700"
-                                  : log.change_type === "RETURN"
-                                    ? "bg-purple-100 text-purple-700"
-                                    : "bg-gray-100 text-gray-700"
-                          }`}>
-                            {log.change_type}
-                          </span>
-                        </td>
-                        <td className={`py-3 px-2 text-right tabular-nums font-medium ${
-                          log.quantity_change < 0 ? "text-red-600" : "text-green-600"
-                        }`}>
-                          {log.quantity_change > 0 ? "+" : ""}{log.quantity_change}
-                        </td>
-                        <td className="py-3 px-2 text-right tabular-nums">{log.previous_stock}</td>
-                        <td className="py-3 px-2 text-right tabular-nums font-semibold">{log.new_stock}</td>
-                        <td className="py-3 px-2 text-sm text-muted-foreground">{log.reference_id ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
+          ) : inventoryData.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              No production records for this date.
             </div>
-          </>
-        )}
-      </Card>
+          ) : (
+            <div className="space-y-4">
+              {inventoryData.map((entry) => (
+                <div key={entry.id} className="border rounded-lg p-4">
+                  <div className="flex items-center justify-between mb-2">
+                    <div>
+                      <span className="font-medium">{entry.productName}</span>
+                      <span className="text-xs text-muted-foreground ml-2">
+                        <Calendar className="h-3 w-3 inline mr-1" />
+                        {entry.date}
+                      </span>
+                    </div>
+                    <div className="flex gap-3 text-sm">
+                      <span>
+                        Target: <strong>{entry.target}</strong>
+                      </span>
+                      <span className="text-primary">
+                        Produced: <strong>{entry.completed}</strong>
+                      </span>
+                    </div>
+                  </div>
+                  {entry.materials.length > 0 ? (
+                    <table className="w-full text-xs mt-2">
+                      <thead>
+                        <tr className="border-b text-muted-foreground">
+                          <th className="text-left py-1">Material</th>
+                          <th className="text-right py-1">Per Unit</th>
+                          <th className="text-right py-1">Total Consumed</th>
+                          <th className="text-left py-1">Unit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {entry.materials.map((m, i) => (
+                          <tr key={i} className="border-b last:border-0">
+                            <td className="py-1">{m.name}</td>
+                            <td className="py-1 text-right tabular-nums">{m.qtyPerUnit}</td>
+                            <td className="py-1 text-right tabular-nums font-semibold text-primary">
+                              {m.totalConsumed}
+                            </td>
+                            <td className="py-1 text-muted-foreground">{m.unit}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      No materials assigned to this product
+                    </p>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      </div>
     </AppShell>
   );
 }

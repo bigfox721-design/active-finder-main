@@ -15,22 +15,27 @@ export type ActivityLog = {
   created_at: string;
 };
 
-export const useActivityLogs = (limit = 100) => {
+export const useActivityLogs = (
+  limit = 100,
+  opts?: { allBranches?: boolean; refetchInterval?: number },
+) => {
   const { branchId } = useBranch();
+  const allBranches = opts?.allBranches ?? false;
   return useQuery({
-    queryKey: ["activity_logs", branchId, limit],
-    enabled: !!branchId,
+    queryKey: ["activity_logs", branchId, limit, allBranches ? "all" : "branch"],
+    enabled: allBranches || !!branchId,
     queryFn: async () => {
       let q = (supabase as any)
         .from("activity_logs")
         .select("*")
         .order("created_at", { ascending: false })
         .limit(limit);
-      if (branchId) q = q.or(`branch_id.eq.${branchId},branch_id.is.null`);
+      if (!allBranches && branchId) q = q.or(`branch_id.eq.${branchId},branch_id.is.null`);
       const { data, error } = await q;
       if (error) throw error;
       return data as ActivityLog[];
     },
+    refetchInterval: opts?.refetchInterval,
   });
 };
 

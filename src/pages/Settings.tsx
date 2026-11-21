@@ -7,7 +7,19 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { User, Bell, Palette, Mail, Save, Send, Loader2, Trash2, AlertTriangle, Eye, EyeOff } from "lucide-react";
+import {
+  User,
+  Bell,
+  Palette,
+  Mail,
+  Save,
+  Send,
+  Loader2,
+  Trash2,
+  AlertTriangle,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import { useProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { useTheme } from "@/hooks/useTheme";
 import { useClearAllData } from "@/hooks/useClearAllData";
@@ -154,7 +166,9 @@ export default function Settings() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">Settings <span className="text-gradient">Center</span></h1>
+        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+          Settings <span className="text-gradient">Center</span>
+        </h1>
         <p className="text-muted-foreground text-sm">
           Manage your profile, appearance, alerts, and email server.
         </p>
@@ -279,7 +293,11 @@ export default function Settings() {
                     aria-label={showSmtpPassword ? "Hide SMTP password" : "Show SMTP password"}
                     className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-md text-primary hover:bg-primary/15"
                   >
-                    {showSmtpPassword ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
+                    {showSmtpPassword ? (
+                      <EyeOff className="h-5 w-5" />
+                    ) : (
+                      <Eye className="h-5 w-5" />
+                    )}
                   </button>
                 </div>
               </div>
@@ -386,22 +404,20 @@ export default function Settings() {
           <h2 className="font-display text-lg font-semibold text-destructive">Danger Zone</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          This will permanently delete all products, inventory, sales, production entries, raw
-          materials, accessories, stock entries, activity logs, and all other business data. Branches,
-          users, and roles will be preserved.
+          This will permanently delete ALL data — branches, products, BOM, inventory, production,
+          quality checks, purchases, sales, notifications, WhatsApp logs, activity logs, and all
+          config settings. Only your user login credentials will be preserved.
         </p>
         {!clearConfirm ? (
-          <Button
-            variant="destructive"
-            onClick={() => setClearConfirm(true)}
-          >
+          <Button variant="destructive" onClick={() => setClearConfirm(true)}>
             <AlertTriangle className="h-4 w-4 mr-2" />
             Clear All Data
           </Button>
         ) : (
           <div className="space-y-3">
             <p className="text-sm font-semibold text-destructive">
-              Type <span className="font-mono bg-destructive/10 px-1.5 py-0.5 rounded">DELETE</span> below and click Confirm to proceed.
+              Type <span className="font-mono bg-destructive/10 px-1.5 py-0.5 rounded">DELETE</span>{" "}
+              below and click Confirm to proceed.
             </p>
             <div className="flex gap-2">
               <Input
@@ -424,7 +440,10 @@ export default function Settings() {
               </Button>
               <Button
                 variant="outline"
-                onClick={() => { setClearConfirm(false); setClearTyped(""); }}
+                onClick={() => {
+                  setClearConfirm(false);
+                  setClearTyped("");
+                }}
               >
                 Cancel
               </Button>

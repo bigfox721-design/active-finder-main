@@ -121,5 +121,3 @@ export function pruneProcessBranches(list: ProcessDef[], validBranches: string[]
     return { ...p, availableBranches: filtered };
   });
 }
-
-

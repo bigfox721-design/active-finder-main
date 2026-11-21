@@ -5,7 +5,7 @@ import Sales from "@/pages/Sales";
 export const Route = createFileRoute("/sales")({
   head: () => ({ meta: [{ title: "Sales — Branch Keeper" }] }),
   component: () => (
-    <ProtectedRoute>
+    <ProtectedRoute requiredRole={["accounts", "manager"]}>
       <Sales />
     </ProtectedRoute>
   ),

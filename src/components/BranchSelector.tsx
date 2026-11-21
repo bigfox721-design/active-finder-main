@@ -22,7 +22,7 @@ export const BranchSelector = ({ className }: { className?: string }) => {
           {branches.map((b) => (
             <SelectItem key={b.id} value={b.id}>
               {b.name}
-            </SelectItem>           
+            </SelectItem>
           ))}
         </SelectContent>
       </Select>

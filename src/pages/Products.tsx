@@ -3,12 +3,20 @@ import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useProducts, useAddProduct, useDeleteProduct } from "@/hooks/useProduction";
 import { useRole } from "@/hooks/useRole";
 import { useCreateActivityLog } from "@/hooks/useActivityLog";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { Link } from "@/lib/router-shim";
 import {
   Plus,
   Trash2,
@@ -18,6 +26,8 @@ import {
   X,
   ChevronDown,
   ChevronRight,
+  Package,
+  Plug,
 } from "lucide-react";
 
 type SubProduct = {
@@ -35,16 +45,14 @@ export default function Products() {
   const logActivity = useCreateActivityLog();
   const qc = useQueryClient();
 
-  // new product
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
-
-  // edit product
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [editingProductName, setEditingProductName] = useState("");
   const [editingProductCode, setEditingProductCode] = useState("");
-
-  // expand and sub-products
+  const [editingProductSku, setEditingProductSku] = useState("");
+  const [editingProductZohoId, setEditingProductZohoId] = useState("");
+  const [editingProductSyncEnabled, setEditingProductSyncEnabled] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [subName, setSubName] = useState<Record<string, string>>({});
   const [subCode, setSubCode] = useState<Record<string, string>>({});
@@ -71,11 +79,17 @@ export default function Products() {
     setEditingProductId(p.id);
     setEditingProductName(p.name);
     setEditingProductCode(p.code ?? "");
+    setEditingProductSku(p.sku ?? "");
+    setEditingProductZohoId(p.zoho_item_id ?? "");
+    setEditingProductSyncEnabled(p.zoho_sync_enabled ?? false);
   };
   const cancelEditProduct = () => {
     setEditingProductId(null);
     setEditingProductName("");
     setEditingProductCode("");
+    setEditingProductSku("");
+    setEditingProductZohoId("");
+    setEditingProductSyncEnabled(false);
   };
 
   const saveEditProduct = async (id: string) => {
@@ -85,7 +99,13 @@ export default function Products() {
     if (trimmed.length > 60) return toast.error("Product name too long");
     const { error } = await (supabase as any)
       .from("products")
-      .update({ name: trimmed, code: editingProductCode.trim() || null })
+      .update({
+        name: trimmed,
+        code: editingProductCode.trim() || null,
+        sku: editingProductSku.trim() || null,
+        zoho_item_id: editingProductZohoId.trim() || null,
+        zoho_sync_enabled: editingProductSyncEnabled,
+      })
       .eq("id", id);
     if (error) return toast.error(error.message);
     toast.success("Product updated");
@@ -105,7 +125,6 @@ export default function Products() {
     if (name.length > 60) return toast.error("Product name too long");
     try {
       await addProd.mutateAsync(name);
-      // fetch the just-added product by name (latest)
       const { data } = await (supabase as any)
         .from("products")
         .select("id")
@@ -195,9 +214,11 @@ export default function Products() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">Products <span className="text-gradient">Catalog</span></h1>
+      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+        Products <span className="text-gradient">Catalog</span>
+      </h1>
       <p className="text-muted-foreground text-sm mb-6">
-        Manage products, product codes, and sub-products.
+        Manage products, sub-products, and raw materials per product/sub-product.
       </p>
 
       <Card className="glass rounded-2xl p-6">
@@ -296,8 +317,11 @@ export default function Products() {
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground">· {p.unit}</span>
-                        {subs.length > 0 && (
-                          <span className="text-xs text-muted-foreground">({subs.length} sub)</span>
+                        {p.zoho_sync_enabled && (
+                          <span className="text-xs px-2 py-0.5 rounded bg-blue-500/10 text-blue-600">
+                            <Plug className="h-3 w-3 inline mr-1" />
+                            Zoho
+                          </span>
                         )}
                       </button>
                       <div className="flex gap-1">
@@ -324,39 +348,114 @@ export default function Products() {
                 </div>
 
                 {isOpen && (
-                  <div className="border-t border-border/40 p-3 space-y-2">
-                    <div className="flex flex-col sm:flex-row gap-2">
-                      <Input
-                        placeholder="Sub-product name (e.g. Frames 1)"
-                        value={subName[p.id] || ""}
-                        onChange={(e) => setSubName({ ...subName, [p.id]: e.target.value })}
-                        maxLength={60}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") addSub(p.id);
-                        }}
-                        className="h-9"
-                      />
-                      <Input
-                        placeholder="Sub code"
-                        value={subCode[p.id] || ""}
-                        onChange={(e) => setSubCode({ ...subCode, [p.id]: e.target.value })}
-                        maxLength={40}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") addSub(p.id);
-                        }}
-                        className="h-9 sm:max-w-[160px]"
-                      />
-                      <Button size="sm" onClick={() => addSub(p.id)}>
-                        <Plus className="h-4 w-4 mr-1" />
-                        Sub
-                      </Button>
+                  <div className="border-t border-border/40 p-3 space-y-4">
+                    {/* Zoho Books Fields */}
+                    <div className="rounded bg-background/40 p-3">
+                      <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
+                        <Plug className="h-3 w-3" />
+                        Zoho Books
+                      </p>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div>
+                          <label className="text-[10px] text-muted-foreground">SKU</label>
+                          <Input
+                            placeholder="e.g. GPS-X1"
+                            value={editingProductId === p.id ? editingProductSku : (p.sku ?? "")}
+                            onChange={(e) => setEditingProductSku(e.target.value)}
+                            disabled={editingProductId !== p.id}
+                            className="h-8 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-[10px] text-muted-foreground">Zoho Item ID</label>
+                          <Input
+                            placeholder="e.g. 460000000123456"
+                            value={
+                              editingProductId === p.id
+                                ? editingProductZohoId
+                                : (p.zoho_item_id ?? "")
+                            }
+                            onChange={(e) => setEditingProductZohoId(e.target.value)}
+                            disabled={editingProductId !== p.id}
+                            className="h-8 text-xs font-mono"
+                          />
+                        </div>
+                        <div className="flex items-end">
+                          {editingProductId === p.id ? (
+                            <label className="flex items-center gap-2 text-xs cursor-pointer">
+                              <input
+                                type="checkbox"
+                                checked={editingProductSyncEnabled}
+                                onChange={(e) => setEditingProductSyncEnabled(e.target.checked)}
+                                className="rounded"
+                              />
+                              Enable Zoho Sync
+                            </label>
+                          ) : (
+                            <span
+                              className={`text-xs px-2 py-1 rounded-full ${p.zoho_sync_enabled ? "bg-green-500/10 text-green-600" : "bg-muted text-muted-foreground"}`}
+                            >
+                              {p.zoho_sync_enabled ? "Sync Enabled" : "Sync Disabled"}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      {p.zoho_last_synced_at && (
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          Last synced: {new Date(p.zoho_last_synced_at).toLocaleString()}
+                        </p>
+                      )}
                     </div>
 
-                    <ul className="space-y-1">
-                      {subs.map((s) => {
+                    {/* Product Raw Materials - link to BOM page */}
+                    {subs.length === 0 && (
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-2">
+                          <Package className="h-3 w-3 inline mr-1" />
+                          Raw Materials
+                        </p>
+                        <Link to="/bom">
+                          <Button variant="outline" size="sm" className="gap-1 text-xs">
+                            <Package className="h-3.5 w-3.5" /> Manage BOM →
+                          </Button>
+                        </Link>
+                      </div>
+                    )}
+
+                    {/* Sub-products section */}
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-2">Sub-Products</p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Input
+                          placeholder="Sub-product name"
+                          value={subName[p.id] || ""}
+                          onChange={(e) => setSubName({ ...subName, [p.id]: e.target.value })}
+                          maxLength={60}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") addSub(p.id);
+                          }}
+                          className="h-9"
+                        />
+                        <Input
+                          placeholder="Sub code"
+                          value={subCode[p.id] || ""}
+                          onChange={(e) => setSubCode({ ...subCode, [p.id]: e.target.value })}
+                          maxLength={40}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") addSub(p.id);
+                          }}
+                          className="h-9 sm:max-w-[160px]"
+                        />
+                        <Button size="sm" onClick={() => addSub(p.id)}>
+                          <Plus className="h-4 w-4 mr-1" />
+                          Sub
+                        </Button>
+                      </div>
+                      <ul className="mt-2 space-y-3">
+                        {subs.map((s) => {
                           return (
-                            <li key={s.id} className="rounded bg-background/40">
-                              <div className="flex items-center justify-between gap-2 p-2">
+                            <li key={s.id} className="rounded bg-background/40 p-2">
+                              <div className="flex items-center justify-between gap-2 mb-2">
                                 {editingSubId === s.id ? (
                                   <>
                                     <div className="flex-1 flex flex-col sm:flex-row gap-2">
@@ -426,15 +525,21 @@ export default function Products() {
                                   </>
                                 )}
                               </div>
+                              <Link to="/bom">
+                                <Button variant="outline" size="sm" className="gap-1 text-xs">
+                                  <Package className="h-3.5 w-3.5" /> Manage BOM →
+                                </Button>
+                              </Link>
                             </li>
                           );
                         })}
-                      {!subs.length && (
-                        <p className="text-xs text-muted-foreground text-center py-2">
-                          No sub-products yet.
-                        </p>
-                      )}
-                    </ul>
+                        {!subs.length && (
+                          <p className="text-xs text-muted-foreground text-center py-2">
+                            No sub-products yet.
+                          </p>
+                        )}
+                      </ul>
+                    </div>
                   </div>
                 )}
               </li>

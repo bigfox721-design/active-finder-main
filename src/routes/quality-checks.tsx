@@ -5,7 +5,7 @@ import QualityChecks from "@/pages/QualityChecks";
 export const Route = createFileRoute("/quality-checks")({
   head: () => ({ meta: [{ title: "Quality Checks — Branch Keeper" }] }),
   component: () => (
-    <ProtectedRoute>
+    <ProtectedRoute roles={["quality", "manager"]}>
       <QualityChecks />
     </ProtectedRoute>
   ),

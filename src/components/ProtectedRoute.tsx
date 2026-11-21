@@ -7,10 +7,18 @@ import { Loader2 } from "lucide-react";
 
 type Props = {
   children: ReactElement;
-  requiredRole?: "manager" | "user";
+  requiredRole?:
+    | "manager"
+    | "user"
+    | "purchase"
+    | "quality"
+    | "accounts"
+    | ("manager" | "user" | "purchase" | "quality" | "accounts")[];
+  roles?: ("manager" | "user" | "purchase" | "quality" | "accounts")[];
 };
 
-export const ProtectedRoute = ({ children, requiredRole }: Props) => {
+export const ProtectedRoute = ({ children, requiredRole, roles }: Props) => {
+  const effectiveRole = requiredRole ?? roles;
   const { user, loading: authLoading } = useAuth();
   const { role, loading: roleLoading } = useRole();
   const navigate = useNavigate();
@@ -29,11 +37,21 @@ export const ProtectedRoute = ({ children, requiredRole }: Props) => {
       return;
     }
 
-    if (requiredRole && !roleLoading && role && role.role !== requiredRole) {
-      redirectedRef.current = true;
-      navigate(role.role === "manager" ? "/manager-dashboard" : "/user-dashboard", { replace: true });
+    if (effectiveRole && !roleLoading && role) {
+      const allowedRoles = Array.isArray(effectiveRole) ? effectiveRole : [effectiveRole];
+      if (!allowedRoles.includes(role.role as any)) {
+        redirectedRef.current = true;
+        const dashboardMap: Record<string, string> = {
+          manager: "/manager-dashboard",
+          user: "/user-dashboard",
+          purchase: "/purchase-dashboard",
+          quality: "/quality-dashboard",
+          accounts: "/accounts-dashboard",
+        };
+        navigate(dashboardMap[role.role] ?? "/login", { replace: true });
+      }
     }
-  }, [user, authLoading, role, roleLoading, requiredRole, navigate]);
+  }, [user, authLoading, role, roleLoading, effectiveRole, navigate]);
 
   if (authLoading) {
     return (
@@ -51,7 +69,7 @@ export const ProtectedRoute = ({ children, requiredRole }: Props) => {
     );
   }
 
-  if (requiredRole && roleLoading) {
+  if (effectiveRole && role && roleLoading) {
     return (
       <div className="flex min-h-screen items-center justify-center">
         <Loader2 className="h-8 w-8 animate-spin text-primary" />
@@ -59,8 +77,11 @@ export const ProtectedRoute = ({ children, requiredRole }: Props) => {
     );
   }
 
-  if (requiredRole && role && role.role !== requiredRole) {
-    return null;
+  if (effectiveRole && role) {
+    const allowedRoles = Array.isArray(effectiveRole) ? effectiveRole : [effectiveRole];
+    if (!allowedRoles.includes(role.role as any)) {
+      return null;
+    }
   }
 
   return children;

@@ -4,94 +4,103 @@ import { StatusBadge } from "./StatusBadge";
 import { fmtNum, pct, statusOf } from "@/lib/format";
 import type { Product, ProductionEntry } from "@/lib/types";
 import { cn } from "@/lib/utils";
-
-const StatTile = ({
-  label,
-  value,
-  tone = "default",
-}: {
-  label: string;
-  value: string | number;
-  tone?: "default" | "success";
-}) => (
-  <div
-    className={cn(
-      "flex flex-col items-center justify-center h-[76px] rounded-xl border",
-      tone === "success"
-        ? "border-success/25 bg-success/5"
-        : "border-border/60 bg-secondary/40",
-    )}
-  >
-    <p
-      className={cn(
-        "text-xl font-bold tabular-nums",
-        tone === "success" ? "text-success" : "text-foreground",
-      )}
-    >
-      {fmtNum(value)}
-    </p>
-    <p className="text-[10px] mt-1 text-center leading-tight uppercase tracking-wider text-muted-foreground">
-      {label}
-    </p>
-  </div>
-);
+import { Users } from "lucide-react";
 
 export const ProductCard = ({
   product,
   entry,
   standalone = false,
+  onClick,
 }: {
   product: Product;
   entry?: ProductionEntry;
   standalone?: boolean;
+  onClick?: () => void;
 }) => {
   const t = entry?.target_qty ?? 0;
   const c = Number.isFinite(entry?.completed_qty as number) ? entry!.completed_qty! : 0;
   const mp = entry?.manpower ?? 0;
   const perWorker = mp > 0 ? Math.round((c / mp) * 10) / 10 : 0;
+  const remaining = Math.max(t - c, 0);
+  const progress = pct(c, t);
   const status = statusOf(c, t);
+  const interactive = !!onClick;
+  const unit = product.unit || "units";
 
   return (
     <Card
+      role={interactive ? "button" : undefined}
+      tabIndex={interactive ? 0 : undefined}
+      onClick={interactive ? onClick : undefined}
+      onKeyDown={
+        interactive
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onClick?.();
+              }
+            }
+          : undefined
+      }
       className={cn(
-        "glass p-5 rounded-2xl transition-smooth hover:scale-[1.01]",
-        status === "missed" && "border-destructive/30",
-        status === "reached" && "border-success/25",
+        "rounded-xl border border-border/60 bg-card/60 p-4 transition-colors",
+        interactive &&
+          "cursor-pointer hover:border-primary/40 hover:bg-card focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
+        status === "missed" && "border-destructive/40",
+        status === "reached" && "border-success/30",
       )}
     >
-      <div className="flex items-start justify-between mb-4 gap-3">
-        <div className="flex-1 min-w-0">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             {product.is_sub && <span className="text-xs text-muted-foreground">↳</span>}
-            <h3 className="font-display text-xl font-bold tracking-tight break-words leading-tight">
+            <h3 className="font-display text-base font-semibold tracking-tight break-words leading-tight">
               {product.name}
             </h3>
             {product.code && (
-              <span className="text-[10px] px-2 py-0.5 rounded bg-primary/10 text-primary font-mono">
+              <span className="text-[10px] px-1.5 py-0.5 rounded bg-primary/10 text-primary font-mono">
                 {product.code}
               </span>
             )}
             {product.is_sub && (
-              <span className="text-[10px] px-2 py-0.5 rounded bg-secondary text-muted-foreground uppercase tracking-wider">
+              <span className="text-[9px] px-1.5 py-0.5 rounded bg-secondary text-muted-foreground uppercase tracking-wider">
                 Sub
               </span>
             )}
           </div>
-          <p className="text-xs text-muted-foreground uppercase tracking-wider mt-0.5">
-            Today's pulse · {product.unit}
-          </p>
         </div>
         <StatusBadge completed={c} target={t} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 w-full">
-        <StatTile label="Target" value={t} />
-        <StatTile label="Completed" value={c} tone={c > 0 ? "success" : "default"} />
-        <StatTile label="Manpower" value={mp} />
-        <StatTile label="Per Worker" value={mp > 0 ? perWorker : 0} />
+      <div className="flex items-baseline justify-between gap-2 mt-3">
+        <p className="text-xl font-semibold tabular-nums leading-none">
+          <span className="text-success">{fmtNum(c)}</span>
+          <span className="text-muted-foreground font-normal"> / {fmtNum(t)}</span>{" "}
+          <span className="text-xs font-normal text-muted-foreground">{unit}</span>
+        </p>
+        <p className="text-xs tabular-nums text-muted-foreground">
+          {remaining > 0 ? `${fmtNum(remaining)} remaining` : "Target met"}
+        </p>
       </div>
 
-      <Progress value={Math.min(100, pct(c, t))} className="h-2 mt-4" />
+      <div className="flex items-center gap-3 mt-2.5">
+        <Progress value={Math.min(100, progress)} className="h-1.5 flex-1" />
+        <span className="text-xs font-medium tabular-nums text-muted-foreground w-9 text-right">
+          {progress}%
+        </span>
+      </div>
+
+      <div className="flex items-center gap-3 mt-3 pt-3 border-t border-border/50 text-[11px] text-muted-foreground">
+        <span className="inline-flex items-center gap-1.5">
+          <Users className="h-3.5 w-3.5" />
+          {mp > 0 ? `${fmtNum(mp)} workers` : "Manpower not set"}
+        </span>
+        {mp > 0 && (
+          <span className="tabular-nums">
+            · {fmtNum(perWorker)} {unit}/worker
+          </span>
+        )}
+      </div>
     </Card>
   );
 };

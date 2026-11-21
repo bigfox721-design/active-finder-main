@@ -1,7 +1,12 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useEntries, useProducts } from "@/hooks/useProduction";
-import { useInventory, useAccessories, useAccessoryInventory, InventoryLogEntry } from "@/hooks/useInventory";
+import {
+  useInventory,
+  useAccessories,
+  useAccessoryInventory,
+  InventoryLogEntry,
+} from "@/hooks/useInventory";
 import { useStockEntries } from "@/hooks/useStockEntries";
 import { fmtNum, pct, statusOf, todayISO, localISO } from "@/lib/format";
 import { ChartSwitcher } from "@/components/ChartSwitcher";
@@ -844,7 +849,9 @@ const RotatingProducts = ({
               <div className="text-xs md:text-sm uppercase tracking-widest text-foreground/70 mb-1.5">
                 Target
               </div>
-              <div className="text-3xl md:text-4xl font-bold tabular-nums">{fmtNum(current.target)}</div>
+              <div className="text-3xl md:text-4xl font-bold tabular-nums">
+                {fmtNum(current.target)}
+              </div>
             </div>
             <div className="flex flex-col items-center text-center">
               <div className="text-xs md:text-sm uppercase tracking-widest text-foreground/70 mb-1.5">
@@ -863,7 +870,9 @@ const RotatingProducts = ({
               <div className="text-xs md:text-sm uppercase tracking-widest text-foreground/70 mb-1.5">
                 Manpower
               </div>
-              <div className="text-3xl md:text-4xl font-bold tabular-nums">{fmtNum(current.manpower)}</div>
+              <div className="text-3xl md:text-4xl font-bold tabular-nums">
+                {fmtNum(current.manpower)}
+              </div>
             </div>
             <div className="flex flex-col items-center text-center">
               <div className="text-xs md:text-sm uppercase tracking-widest text-foreground/70 mb-1.5">
@@ -1617,9 +1626,20 @@ const StockOverview = ({
   accessoryInv,
   products,
 }: {
-  inventory: { product_id: string | null; product_name: string | null; plan_qty: number; actual_complete_qty: number; quantity: number }[];
+  inventory: {
+    product_id: string | null;
+    product_name: string | null;
+    plan_qty: number;
+    actual_complete_qty: number;
+    quantity: number;
+  }[];
   accessories: { id: string; name: string }[];
-  accessoryInv: { accessory_id: string; plan_qty: number; actual_complete_qty: number; stock_qty: number }[];
+  accessoryInv: {
+    accessory_id: string;
+    plan_qty: number;
+    actual_complete_qty: number;
+    stock_qty: number;
+  }[];
   products: { id: string; name: string }[];
 }) => {
   const [page, setPage] = useState(0);
@@ -1627,7 +1647,7 @@ const StockOverview = ({
 
   const rows = useMemo<StockRow[]>(() => {
     const prodRows: StockRow[] = inventory
-      .filter((i) => i.plan_qty > 0 || i.actual_complete_qty > 0 || (i.quantity > 0))
+      .filter((i) => i.plan_qty > 0 || i.actual_complete_qty > 0 || i.quantity > 0)
       .map((i) => ({
         type: "Product" as const,
         name: i.product_name ?? "—",
@@ -1709,13 +1729,17 @@ const StockOverview = ({
                   <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
                     Plan
                   </div>
-                  <div className="text-2xl md:text-3xl font-bold tabular-nums">{fmtNum(r.plan)}</div>
+                  <div className="text-2xl md:text-3xl font-bold tabular-nums">
+                    {fmtNum(r.plan)}
+                  </div>
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
                     Actual
                   </div>
-                  <div className="text-2xl md:text-3xl font-bold tabular-nums">{fmtNum(r.actual)}</div>
+                  <div className="text-2xl md:text-3xl font-bold tabular-nums">
+                    {fmtNum(r.actual)}
+                  </div>
                 </div>
                 <div>
                   <div className="text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -1769,9 +1793,28 @@ const MonthlyStockOverview = ({
   displayMode,
   onPageCount,
 }: {
-  stockEntries: { product_id: string | null; accessory_id: string | null; entry_date: string; plan_qty: number; actual_complete_qty: number; stock_qty: number; category: string }[];
-  inventory: { product_id: string | null; product_name: string | null; plan_qty: number; actual_complete_qty: number; quantity: number }[];
-  accessoryInv: { accessory_id: string; plan_qty: number; actual_complete_qty: number; stock_qty: number }[];
+  stockEntries: {
+    product_id: string | null;
+    accessory_id: string | null;
+    entry_date: string;
+    plan_qty: number;
+    actual_complete_qty: number;
+    stock_qty: number;
+    category: string;
+  }[];
+  inventory: {
+    product_id: string | null;
+    product_name: string | null;
+    plan_qty: number;
+    actual_complete_qty: number;
+    quantity: number;
+  }[];
+  accessoryInv: {
+    accessory_id: string;
+    plan_qty: number;
+    actual_complete_qty: number;
+    stock_qty: number;
+  }[];
   products: { id: string; name: string }[];
   accessories: { id: string; name: string }[];
   inventoryLogs: InventoryLogEntry[];
@@ -1823,9 +1866,12 @@ const MonthlyStockOverview = ({
     const seen = new Map<string, { id: string; name: string }>();
 
     const result: Array<{
-      id: string; name: string;
+      id: string;
+      name: string;
       cells: ({ plan: number; actual: number; stock: number } | null)[];
-      totalPlan: number; totalActual: number; totalStock: number;
+      totalPlan: number;
+      totalActual: number;
+      totalStock: number;
     }> = [];
 
     inventory.forEach((inv) => {
@@ -1836,14 +1882,14 @@ const MonthlyStockOverview = ({
       seen.set(id, { id, name });
 
       const hasStockEntries = stockEntries.some(
-        (s) => s.category === "product" && s.product_id === id
+        (s) => s.category === "product" && s.product_id === id,
       );
       const productStockFromLogs = stockFromLogs.get(id);
 
       const cells = days.map((d) => {
         const key = dayKey(d);
         const v = stockEntries.find(
-          (s) => s.category === "product" && s.product_id === id && s.entry_date === key
+          (s) => s.category === "product" && s.product_id === id && s.entry_date === key,
         );
         if (v) return { plan: v.plan_qty, actual: v.actual_complete_qty, stock: v.stock_qty };
         if (productStockFromLogs?.has(key)) {
@@ -1855,15 +1901,23 @@ const MonthlyStockOverview = ({
 
       if (hasAny) {
         result.push({
-          id, name, cells,
+          id,
+          name,
+          cells,
           totalPlan: hasStockEntries ? cells.reduce((s, c) => s + (c?.plan ?? 0), 0) : inv.plan_qty,
-          totalActual: hasStockEntries ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0) : inv.actual_complete_qty,
+          totalActual: hasStockEntries
+            ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0)
+            : inv.actual_complete_qty,
           totalStock: inv.quantity,
         });
       } else if (inv.plan_qty > 0 || inv.actual_complete_qty > 0 || inv.quantity > 0) {
         result.push({
-          id, name, cells: days.map(() => null),
-          totalPlan: inv.plan_qty, totalActual: inv.actual_complete_qty, totalStock: inv.quantity,
+          id,
+          name,
+          cells: days.map(() => null),
+          totalPlan: inv.plan_qty,
+          totalActual: inv.actual_complete_qty,
+          totalStock: inv.quantity,
         });
       }
     });
@@ -1876,13 +1930,13 @@ const MonthlyStockOverview = ({
       seen.set(id, { id, name });
 
       const hasStockEntries = stockEntries.some(
-        (s) => s.category === "accessory" && s.accessory_id === id
+        (s) => s.category === "accessory" && s.accessory_id === id,
       );
 
       const cells = days.map((d) => {
         const key = dayKey(d);
         const v = stockEntries.find(
-          (s) => s.category === "accessory" && s.accessory_id === id && s.entry_date === key
+          (s) => s.category === "accessory" && s.accessory_id === id && s.entry_date === key,
         );
         if (v) return { plan: v.plan_qty, actual: v.actual_complete_qty, stock: v.stock_qty };
         return null;
@@ -1891,15 +1945,25 @@ const MonthlyStockOverview = ({
 
       if (hasAny) {
         result.push({
-          id, name, cells,
-          totalPlan: hasStockEntries ? cells.reduce((s, c) => s + (c?.plan ?? 0), 0) : accInv.plan_qty,
-          totalActual: hasStockEntries ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0) : accInv.actual_complete_qty,
+          id,
+          name,
+          cells,
+          totalPlan: hasStockEntries
+            ? cells.reduce((s, c) => s + (c?.plan ?? 0), 0)
+            : accInv.plan_qty,
+          totalActual: hasStockEntries
+            ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0)
+            : accInv.actual_complete_qty,
           totalStock: accInv.stock_qty,
         });
       } else if (accInv.plan_qty > 0 || accInv.actual_complete_qty > 0 || accInv.stock_qty > 0) {
         result.push({
-          id, name, cells: days.map(() => null),
-          totalPlan: accInv.plan_qty, totalActual: accInv.actual_complete_qty, totalStock: accInv.stock_qty,
+          id,
+          name,
+          cells: days.map(() => null),
+          totalPlan: accInv.plan_qty,
+          totalActual: accInv.actual_complete_qty,
+          totalStock: accInv.stock_qty,
         });
       }
     });
@@ -1910,23 +1974,31 @@ const MonthlyStockOverview = ({
   // Pagination
   const PAGE_SIZE = displayMode === "four" ? 2 : rows.length;
   const totalPages = displayMode === "single" ? 1 : Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-  useEffect(() => { onPageCount?.(totalPages); }, [totalPages, onPageCount]);
+  useEffect(() => {
+    onPageCount?.(totalPages);
+  }, [totalPages, onPageCount]);
   const [pageIndex, setPageIndex] = useState(0);
   useEffect(() => {
     if (totalPages <= 1) return;
     const id = setInterval(() => setPageIndex((p) => (p + 1) % totalPages), 8000);
     return () => clearInterval(id);
   }, [totalPages]);
-  useEffect(() => { if (pageIndex >= totalPages) setPageIndex(0); }, [pageIndex, totalPages]);
+  useEffect(() => {
+    if (pageIndex >= totalPages) setPageIndex(0);
+  }, [pageIndex, totalPages]);
   const safePage = pageIndex >= totalPages ? 0 : pageIndex;
-  const currentPage = rows.length === 0 ? [] : rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
+  const currentPage =
+    rows.length === 0 ? [] : rows.slice(safePage * PAGE_SIZE, safePage * PAGE_SIZE + PAGE_SIZE);
 
   const dateLabel = (d: number) => {
     const dow = new Date(year, month, d).getDay();
     return { d: String(d).padStart(2, "0"), dow: dowShort[dow] };
   };
 
-  const cellTone = (v: { plan: number; actual: number; stock: number }, metric: "plan" | "actual" | "stock") => {
+  const cellTone = (
+    v: { plan: number; actual: number; stock: number },
+    metric: "plan" | "actual" | "stock",
+  ) => {
     const val = v[metric];
     if (metric === "stock" && v.plan > 0) {
       const ratio = val / v.plan;
@@ -1948,7 +2020,9 @@ const MonthlyStockOverview = ({
       const overhead = 220;
       const h = Math.max(10, Math.min(24, (window.innerHeight - overhead) / (rows.length * 3)));
       setDynRowH(Math.round(h));
-    } else { setDynRowH(rowH); }
+    } else {
+      setDynRowH(rowH);
+    }
   }, [isFour, rowH, rows.length]);
 
   if (rows.length === 0) {
@@ -1966,37 +2040,118 @@ const MonthlyStockOverview = ({
   const metricLabels = { plan: "Plan", actual: "Actual" };
 
   return (
-    <div className={cn("animate-fade-in", isFour ? "flex flex-col justify-center h-full space-y-2" : "space-y-4")}>
+    <div
+      className={cn(
+        "animate-fade-in",
+        isFour ? "flex flex-col justify-center h-full space-y-2" : "space-y-4",
+      )}
+    >
       <div className="text-center">
-        <h2 className={cn("font-display font-extrabold tracking-wide uppercase text-gradient", isFour ? "text-2xl md:text-3xl" : "text-xl md:text-2xl")}>
+        <h2
+          className={cn(
+            "font-display font-extrabold tracking-wide uppercase text-gradient",
+            isFour ? "text-2xl md:text-3xl" : "text-xl md:text-2xl",
+          )}
+        >
           Monthly Stock Overview
         </h2>
-        <p className={cn("text-foreground/70 mt-1 uppercase tracking-[0.25em]", isFour ? "text-xs" : "text-[10px]")}>
+        <p
+          className={cn(
+            "text-foreground/70 mt-1 uppercase tracking-[0.25em]",
+            isFour ? "text-xs" : "text-[10px]",
+          )}
+        >
           {monthLabel}
         </p>
       </div>
 
       <div className="glass rounded-2xl overflow-hidden border-2 border-border shadow-glow-primary">
-        <div className="w-full" style={displayMode === "single" ? { containerType: "inline-size" } : undefined}>
-          <table className={cn("w-full border-collapse tabular-nums", isFour ? "text-[9px]" : "text-[7px]")}>
+        <div
+          className="w-full"
+          style={displayMode === "single" ? { containerType: "inline-size" } : undefined}
+        >
+          <table
+            className={cn(
+              "w-full border-collapse tabular-nums",
+              isFour ? "text-[9px]" : "text-[7px]",
+            )}
+          >
             <colgroup>
               <col style={{ width: "3%" }} />
               <col style={{ width: "12%" }} />
               <col style={{ width: "5%" }} />
-              {days.map((d) => <col key={d} style={{ width: `${55 / days.length}%` }} />)}
+              {days.map((d) => (
+                <col key={d} style={{ width: `${55 / days.length}%` }} />
+              ))}
               <col style={{ width: "8%" }} />
               <col style={{ width: "8%" }} />
               <col style={{ width: "8%" }} />
             </colgroup>
             <thead>
               <tr className="bg-primary/15 border-b-2 border-primary/40">
-                <th rowSpan={2} className={cn("bg-card border-r-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>S.No</th>
-                <th rowSpan={2} className={cn("bg-card border-r-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>Name</th>
-                <th rowSpan={2} className={cn("border-r-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>Metric</th>
-                <th colSpan={days.length} className={cn("border-b-2 border-primary/40 text-center font-bold uppercase tracking-[0.2em] text-primary", isFour ? "px-2 py-0.5 text-[9px]" : "px-2 py-0.5 text-[7px]")}>{monthLabel}</th>
-                <th rowSpan={2} className={cn("border-l-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>Plan Total</th>
-                <th rowSpan={2} className={cn("border-l-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>Actual Total</th>
-                <th rowSpan={2} className={cn("border-l-2 border-border text-center font-bold uppercase px-1 leading-tight", isFour ? "py-1 text-[10px]" : "py-1 text-[7px]")}>Stock</th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "bg-card border-r-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  S.No
+                </th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "bg-card border-r-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  Name
+                </th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "border-r-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  Metric
+                </th>
+                <th
+                  colSpan={days.length}
+                  className={cn(
+                    "border-b-2 border-primary/40 text-center font-bold uppercase tracking-[0.2em] text-primary",
+                    isFour ? "px-2 py-0.5 text-[9px]" : "px-2 py-0.5 text-[7px]",
+                  )}
+                >
+                  {monthLabel}
+                </th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "border-l-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  Plan Total
+                </th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "border-l-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  Actual Total
+                </th>
+                <th
+                  rowSpan={2}
+                  className={cn(
+                    "border-l-2 border-border text-center font-bold uppercase px-1 leading-tight",
+                    isFour ? "py-1 text-[10px]" : "py-1 text-[7px]",
+                  )}
+                >
+                  Stock
+                </th>
               </tr>
               <tr className="bg-card/80 border-b-2 border-border">
                 {days.map((d) => {
@@ -2005,10 +2160,31 @@ const MonthlyStockOverview = ({
                   const dow = new Date(year, month, d).getDay();
                   const isWeekend = dow === 0 || dow === 6;
                   return (
-                    <th key={d} className={cn("p-0 border-r border-border/40 text-center font-bold overflow-hidden", isWeekend && "bg-muted/30 text-muted-foreground", isT && "bg-primary text-primary-foreground")}>
-                      <div className="flex flex-col items-center justify-center" style={{ height: isFour ? "32px" : "auto", aspectRatio: isFour ? undefined : "1" }}>
+                    <th
+                      key={d}
+                      className={cn(
+                        "p-0 border-r border-border/40 text-center font-bold overflow-hidden",
+                        isWeekend && "bg-muted/30 text-muted-foreground",
+                        isT && "bg-primary text-primary-foreground",
+                      )}
+                    >
+                      <div
+                        className="flex flex-col items-center justify-center"
+                        style={{
+                          height: isFour ? "32px" : "auto",
+                          aspectRatio: isFour ? undefined : "1",
+                        }}
+                      >
                         <div className={cn("leading-none", isFour && "text-[9px]")}>{lbl.d}</div>
-                        <div className={cn("font-medium leading-tight mt-0.5 uppercase", isFour ? "text-[8px]" : "text-[7px] md:text-[8px]", isT ? "text-primary-foreground/90" : "text-muted-foreground")}>{lbl.dow}</div>
+                        <div
+                          className={cn(
+                            "font-medium leading-tight mt-0.5 uppercase",
+                            isFour ? "text-[8px]" : "text-[7px] md:text-[8px]",
+                            isT ? "text-primary-foreground/90" : "text-muted-foreground",
+                          )}
+                        >
+                          {lbl.dow}
+                        </div>
                       </div>
                     </th>
                   );
@@ -2044,7 +2220,13 @@ const MonthlyStockOverview = ({
       {isFour && totalPages > 1 && (
         <div className="flex items-center justify-center gap-1.5">
           {Array.from({ length: totalPages }).map((_, i) => (
-            <span key={i} className={cn("inline-block rounded-full transition-all", i === safePage ? "bg-primary h-2 w-4" : "bg-muted h-2 w-2")} />
+            <span
+              key={i}
+              className={cn(
+                "inline-block rounded-full transition-all",
+                i === safePage ? "bg-primary h-2 w-4" : "bg-muted h-2 w-2",
+              )}
+            />
           ))}
         </div>
       )}
@@ -2053,14 +2235,38 @@ const MonthlyStockOverview = ({
 };
 
 const StockFragmentRow = ({
-  idx, name, cells, totalPlan, totalActual, totalStock, cellTone, today, days, rowH, cellFont, labelFont, nameFont, metrics, metricLabels,
+  idx,
+  name,
+  cells,
+  totalPlan,
+  totalActual,
+  totalStock,
+  cellTone,
+  today,
+  days,
+  rowH,
+  cellFont,
+  labelFont,
+  nameFont,
+  metrics,
+  metricLabels,
 }: {
-  idx: number; name: string;
+  idx: number;
+  name: string;
   cells: ({ plan: number; actual: number; stock: number } | null)[];
-  totalPlan: number; totalActual: number; totalStock: number;
-  cellTone: (v: { plan: number; actual: number; stock: number }, metric: "plan" | "actual") => string;
-  today: number; days: number[];
-  rowH: number; cellFont: string; labelFont: string; nameFont: string;
+  totalPlan: number;
+  totalActual: number;
+  totalStock: number;
+  cellTone: (
+    v: { plan: number; actual: number; stock: number },
+    metric: "plan" | "actual",
+  ) => string;
+  today: number;
+  days: number[];
+  rowH: number;
+  cellFont: string;
+  labelFont: string;
+  nameFont: string;
   metrics: readonly ("plan" | "actual")[];
   metricLabels: Record<string, string>;
 }) => {
@@ -2069,29 +2275,68 @@ const StockFragmentRow = ({
   return (
     <>
       {metrics.map((metric, mi) => (
-        <tr key={metric} className={cn("border-t border-border/50 hover:bg-primary/5 transition-colors", mi === 0 && "border-t-2 border-border")} style={{ height: `${rowH}px` }}>
+        <tr
+          key={metric}
+          className={cn(
+            "border-t border-border/50 hover:bg-primary/5 transition-colors",
+            mi === 0 && "border-t-2 border-border",
+          )}
+          style={{ height: `${rowH}px` }}
+        >
           {mi === 0 && (
             <>
-              <td rowSpan={2} className="bg-card p-0 border-r-2 border-border text-center font-bold text-primary" style={{ fontSize: nameFont }}>{idx}</td>
-              <td rowSpan={2} className="bg-card p-0 border-r-2 border-border text-center font-bold truncate">
-                <div className="px-0.5 truncate" style={{ fontSize: nameFont }}>{name}</div>
+              <td
+                rowSpan={2}
+                className="bg-card p-0 border-r-2 border-border text-center font-bold text-primary"
+                style={{ fontSize: nameFont }}
+              >
+                {idx}
+              </td>
+              <td
+                rowSpan={2}
+                className="bg-card p-0 border-r-2 border-border text-center font-bold truncate"
+              >
+                <div className="px-0.5 truncate" style={{ fontSize: nameFont }}>
+                  {name}
+                </div>
               </td>
             </>
           )}
-          <td className={cn("p-0 border-r-2 border-border text-center text-muted-foreground font-bold uppercase tracking-wider bg-muted/20")} style={{ fontSize: labelFont }}>
-            <div className="flex items-center justify-center" style={{ height: `${rowH}px` }}>{metricLabels[metric]}</div>
+          <td
+            className={cn(
+              "p-0 border-r-2 border-border text-center text-muted-foreground font-bold uppercase tracking-wider bg-muted/20",
+            )}
+            style={{ fontSize: labelFont }}
+          >
+            <div className="flex items-center justify-center" style={{ height: `${rowH}px` }}>
+              {metricLabels[metric]}
+            </div>
           </td>
           {cells.map((v, i) => {
             if (v === null) {
               return (
-                <td key={i} className="p-0 text-center overflow-hidden border-0 text-muted-foreground/40">
-                  <div className="flex items-center justify-center" style={{ height: `${rowH}px`, fontSize: cellFont }}>—</div>
+                <td
+                  key={i}
+                  className="p-0 text-center overflow-hidden border-0 text-muted-foreground/40"
+                >
+                  <div
+                    className="flex items-center justify-center"
+                    style={{ height: `${rowH}px`, fontSize: cellFont }}
+                  >
+                    —
+                  </div>
                 </td>
               );
             }
             return (
-              <td key={i} className={cn("p-0 text-center overflow-hidden border-0", cellTone(v, metric))}>
-                <div className="flex items-center justify-center" style={{ height: `${rowH}px`, fontSize: cellFont }}>
+              <td
+                key={i}
+                className={cn("p-0 text-center overflow-hidden border-0", cellTone(v, metric))}
+              >
+                <div
+                  className="flex items-center justify-center"
+                  style={{ height: `${rowH}px`, fontSize: cellFont }}
+                >
                   {v[metric] || "—"}
                 </div>
               </td>
@@ -2099,9 +2344,27 @@ const StockFragmentRow = ({
           })}
           {mi === 0 && (
             <>
-              <td rowSpan={2} className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums" style={{ fontSize: numFont }}>{fmtNum(totalPlan)}</td>
-              <td rowSpan={2} className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums" style={{ fontSize: numFont }}>{fmtNum(totalActual)}</td>
-              <td rowSpan={2} className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums" style={{ fontSize: numFont }}>{fmtNum(totalStock)}</td>
+              <td
+                rowSpan={2}
+                className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums"
+                style={{ fontSize: numFont }}
+              >
+                {fmtNum(totalPlan)}
+              </td>
+              <td
+                rowSpan={2}
+                className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums"
+                style={{ fontSize: numFont }}
+              >
+                {fmtNum(totalActual)}
+              </td>
+              <td
+                rowSpan={2}
+                className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums"
+                style={{ fontSize: numFont }}
+              >
+                {fmtNum(totalStock)}
+              </td>
             </>
           )}
         </tr>

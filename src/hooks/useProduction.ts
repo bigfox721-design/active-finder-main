@@ -90,6 +90,87 @@ export const useUpsertEntry = () => {
         .maybeSingle();
 
       const isUpdate = !!existing;
+      const prevCompleted = existing?.completed_qty ?? 0;
+      const newCompleted = input.completed_qty ?? 0;
+      const delta = newCompleted - prevCompleted;
+      const justCompleted =
+        newCompleted > 0 &&
+        (prevCompleted === 0 || prevCompleted === null || prevCompleted === undefined);
+
+      // Stock check: if production qty increased, check raw material stock
+      let allMats: Array<{ raw_material_id: string; quantity: number }> = [];
+      if (delta > 0 && branchId) {
+        // Check product materials
+        const { data: productMats } = await (supabase as any)
+          .from("product_materials")
+          .select("raw_material_id, quantity")
+          .eq("product_id", input.product_id);
+
+        // Check sub-product materials
+        const { data: subMats } = await (supabase as any)
+          .from("sub_product_materials")
+          .select("raw_material_id, quantity")
+          .eq("sub_product_id", input.product_id);
+
+        allMats = [...(productMats ?? []), ...(subMats ?? [])];
+        if (allMats.length > 0) {
+          const materialIds = allMats.map((m: any) => m.raw_material_id).filter(Boolean);
+          if (materialIds.length > 0) {
+            const { data: stockData } = await (supabase as any)
+              .from("raw_material_stock")
+              .select("raw_material_id, quantity")
+              .eq("branch_id", branchId)
+              .in("raw_material_id", materialIds);
+
+            const stockMap = new Map<string, number>();
+            (stockData ?? []).forEach((s: any) => stockMap.set(s.raw_material_id, s.quantity));
+
+            const { data: rmData } = await supabase
+              .from("raw_materials")
+              .select("id, name")
+              .in("id", materialIds);
+
+            const rmNameMap = new Map<string, string>();
+            (rmData ?? []).forEach((r: any) => rmNameMap.set(r.id, r.name));
+
+            const outOfStock: string[] = [];
+            for (const mat of allMats) {
+              const required = (mat.quantity ?? 0) * delta;
+              const available = stockMap.get(mat.raw_material_id) ?? 0;
+              if (required > 0 && available < required) {
+                const name = rmNameMap.get(mat.raw_material_id) ?? mat.raw_material_id;
+                outOfStock.push(`${name} (need ${required}, have ${available})`);
+              }
+            }
+
+            if (outOfStock.length > 0) {
+              const { data: prodInfo } = await supabase
+                .from("products")
+                .select("name")
+                .eq("id", input.product_id)
+                .maybeSingle();
+              const productName = prodInfo?.name ?? input.product_id;
+              const stockMsg = `Raw material out of stock for ${productName}:\n${outOfStock.map((s) => `• ${s}`).join("\n")}`;
+
+              // Notify purchase team
+              await supabase.from("notifications").insert({
+                branch_id: branchId,
+                type: "stock_alert",
+                title: "Out of Stock - Purchase Required",
+                message: stockMsg,
+                is_read: false,
+                target_role: "purchase",
+              });
+
+              throw new Error(
+                `Out of stock: ${outOfStock.join(", ")}. Purchase team has been notified.`,
+              );
+            }
+          }
+        }
+      }
+
+      let entryId = existing?.id ?? null;
       if (existing) {
         const patch: Record<string, number | string | null> = {};
         if (input.target_qty !== undefined) patch.target_qty = input.target_qty;
@@ -103,18 +184,23 @@ export const useUpsertEntry = () => {
           .eq("id", existing.id);
         if (error) throw error;
       } else {
-        const { error } = await supabase.from("production_entries").insert({
-          product_id: input.product_id,
-          entry_date: input.entry_date,
-          target_qty: input.target_qty ?? 0,
-          completed_qty: input.completed_qty ?? 0,
-          notes: input.notes ?? null,
-          manpower: input.manpower ?? null,
-          delay_reason: input.delay_reason ?? null,
-          created_by: user?.id ?? null,
-          branch_id: branchId,
-        } as any);
+        const { data: inserted, error } = await supabase
+          .from("production_entries")
+          .insert({
+            product_id: input.product_id,
+            entry_date: input.entry_date,
+            target_qty: input.target_qty ?? 0,
+            completed_qty: input.completed_qty ?? 0,
+            notes: input.notes ?? null,
+            manpower: input.manpower ?? null,
+            delay_reason: input.delay_reason ?? null,
+            created_by: user?.id ?? null,
+            branch_id: branchId,
+          } as any)
+          .select("id")
+          .maybeSingle();
         if (error) throw error;
+        entryId = inserted?.id ?? null;
       }
 
       const { data: prod } = await supabase
@@ -123,6 +209,21 @@ export const useUpsertEntry = () => {
         .eq("id", input.product_id)
         .maybeSingle();
       const productName = prod?.name ?? input.product_id;
+
+      if (justCompleted && branchId) {
+        const msg = `${productName} - ${newCompleted} units completed on ${input.entry_date}. Ready for quality check.`;
+
+        await supabase.from("notifications").insert({
+          branch_id: branchId,
+          type: "production_completed",
+          title: "Production Completed - QC Required",
+          message: msg,
+          reference_id: entryId,
+          is_read: false,
+          target_role: "quality",
+        });
+      }
+
       logActivity.mutate({
         branch_id: branchId ?? undefined,
         product_id: input.product_id,
@@ -140,6 +241,13 @@ export const useUpsertEntry = () => {
       qc.invalidateQueries({ queryKey: ["inventory"] });
       qc.invalidateQueries({ queryKey: ["inventory_logs"] });
       qc.invalidateQueries({ queryKey: ["accessory_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_summary"] });
+      qc.invalidateQueries({ queryKey: ["raw_materials"] });
+      // Carry-forward + Monthly Target read the same production data —
+      // keep them fresh when a day's target/completed changes (§20/§21).
+      qc.invalidateQueries({ queryKey: ["carry_forward_entries"] });
+      qc.invalidateQueries({ queryKey: ["monthly_entries_readonly"] });
     },
   });
 };

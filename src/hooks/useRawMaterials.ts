@@ -56,7 +56,10 @@ export const useSendRawMaterial = () => {
   const qc = useQueryClient();
   const logActivity = useCreateActivityLog();
   const { data: rawMaterials } = useRawMaterials();
-  const materialName = useCallback((id: string) => rawMaterials?.find((m) => m.id === id)?.name ?? "Unknown", [rawMaterials]);
+  const materialName = useCallback(
+    (id: string) => rawMaterials?.find((m) => m.id === id)?.name ?? "Unknown",
+    [rawMaterials],
+  );
   return useMutation({
     mutationFn: async (input: {
       raw_material_id: string;
@@ -65,14 +68,13 @@ export const useSendRawMaterial = () => {
       dest_branch_id: string;
       notes?: string;
     }) => {
-      const { data, error } = await supabase
-        .rpc("send_raw_material", {
-          p_raw_material_id: input.raw_material_id,
-          p_quantity: input.quantity,
-          p_source_branch_id: input.source_branch_id,
-          p_dest_branch_id: input.dest_branch_id,
-          p_notes: input.notes ?? null,
-        });
+      const { data, error } = await supabase.rpc("send_raw_material", {
+        p_raw_material_id: input.raw_material_id,
+        p_quantity: input.quantity,
+        p_source_branch_id: input.source_branch_id,
+        p_dest_branch_id: input.dest_branch_id,
+        p_notes: input.notes ?? null,
+      });
       if (error) throw error;
       return data;
     },
@@ -94,8 +96,9 @@ export const useReceiveRawMaterial = () => {
   const { branchId } = useBranch();
   return useMutation({
     mutationFn: async (transferId: string) => {
-      const { data, error } = await supabase
-        .rpc("receive_raw_material", { p_transfer_id: transferId });
+      const { data, error } = await supabase.rpc("receive_raw_material", {
+        p_transfer_id: transferId,
+      });
       if (error) throw error;
       return data;
     },

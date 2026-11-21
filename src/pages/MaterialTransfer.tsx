@@ -143,7 +143,9 @@ export default function MaterialTransferPage() {
           <Package className="h-5 w-5" />
         </div>
         <div>
-          <PageTitle>Material <span className="text-gradient">Request</span></PageTitle>
+          <PageTitle>
+            Material <span className="text-gradient">Request</span>
+          </PageTitle>
           <p className="text-sm text-muted-foreground">
             Request raw materials from other branches and fulfill incoming requests
           </p>
@@ -156,7 +158,10 @@ export default function MaterialTransferPage() {
           <Send className="h-4 w-4" /> Request Raw Materials
         </h2>
         <form
-          onSubmit={(e) => { e.preventDefault(); handleRequest(); }}
+          onSubmit={(e) => {
+            e.preventDefault();
+            handleRequest();
+          }}
           className="grid grid-cols-1 md:grid-cols-4 gap-4"
         >
           <div>
@@ -182,7 +187,9 @@ export default function MaterialTransferPage() {
               </SelectTrigger>
               <SelectContent>
                 {otherBranches.map((b) => (
-                  <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                  <SelectItem key={b.id} value={b.id}>
+                    {b.name}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -243,7 +250,9 @@ export default function MaterialTransferPage() {
                     <TableCell>{t.dest?.name ?? "—"}</TableCell>
                     <TableCell className="font-medium">{t.product_name ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{t.quantity}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {t.notes ?? "—"}
+                    </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Button
@@ -302,7 +311,9 @@ export default function MaterialTransferPage() {
                     <TableCell>{t.source?.name ?? "—"}</TableCell>
                     <TableCell className="font-medium">{t.product_name ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{t.quantity}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {t.notes ?? "—"}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button
                         size="sm"
@@ -350,7 +361,9 @@ export default function MaterialTransferPage() {
                     <TableCell>{t.source?.name ?? "—"}</TableCell>
                     <TableCell className="font-medium">{t.product_name ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{t.quantity}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {t.notes ?? "—"}
+                    </TableCell>
                     <TableCell className="text-right">
                       <Button
                         size="sm"
@@ -399,9 +412,14 @@ export default function MaterialTransferPage() {
                     <TableCell>{t.source?.name ?? "—"}</TableCell>
                     <TableCell className="font-medium">{t.product_name ?? "—"}</TableCell>
                     <TableCell className="text-right tabular-nums">{t.quantity}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{t.notes ?? "—"}</TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {t.notes ?? "—"}
+                    </TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs bg-emerald-500/15 text-emerald-600">
+                      <Badge
+                        variant="outline"
+                        className="text-xs bg-emerald-500/15 text-emerald-600"
+                      >
                         {t.received_at ? fmtDate(t.received_at) : "Completed"}
                       </Badge>
                     </TableCell>
