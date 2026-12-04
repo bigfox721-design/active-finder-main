@@ -6,7 +6,6 @@ import { ProductCard } from "@/components/ProductCard";
 
 import { KpiCard } from "@/components/KpiCard";
 import { ExportButtons } from "@/components/ExportButtons";
-import { BranchSelector } from "@/components/BranchSelector";
 import { NotificationBell } from "@/components/NotificationBell";
 import { Input } from "@/components/ui/input";
 import { useProducts, useEntries } from "@/hooks/useProduction";
@@ -197,7 +196,6 @@ export default function Dashboard() {
           </p>
         </div>
         <div className="flex items-center gap-3 flex-wrap">
-          <BranchSelector />
           <NotificationBell />
           <ExportButtons
             entries={entries}

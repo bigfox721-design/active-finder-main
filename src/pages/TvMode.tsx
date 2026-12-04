@@ -8,6 +8,7 @@ import {
   InventoryLogEntry,
 } from "@/hooks/useInventory";
 import { useStockEntries } from "@/hooks/useStockEntries";
+import { useBranch } from "@/hooks/useBranch";
 import { fmtNum, pct, statusOf, todayISO, localISO } from "@/lib/format";
 import { ChartSwitcher } from "@/components/ChartSwitcher";
 import { Logo } from "@/components/Logo";
@@ -28,7 +29,6 @@ import {
 } from "lucide-react";
 import { Link } from "@/lib/router-shim";
 import { cn } from "@/lib/utils";
-import { BranchSelector } from "@/components/BranchSelector";
 import { supabase } from "@/integrations/supabase/client";
 import { getProductAndSubProduct } from "@/lib/product-mapping";
 
@@ -41,6 +41,7 @@ type SubProductRow = {
 };
 
 export default function TvMode() {
+  const { authoritativeBranchId, authoritativeLoading } = useBranch();
   const { data: products = [] } = useProducts();
   const { data: subProducts = [] } = useQuery({
     queryKey: ["sub_products"],
@@ -291,6 +292,23 @@ export default function TvMode() {
     }
   };
 
+  if (!authoritativeLoading && !authoritativeBranchId) {
+    return (
+      <div className="h-screen grid-bg grid place-items-center p-6">
+        <div className="max-w-md text-center">
+          <h1 className="text-2xl font-bold">No active branch selected</h1>
+          <p className="mt-2 text-sm text-muted-foreground">
+            Select a branch on the Main Dashboard to start TV Mode. TV Mode never shows data from
+            all branches.
+          </p>
+          <Button asChild className="mt-5">
+            <Link to="/">Back to Dashboard</Link>
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -314,7 +332,6 @@ export default function TvMode() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <BranchSelector />
           <Button variant="ghost" size="icon" asChild>
             <Link to="/">
               <ArrowLeft className="h-5 w-5" />

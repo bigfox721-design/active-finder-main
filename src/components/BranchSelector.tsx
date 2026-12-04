@@ -8,6 +8,11 @@ import {
 } from "@/components/ui/select";
 import { Building2 } from "lucide-react";
 
+/**
+ * The single active-branch selector in the app. Render this on the Main
+ * Dashboard only. Every other page must read the active branch from
+ * `useBranch().branchId` and must not offer its own branch selector.
+ */
 export const BranchSelector = ({ className }: { className?: string }) => {
   const { branchId, setBranchId, branches } = useBranch();
   if (!branches.length) return null;

@@ -7,19 +7,36 @@ import type { Database } from "./types";
 
 function createSupabaseAdminClient() {
   const SUPABASE_URL = process.env.SUPABASE_URL;
-  const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const rawKey = process.env.SUPABASE_SECRET_KEY;
+  // Strip surrounding quotes in case the runtime does not strip them from .env
+  const SUPABASE_SECRET_KEY = rawKey ? rawKey.trim().replace(/^["']|["']$/g, "") : undefined;
 
-  if (!SUPABASE_URL || !SUPABASE_SERVICE_ROLE_KEY) {
+  if (!SUPABASE_URL || !SUPABASE_SECRET_KEY) {
     const missing = [
       ...(!SUPABASE_URL ? ["SUPABASE_URL"] : []),
-      ...(!SUPABASE_SERVICE_ROLE_KEY ? ["SUPABASE_SERVICE_ROLE_KEY"] : []),
+      ...(!SUPABASE_SECRET_KEY ? ["SUPABASE_SECRET_KEY"] : []),
     ];
     const message = `Missing Supabase environment variable(s): ${missing.join(", ")}. Connect Supabase in Lovable Cloud.`;
     console.error(`[Supabase] ${message}`);
     throw new Error(message);
   }
 
-  return createClient<Database>(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, {
+  // Safe validation: detect placeholder or malformed keys without exposing values.
+  const key = SUPABASE_SECRET_KEY.trim();
+  const isJwt = key.split(".").length >= 3;
+  const isSecretKey = key.startsWith("sb_secret_");
+  if (
+    key.length < 20 ||
+    key === "YOUR_SERVICE_ROLE_KEY_HERE" ||
+    key === "YOUR_SECRET_KEY" ||
+    (!isJwt && !isSecretKey)
+  ) {
+    const message = "SUPABASE_SECRET_KEY appears to be missing, a placeholder, or invalid. Set it to the secret key from Supabase Dashboard > Settings > API.";
+    console.error(`[Supabase] ${message}`);
+    throw new Error(message);
+  }
+
+  return createClient<Database>(SUPABASE_URL, SUPABASE_SECRET_KEY, {
     auth: {
       storage: undefined,
       persistSession: false,

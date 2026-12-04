@@ -143,6 +143,7 @@ export default function WeeklyTarget() {
   // branch, product grid is filtered client-side, year, month, week)
   const { data: weeklyTargets = [], isLoading } = useQuery({
     queryKey: ["weekly_targets", branchId, homeYear, homeMonth, weekNumber],
+    enabled: !!branchId,
     queryFn: async () => {
       let q = supabase
         .from("weekly_targets")
@@ -150,7 +151,7 @@ export default function WeeklyTarget() {
         .eq("year", homeYear)
         .eq("month", homeMonth)
         .eq("week_number", weekNumber);
-      q = branchId ? q.eq("branch_id", branchId) : q.is("branch_id", null);
+      q = q.eq("branch_id", branchId!);
       const { data, error } = await q.order("created_at", { ascending: true });
       if (error) throw error;
       return data as WeeklyTargetRow[];
@@ -162,13 +163,14 @@ export default function WeeklyTarget() {
 
   const { data: monthlyTargets = [] } = useQuery({
     queryKey: ["monthly_targets", branchId, homeYear, selectedMonth],
+    enabled: !!branchId,
     queryFn: async () => {
       let q = supabase
         .from("monthly_targets")
         .select("*")
         .eq("year", homeYear)
         .eq("month", selectedMonth);
-      q = branchId ? q.eq("branch_id", branchId) : q.is("branch_id", null);
+      q = q.eq("branch_id", branchId!);
       const { data, error } = await q;
       if (error) throw error;
       return data as MonthlyTargetRow[];
@@ -184,6 +186,7 @@ export default function WeeklyTarget() {
       sub_product_id: string | null;
       target_qty: number;
     }) => {
+      if (!branchId) throw new Error("No active branch selected.");
       const qty = Math.floor(input.target_qty);
       let lookupQ = supabase
         .from("weekly_targets")
@@ -195,7 +198,7 @@ export default function WeeklyTarget() {
       lookupQ = input.sub_product_id
         ? lookupQ.eq("sub_product_id", input.sub_product_id)
         : lookupQ.is("sub_product_id", null);
-      lookupQ = branchId ? lookupQ.eq("branch_id", branchId) : lookupQ.is("branch_id", null);
+      lookupQ = lookupQ.eq("branch_id", branchId);
       const { data: existing, error: lookupError } = await lookupQ.maybeSingle();
       if (lookupError) throw lookupError;
 

@@ -142,9 +142,13 @@ const ProcessKpi = ({
 };
 
 export default function Processes() {
-  const { branches } = useBranch();
+  const { branchId, branches } = useBranch();
   const { role } = useRole();
   const branchNames = useMemo(() => branches.map((b) => b.name), [branches]);
+  const activeBranchName = useMemo(
+    () => branches.find((b) => b.id === branchId)?.name ?? "",
+    [branches, branchId],
+  );
   const { data: products = [] } = useProducts();
 
   const [processes, setProcesses] = useState<ProcessDef[]>([]);
@@ -192,12 +196,14 @@ export default function Processes() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [entryModalOpen, setEntryModalOpen] = useState(false);
 
-  // Default the form branch to the first known branch once loaded.
+  // The form branch always follows the active branch. Users can no longer
+  // create an entry under a different branch from this page.
   useEffect(() => {
-    if (!form.branch && branchNames.length) {
-      setForm((f) => ({ ...f, branch: branchNames[0] }));
+    if (!activeBranchName) return;
+    if (form.branch !== activeBranchName) {
+      setForm((f) => ({ ...f, branch: activeBranchName }));
     }
-  }, [branchNames, form.branch]);
+  }, [activeBranchName, form.branch]);
 
   // useProducts already filters by the current branch context, so use it as-is.
   const formProducts = products;
@@ -239,7 +245,7 @@ export default function Processes() {
   const resetForm = () => {
     setForm({
       date: todayISO(),
-      branch: branchNames[0] ?? "",
+      branch: activeBranchName,
       productId: "",
       subProductId: "",
       processId: "",
@@ -340,22 +346,14 @@ export default function Processes() {
 
   const openAddEntry = () => {
     resetForm();
-    setForm((f) => {
-      let branch = fBranch !== "__all" ? fBranch : (branchNames[0] ?? "");
-      if (fBranch === "__all" && fProcess !== "__all") {
-        const proc = processes.find((p) => p.id === fProcess);
-        const usable = proc ? branchNames.filter((b) => processAvailableForBranch(proc, b)) : [];
-        branch = usable[0] ?? branch;
-      }
-      return {
-        ...f,
-        date: fDate || f.date,
-        branch,
-        productId: fProduct !== "__all" ? fProduct : f.productId,
-        subProductId: fSubProduct !== "__all" ? fSubProduct : f.subProductId,
-        processId: fProcess !== "__all" ? fProcess : f.processId,
-      };
-    });
+    setForm((f) => ({
+      ...f,
+      date: fDate || f.date,
+      branch: activeBranchName,
+      productId: fProduct !== "__all" ? fProduct : f.productId,
+      subProductId: fSubProduct !== "__all" ? fSubProduct : f.subProductId,
+      processId: fProcess !== "__all" ? fProcess : f.processId,
+    }));
     setEntryModalOpen(true);
   };
 
@@ -451,18 +449,27 @@ export default function Processes() {
 
   // ===== Filters =====
   const [fDate, setFDate] = useState("");
-  const [fBranch, setFBranch] = useState("__all");
+  // Branch is no longer an independent filter: it always follows the active
+  // branch selected on the Main Dashboard.
+  const fBranch = activeBranchName;
   const [fProduct, setFProduct] = useState("__all");
   const [fSubProduct, setFSubProduct] = useState("__all");
   const [fProcess, setFProcess] = useState("__all");
 
   const resetFilters = () => {
     setFDate("");
-    setFBranch("__all");
     setFProduct("__all");
     setFSubProduct("__all");
     setFProcess("__all");
   };
+
+  // Branch-scoped filter values from the previous branch must not leak into
+  // the new branch after the Main Dashboard changes the active branch.
+  useEffect(() => {
+    setFProduct("__all");
+    setFSubProduct("__all");
+    setFProcess("__all");
+  }, [fBranch]);
 
   // Sub-products for the filter (depends on selected product filter)
   const { data: filterSubProducts = [] } = useQuery({
@@ -506,7 +513,7 @@ export default function Processes() {
 
   const filtered = useMemo(() => {
     // Require specific values on date, branch, product, and process before showing data
-    if (!fDate || fBranch === "__all" || fProduct === "__all" || fProcess === "__all") return [];
+    if (!fDate || !fBranch || fProduct === "__all" || fProcess === "__all") return [];
     return entries.filter(
       (e) =>
         e.date === fDate &&
@@ -634,19 +641,7 @@ export default function Processes() {
               </div>
               <div>
                 <Label className="mb-1 block text-xs">Branch</Label>
-                <Select value={fBranch} onValueChange={setFBranch}>
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__all">All branches</SelectItem>
-                    {branchNames.map((b) => (
-                      <SelectItem key={b} value={b}>
-                        {b}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <Input value={fBranch || "No active branch"} disabled />
               </div>
               <div>
                 <Label className="mb-1 block text-xs">Product</Label>
@@ -952,21 +947,7 @@ export default function Processes() {
                   <Label htmlFor="pe-branch" className="mb-1 block text-xs">
                     Branch
                   </Label>
-                  <Select
-                    value={form.branch || undefined}
-                    onValueChange={(v) => setForm({ ...form, branch: v })}
-                  >
-                    <SelectTrigger id="pe-branch">
-                      <SelectValue placeholder="Select" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {branchNames.map((b) => (
-                        <SelectItem key={b} value={b}>
-                          {b}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Input id="pe-branch" value={form.branch || activeBranchName} disabled />
                 </div>
                 <div>
                   <Label htmlFor="pe-product" className="mb-1 block text-xs">
@@ -1102,25 +1083,7 @@ export default function Processes() {
                     </div>
                     <div>
                       <CtxLabel>Branch</CtxLabel>
-                      {fBranch !== "__all" ? (
-                        <CtxPill>{form.branch}</CtxPill>
-                      ) : (
-                        <Select
-                          value={form.branch || undefined}
-                          onValueChange={(v) => setForm({ ...form, branch: v })}
-                        >
-                          <SelectTrigger className="h-8 min-w-[150px] text-xs">
-                            <SelectValue placeholder="Select" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {branchNames.map((b) => (
-                              <SelectItem key={b} value={b}>
-                                {b}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )}
+                      <CtxPill>{form.branch || activeBranchName}</CtxPill>
                     </div>
                     <div>
                       <CtxLabel>Product</CtxLabel>

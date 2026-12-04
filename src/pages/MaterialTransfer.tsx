@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui/card";
@@ -49,6 +49,17 @@ export default function MaterialTransferPage() {
   const [fromBranch, setFromBranch] = useState("");
   const [quantity, setQuantity] = useState("");
   const [notes, setNotes] = useState("");
+
+  // A source branch chosen for the previous active branch may no longer be a
+  // valid counterpart. Clear it instead of silently requesting from the branch
+  // that is now active (which would be a self-transfer).
+  useEffect(() => {
+    setFromBranch((prev) => {
+      if (!prev) return prev;
+      if (prev === branchId) return "";
+      return branches.some((b) => b.id === prev) ? prev : "";
+    });
+  }, [branchId, branches]);
 
   const handleRequest = async () => {
     if (!selectedMaterial) return toast.error("Select a raw material");
@@ -213,7 +224,7 @@ export default function MaterialTransferPage() {
             />
           </div>
           <div className="md:col-span-4">
-            <Button type="submit" disabled={requestMaterial.isPending}>
+            <Button type="submit" disabled={requestMaterial.isPending || !branchId}>
               {requestMaterial.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
               ) : (

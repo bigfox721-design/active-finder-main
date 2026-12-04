@@ -142,9 +142,31 @@ export interface ZohoConfig {
 // ── Helpers ─────────────────────────────────────────────────
 function getSupabaseAdmin() {
   const url = process.env.SUPABASE_URL;
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY");
-  return createClient<Database>(url, key);
+  const rawKey = process.env.SUPABASE_SECRET_KEY;
+  // Strip surrounding quotes in case the runtime does not strip them from .env
+  const key = rawKey ? rawKey.trim().replace(/^["']|["']$/g, "") : undefined;
+  if (!url || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SECRET_KEY");
+
+  // Safe validation: detect placeholder or malformed keys without exposing values.
+  const trimmed = key.trim();
+  const isJwt = trimmed.split(".").length >= 3;
+  const isSecretKey = trimmed.startsWith("sb_secret_");
+  if (
+    trimmed.length < 20 ||
+    trimmed === "YOUR_SERVICE_ROLE_KEY_HERE" ||
+    trimmed === "YOUR_SECRET_KEY" ||
+    (!isJwt && !isSecretKey)
+  ) {
+    throw new Error("SUPABASE_SECRET_KEY appears to be missing, a placeholder, or invalid. Set it to the secret key from Supabase Dashboard > Settings > API.");
+  }
+
+  return createClient<Database>(url, trimmed);
+}
+
+async function assertNotMaintenance(supabase: any) {
+  const { data, error } = await (supabase as any).rpc("is_maintenance_mode");
+  if (error) throw new Error(error.message);
+  if (data === true) throw new Error("Maintenance in progress; business mutations are temporarily disabled");
 }
 
 function getZohoBaseUrl(domain: string = "com"): string {
@@ -364,6 +386,7 @@ export const saveZohoCredentials = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const { data: existing } = await supabase.from("zoho_config").select("id").limit(1).single();
@@ -391,6 +414,7 @@ export const getZohoCredentials = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const { data: config } = await supabase
@@ -619,6 +643,7 @@ export const syncZohoItems = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const creds = await loadCredentials(supabase);
@@ -687,6 +712,7 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
     // Database-verified authorization before any service-role work:
     // role is read from public.users via the user-scoped client.
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const startTime = Date.now();
     const result: SyncResult = {
@@ -1079,6 +1105,7 @@ export const handleInvoiceVoid = createServerFn({ method: "POST" })
   .validator((data: { invoice_id: string }) => data)
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
 
@@ -1231,6 +1258,7 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const startTime = Date.now();
@@ -1406,6 +1434,7 @@ export const retryZohoSync = createServerFn({ method: "POST" })
   .validator((data: { sale_id: string }) => data)
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
 
@@ -1579,6 +1608,7 @@ export const retryZohoWebhook = createServerFn({ method: "POST" })
   .validator((opts: { log_id: string }) => opts)
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const { data: result, error } = await supabase.rpc("retry_zoho_webhook", {
@@ -1593,6 +1623,7 @@ export const reverseZohoInvoice = createServerFn({ method: "POST" })
   .validator((opts: { zoho_invoice_id: string }) => opts)
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
+    await assertNotMaintenance(context.supabase);
 
     const supabase = getSupabaseAdmin();
     const { data: result, error } = await supabase.rpc("reverse_zoho_invoice", {

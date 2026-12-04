@@ -529,6 +529,7 @@ export default function MonthlyTarget() {
   const upsertWeeklyTarget = useMutation({
     mutationFn: async () => {
       if (role?.role !== "manager") throw new Error("Only managers can edit targets.");
+      if (!branchId) throw new Error("No active branch selected.");
       if (productId === "ALL")
         throw new Error("Select a specific product to save a weekly target.");
       const qty = Number(weeklyInputTarget);
@@ -575,7 +576,7 @@ export default function MonthlyTarget() {
         subProductId !== "ALL"
           ? lookupQ.eq("sub_product_id", subProductId)
           : lookupQ.is("sub_product_id", null);
-      lookupQ = branchId ? lookupQ.eq("branch_id", branchId) : lookupQ.is("branch_id", null);
+      lookupQ = lookupQ.eq("branch_id", branchId);
       const { data: existing, error: lookupError } = await lookupQ.maybeSingle();
       if (lookupError) throw lookupError;
 

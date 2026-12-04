@@ -22,8 +22,14 @@ import {
 } from "lucide-react";
 import { useProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { useTheme } from "@/hooks/useTheme";
-import { useClearAllData } from "@/hooks/useClearAllData";
 import { saveSmtpConfig, getSmtpConfig, sendTestEmail } from "@/lib/smtp.functions";
+import {
+  getClearAllDataPreflight,
+  getClearAllDataStatus,
+  clearAllData,
+  retryClearAllDataStorage,
+  acceptClearAllDataStorageFailures,
+} from "@/lib/clear-all-data.functions";
 
 const NOTIF_KEY = "bfp-notifications-enabled";
 
@@ -56,7 +62,18 @@ export default function Settings() {
   const [testTo, setTestTo] = useState("");
   const [clearConfirm, setClearConfirm] = useState(false);
   const [clearTyped, setClearTyped] = useState("");
-  const clearAllData = useClearAllData();
+  const [clearAccept, setClearAccept] = useState(false);
+  const [clearResult, setClearResult] = useState<any>(null);
+  const [clearStorageFailures, setClearStorageFailures] = useState<any[]>([]);
+  const [preflight, setPreflight] = useState<any>(null);
+  const [clearing, setClearing] = useState(false);
+  const [clearFencingToken, setClearFencingToken] = useState<number | null>(null);
+  const [clearOperationId, setClearOperationId] = useState<string | null>(null);
+  const fetchPreflight = useServerFn(getClearAllDataPreflight);
+  const fetchStatus = useServerFn(getClearAllDataStatus);
+  const runClearAllData = useServerFn(clearAllData);
+  const runRetryStorage = useServerFn(retryClearAllDataStorage);
+  const runAcceptFailures = useServerFn(acceptClearAllDataStorageFailures);
 
   const fetchSmtp = useServerFn(getSmtpConfig);
   const persistSmtp = useServerFn(saveSmtpConfig);
@@ -138,15 +155,85 @@ export default function Settings() {
     }
   };
 
+  useEffect(() => {
+    fetchPreflight()
+      .then((r) => setPreflight(r))
+      .catch(() => {});
+    fetchStatus()
+      .then((r) => {
+        const s = r?.status;
+        if (s) {
+          setClearOperationId(s.operation_id ?? null);
+          setClearFencingToken(s.fencing_token ?? null);
+          setClearStorageFailures(Array.isArray(s.failed_paths) ? s.failed_paths : []);
+          setClearResult({ operationId: s.operation_id, storage: { failed: s.failed_paths ?? [] } });
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const handleClearAllData = async () => {
-    if (clearTyped !== "DELETE") return;
+    if (clearTyped !== "DELETE" || !clearAccept) return;
+    setClearResult(null);
+    setClearStorageFailures([]);
+    setClearing(true);
     try {
-      await clearAllData.mutateAsync();
-      toast.success("All data cleared");
-      setClearConfirm(false);
-      setClearTyped("");
+      const res = await runClearAllData({
+        data: { confirmPhrase: "DELETE" },
+      });
+      setClearResult(res);
+      setClearOperationId(res?.operationId ?? null);
+      setClearFencingToken(res?.fencingToken ?? null);
+      setClearStorageFailures(res?.storage?.failed ?? []);
+      if ((res?.storage?.failed?.length ?? 0) === 0) {
+        toast.success("All data cleared");
+        setClearConfirm(false);
+        setClearTyped("");
+        setClearAccept(false);
+      } else {
+        toast.warning(
+          "Database cleared, but some Storage files failed. Retry cleanup or accept remaining failures.",
+        );
+      }
     } catch (e: any) {
       toast.error(e?.message ?? "Failed to clear data");
+    } finally {
+      setClearing(false);
+      fetchPreflight().then((r) => setPreflight(r)).catch(() => {});
+    }
+  };
+
+  const handleRetryStorage = async () => {
+    if (!clearOperationId || clearFencingToken === null) return;
+    try {
+      const res = await runRetryStorage({
+        data: { operationId: clearOperationId, fencingToken: clearFencingToken },
+      });
+      setClearStorageFailures(res?.failed ?? []);
+      if ((res?.failed?.length ?? 0) === 0) {
+        toast.success("Storage cleanup completed");
+      } else {
+        toast.warning("Some Storage files still failed.");
+      }
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to retry Storage cleanup");
+    }
+  };
+
+  const handleAcceptStorageFailures = async () => {
+    if (!clearOperationId || clearFencingToken === null) return;
+    try {
+      await runAcceptFailures({
+        data: { operationId: clearOperationId, fencingToken: clearFencingToken },
+      });
+      toast.success("Maintenance mode released");
+      setClearConfirm(false);
+      setClearTyped("");
+      setClearAccept(false);
+      setClearStorageFailures([]);
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to release maintenance mode");
     }
   };
 
@@ -404,10 +491,39 @@ export default function Settings() {
           <h2 className="font-display text-lg font-semibold text-destructive">Danger Zone</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          This will permanently delete ALL data — branches, products, BOM, inventory, production,
-          quality checks, purchases, sales, notifications, WhatsApp logs, activity logs, and all
-          config settings. Only your user login credentials will be preserved.
+          This permanently deletes all current and historical business data and business attachments.
+          User accounts, credentials, roles, permissions, profiles, application configuration,
+          notification system, database structure, RLS policies, and Storage buckets are preserved.
+          Existing notification messages are deleted.
         </p>
+
+        {preflight?.counts && (
+          <div className="mb-4 rounded-lg border p-3 text-xs">
+            <p className="font-semibold mb-2">Pre-reset counts</p>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
+              {Object.entries(preflight.counts).map(([k, v]) => (
+                <div key={k} className="flex justify-between gap-2">
+                  <span className="truncate">{k}</span>
+                  <span className="font-mono">{String(v)}</span>
+                </div>
+              ))}
+            </div>
+            {preflight?.storageCounts && (
+              <div className="mt-2">
+                <p className="font-semibold mb-1">Storage objects</p>
+                <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
+                  {Object.entries(preflight.storageCounts).map(([k, v]) => (
+                    <div key={k} className="flex justify-between gap-2">
+                      <span className="truncate">{k}</span>
+                      <span className="font-mono">{String(v)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {!clearConfirm ? (
           <Button variant="destructive" onClick={() => setClearConfirm(true)}>
             <AlertTriangle className="h-4 w-4 mr-2" />
@@ -417,7 +533,7 @@ export default function Settings() {
           <div className="space-y-3">
             <p className="text-sm font-semibold text-destructive">
               Type <span className="font-mono bg-destructive/10 px-1.5 py-0.5 rounded">DELETE</span>{" "}
-              below and click Confirm to proceed.
+              below, confirm the checkbox, then click Confirm to proceed.
             </p>
             <div className="flex gap-2">
               <Input
@@ -426,16 +542,25 @@ export default function Settings() {
                 placeholder="Type DELETE to confirm"
                 className="max-w-xs"
               />
+            </div>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={clearAccept}
+                onChange={(e) => setClearAccept(e.target.checked)}
+              />
+              I understand this permanently deletes all business data and attachments.
+            </label>
+            {clearing && (
+              <p className="text-sm text-muted-foreground">Reset in progress. Do not close this page.</p>
+            )}
+            <div className="flex flex-wrap gap-2">
               <Button
                 variant="destructive"
-                disabled={clearTyped !== "DELETE" || clearAllData.isPending}
+                disabled={clearTyped !== "DELETE" || !clearAccept || clearing}
                 onClick={handleClearAllData}
               >
-                {clearAllData.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin mr-2" />
-                ) : (
-                  <Trash2 className="h-4 w-4 mr-2" />
-                )}
+                <Trash2 className="h-4 w-4 mr-2" />
                 Confirm
               </Button>
               <Button
@@ -443,11 +568,45 @@ export default function Settings() {
                 onClick={() => {
                   setClearConfirm(false);
                   setClearTyped("");
+                  setClearAccept(false);
+                  setClearResult(null);
+                  setClearStorageFailures([]);
                 }}
               >
                 Cancel
               </Button>
             </div>
+
+            {clearResult && (
+              <div className="rounded-lg border p-3 text-xs space-y-2">
+                <p className="font-semibold">Reset result</p>
+                <p>Database: {clearResult?.db?.message ?? "completed"}</p>
+                <p>
+                  Storage deleted: {clearResult?.storage?.deleted ?? 0}; failed:{" "}
+                  {clearResult?.storage?.failed?.length ?? 0}
+                </p>
+                {(clearResult?.storage?.failed?.length ?? 0) > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-destructive font-semibold">Failed Storage files</p>
+                    <ul className="max-h-32 overflow-auto font-mono">
+                      {clearStorageFailures.map((f: any, i: number) => (
+                        <li key={i}>
+                          {f.bucket}/{f.path} — {f.error}
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={handleRetryStorage}>
+                        Retry Storage cleanup
+                      </Button>
+                      <Button variant="destructive" size="sm" onClick={handleAcceptStorageFailures}>
+                        Accept failures and release maintenance
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </Card>

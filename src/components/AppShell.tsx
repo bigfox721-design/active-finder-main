@@ -36,6 +36,7 @@ import { Button } from "./ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
+import { useBranch } from "@/hooks/useBranch";
 import { useProfile } from "@/hooks/useProfile";
 import { useRole } from "@/hooks/useRole";
 
@@ -92,7 +93,7 @@ const SECTION_ITEM_ORDER: Record<NavSection, readonly string[]> = {
     "Suppliers",
   ],
   QUALITY: ["Quality Status", "Quality Checks", "QC Approvals"],
-  "SALES & ACCOUNTS": ["Sales"],
+  "SALES & ACCOUNTS": ["Incoming POs", "Sales"],
   "MASTER DATA": ["Products", "Bill of Materials", "Raw Materials", "Accessories", "Branches"],
   "MONITORING & AUDIT": ["TV Mode", "Activity Status", "History"],
   "SYSTEM ADMINISTRATION": ["User Management", "Zoho Books", "WhatsApp", "Settings"],
@@ -197,9 +198,23 @@ const allLinks: NavItem[] = [
     section: "QUALITY",
   },
   {
+    to: "/incoming-production-orders",
+    label: "Incoming POs",
+    icon: FileText,
+    roles: ["manager", "user", "accounts"],
+    section: "SALES & ACCOUNTS",
+  },
+  {
     to: "/sales",
     label: "Sales",
     icon: ShoppingCart,
+    roles: ["manager", "accounts"],
+    section: "SALES & ACCOUNTS",
+  },
+  {
+    to: "/bigfox-sales-orders",
+    label: "BIGFOX Sales Orders",
+    icon: FileText,
     roles: ["manager", "accounts"],
     section: "SALES & ACCOUNTS",
   },
@@ -351,6 +366,9 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const { data: profile } = useProfile();
   const { role } = useRole();
   const userRole = role?.role ?? null;
+  const { authoritativeBranchId, authoritativeLoading } = useBranch();
+  const showNoBranch =
+    !!user && !authoritativeLoading && !authoritativeBranchId;
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const logout = async () => {
@@ -550,7 +568,19 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
 
       {/* Main content */}
       <main className="flex-1 min-w-0 p-4 md:p-6 pb-20 lg:pb-6 grid-bg">
-        <div className="max-w-7xl mx-auto animate-fade-in">{children}</div>
+        <div className="max-w-7xl mx-auto animate-fade-in">
+          {showNoBranch && (
+            <div className="mb-4 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-warning">
+              <p className="font-medium">No active branch selected</p>
+              <p className="mt-1 text-xs">
+                {userRole === "manager"
+                  ? "Select a branch on the Main Dashboard. Branch pages will not show data from all branches."
+                  : "Ask an administrator to assign your account to a branch. Branch pages will not show data from all branches."}
+              </p>
+            </div>
+          )}
+          {children}
+        </div>
       </main>
 
       {/* Mobile bottom nav */}

@@ -39,6 +39,7 @@ import { Route as ManagerOverrideRouteImport } from './routes/manager-override'
 import { Route as ManagerDashboardRouteImport } from './routes/manager-dashboard'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as InventoryRouteImport } from './routes/inventory'
+import { Route as IncomingProductionOrdersRouteImport } from './routes/incoming-production-orders'
 import { Route as HistoryRouteImport } from './routes/history'
 import { Route as GoodsReceiptRouteImport } from './routes/goods-receipt'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
@@ -46,10 +47,14 @@ import { Route as DailyOverviewRouteImport } from './routes/daily-overview'
 import { Route as CustomerRequirementsRouteImport } from './routes/customer-requirements'
 import { Route as BranchesRouteImport } from './routes/branches'
 import { Route as BomRouteImport } from './routes/bom'
+import { Route as BigfoxSalesOrdersRouteImport } from './routes/bigfox-sales-orders'
 import { Route as ActivityStatusRouteImport } from './routes/activity-status'
 import { Route as AccountsDashboardRouteImport } from './routes/accounts-dashboard'
 import { Route as AccessoriesRouteImport } from './routes/accessories'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as IncomingProductionOrdersOrderIdRouteImport } from './routes/incoming-production-orders_.$orderId'
+import { Route as BigfoxSalesOrdersOrderIdRouteImport } from './routes/bigfox-sales-orders_.$orderId'
+import { Route as IncomingProductionOrdersOrderIdPdfRouteImport } from './routes/incoming-production-orders_.$orderId_.pdf'
 
 const ZohoIntegrationRoute = ZohoIntegrationRouteImport.update({
   id: '/zoho-integration',
@@ -201,6 +206,12 @@ const InventoryRoute = InventoryRouteImport.update({
   path: '/inventory',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IncomingProductionOrdersRoute =
+  IncomingProductionOrdersRouteImport.update({
+    id: '/incoming-production-orders',
+    path: '/incoming-production-orders',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 const HistoryRoute = HistoryRouteImport.update({
   id: '/history',
   path: '/history',
@@ -236,6 +247,11 @@ const BomRoute = BomRouteImport.update({
   path: '/bom',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BigfoxSalesOrdersRoute = BigfoxSalesOrdersRouteImport.update({
+  id: '/bigfox-sales-orders',
+  path: '/bigfox-sales-orders',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ActivityStatusRoute = ActivityStatusRouteImport.update({
   id: '/activity-status',
   path: '/activity-status',
@@ -256,12 +272,31 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const IncomingProductionOrdersOrderIdRoute =
+  IncomingProductionOrdersOrderIdRouteImport.update({
+    id: '/incoming-production-orders_/$orderId',
+    path: '/incoming-production-orders/$orderId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdRoute =
+  BigfoxSalesOrdersOrderIdRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId',
+    path: '/bigfox-sales-orders/$orderId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const IncomingProductionOrdersOrderIdPdfRoute =
+  IncomingProductionOrdersOrderIdPdfRouteImport.update({
+    id: '/incoming-production-orders_/$orderId_/pdf',
+    path: '/incoming-production-orders/$orderId/pdf',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/accessories': typeof AccessoriesRoute
   '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bigfox-sales-orders': typeof BigfoxSalesOrdersRoute
   '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
   '/customer-requirements': typeof CustomerRequirementsRoute
@@ -269,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
+  '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
   '/manager-dashboard': typeof ManagerDashboardRoute
@@ -299,12 +335,16 @@ export interface FileRoutesByFullPath {
   '/weekly-target': typeof WeeklyTargetRoute
   '/whatsapp-config': typeof WhatsappConfigRoute
   '/zoho-integration': typeof ZohoIntegrationRoute
+  '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
+  '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/incoming-production-orders/$orderId/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/accessories': typeof AccessoriesRoute
   '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bigfox-sales-orders': typeof BigfoxSalesOrdersRoute
   '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
   '/customer-requirements': typeof CustomerRequirementsRoute
@@ -312,6 +352,7 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
+  '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
   '/manager-dashboard': typeof ManagerDashboardRoute
@@ -342,6 +383,9 @@ export interface FileRoutesByTo {
   '/weekly-target': typeof WeeklyTargetRoute
   '/whatsapp-config': typeof WhatsappConfigRoute
   '/zoho-integration': typeof ZohoIntegrationRoute
+  '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
+  '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/incoming-production-orders/$orderId/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -349,6 +393,7 @@ export interface FileRoutesById {
   '/accessories': typeof AccessoriesRoute
   '/accounts-dashboard': typeof AccountsDashboardRoute
   '/activity-status': typeof ActivityStatusRoute
+  '/bigfox-sales-orders': typeof BigfoxSalesOrdersRoute
   '/bom': typeof BomRoute
   '/branches': typeof BranchesRoute
   '/customer-requirements': typeof CustomerRequirementsRoute
@@ -356,6 +401,7 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
+  '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
   '/login': typeof LoginRoute
   '/manager-dashboard': typeof ManagerDashboardRoute
@@ -386,6 +432,9 @@ export interface FileRoutesById {
   '/weekly-target': typeof WeeklyTargetRoute
   '/whatsapp-config': typeof WhatsappConfigRoute
   '/zoho-integration': typeof ZohoIntegrationRoute
+  '/bigfox-sales-orders_/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
+  '/incoming-production-orders_/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/incoming-production-orders_/$orderId_/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -394,6 +443,7 @@ export interface FileRouteTypes {
     | '/accessories'
     | '/accounts-dashboard'
     | '/activity-status'
+    | '/bigfox-sales-orders'
     | '/bom'
     | '/branches'
     | '/customer-requirements'
@@ -401,6 +451,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/goods-receipt'
     | '/history'
+    | '/incoming-production-orders'
     | '/inventory'
     | '/login'
     | '/manager-dashboard'
@@ -431,12 +482,16 @@ export interface FileRouteTypes {
     | '/weekly-target'
     | '/whatsapp-config'
     | '/zoho-integration'
+    | '/bigfox-sales-orders/$orderId'
+    | '/incoming-production-orders/$orderId'
+    | '/incoming-production-orders/$orderId/pdf'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/accessories'
     | '/accounts-dashboard'
     | '/activity-status'
+    | '/bigfox-sales-orders'
     | '/bom'
     | '/branches'
     | '/customer-requirements'
@@ -444,6 +499,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/goods-receipt'
     | '/history'
+    | '/incoming-production-orders'
     | '/inventory'
     | '/login'
     | '/manager-dashboard'
@@ -474,12 +530,16 @@ export interface FileRouteTypes {
     | '/weekly-target'
     | '/whatsapp-config'
     | '/zoho-integration'
+    | '/bigfox-sales-orders/$orderId'
+    | '/incoming-production-orders/$orderId'
+    | '/incoming-production-orders/$orderId/pdf'
   id:
     | '__root__'
     | '/'
     | '/accessories'
     | '/accounts-dashboard'
     | '/activity-status'
+    | '/bigfox-sales-orders'
     | '/bom'
     | '/branches'
     | '/customer-requirements'
@@ -487,6 +547,7 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/goods-receipt'
     | '/history'
+    | '/incoming-production-orders'
     | '/inventory'
     | '/login'
     | '/manager-dashboard'
@@ -517,6 +578,9 @@ export interface FileRouteTypes {
     | '/weekly-target'
     | '/whatsapp-config'
     | '/zoho-integration'
+    | '/bigfox-sales-orders_/$orderId'
+    | '/incoming-production-orders_/$orderId'
+    | '/incoming-production-orders_/$orderId_/pdf'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -524,6 +588,7 @@ export interface RootRouteChildren {
   AccessoriesRoute: typeof AccessoriesRoute
   AccountsDashboardRoute: typeof AccountsDashboardRoute
   ActivityStatusRoute: typeof ActivityStatusRoute
+  BigfoxSalesOrdersRoute: typeof BigfoxSalesOrdersRoute
   BomRoute: typeof BomRoute
   BranchesRoute: typeof BranchesRoute
   CustomerRequirementsRoute: typeof CustomerRequirementsRoute
@@ -531,6 +596,7 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   GoodsReceiptRoute: typeof GoodsReceiptRoute
   HistoryRoute: typeof HistoryRoute
+  IncomingProductionOrdersRoute: typeof IncomingProductionOrdersRoute
   InventoryRoute: typeof InventoryRoute
   LoginRoute: typeof LoginRoute
   ManagerDashboardRoute: typeof ManagerDashboardRoute
@@ -561,6 +627,9 @@ export interface RootRouteChildren {
   WeeklyTargetRoute: typeof WeeklyTargetRoute
   WhatsappConfigRoute: typeof WhatsappConfigRoute
   ZohoIntegrationRoute: typeof ZohoIntegrationRoute
+  BigfoxSalesOrdersOrderIdRoute: typeof BigfoxSalesOrdersOrderIdRoute
+  IncomingProductionOrdersOrderIdRoute: typeof IncomingProductionOrdersOrderIdRoute
+  IncomingProductionOrdersOrderIdPdfRoute: typeof IncomingProductionOrdersOrderIdPdfRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -775,6 +844,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof InventoryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/incoming-production-orders': {
+      id: '/incoming-production-orders'
+      path: '/incoming-production-orders'
+      fullPath: '/incoming-production-orders'
+      preLoaderRoute: typeof IncomingProductionOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/history': {
       id: '/history'
       path: '/history'
@@ -824,6 +900,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BomRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bigfox-sales-orders': {
+      id: '/bigfox-sales-orders'
+      path: '/bigfox-sales-orders'
+      fullPath: '/bigfox-sales-orders'
+      preLoaderRoute: typeof BigfoxSalesOrdersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/activity-status': {
       id: '/activity-status'
       path: '/activity-status'
@@ -852,6 +935,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/incoming-production-orders_/$orderId': {
+      id: '/incoming-production-orders_/$orderId'
+      path: '/incoming-production-orders/$orderId'
+      fullPath: '/incoming-production-orders/$orderId'
+      preLoaderRoute: typeof IncomingProductionOrdersOrderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId': {
+      id: '/bigfox-sales-orders_/$orderId'
+      path: '/bigfox-sales-orders/$orderId'
+      fullPath: '/bigfox-sales-orders/$orderId'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/incoming-production-orders_/$orderId_/pdf': {
+      id: '/incoming-production-orders_/$orderId_/pdf'
+      path: '/incoming-production-orders/$orderId/pdf'
+      fullPath: '/incoming-production-orders/$orderId/pdf'
+      preLoaderRoute: typeof IncomingProductionOrdersOrderIdPdfRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -860,6 +964,7 @@ const rootRouteChildren: RootRouteChildren = {
   AccessoriesRoute: AccessoriesRoute,
   AccountsDashboardRoute: AccountsDashboardRoute,
   ActivityStatusRoute: ActivityStatusRoute,
+  BigfoxSalesOrdersRoute: BigfoxSalesOrdersRoute,
   BomRoute: BomRoute,
   BranchesRoute: BranchesRoute,
   CustomerRequirementsRoute: CustomerRequirementsRoute,
@@ -867,6 +972,7 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   GoodsReceiptRoute: GoodsReceiptRoute,
   HistoryRoute: HistoryRoute,
+  IncomingProductionOrdersRoute: IncomingProductionOrdersRoute,
   InventoryRoute: InventoryRoute,
   LoginRoute: LoginRoute,
   ManagerDashboardRoute: ManagerDashboardRoute,
@@ -897,6 +1003,10 @@ const rootRouteChildren: RootRouteChildren = {
   WeeklyTargetRoute: WeeklyTargetRoute,
   WhatsappConfigRoute: WhatsappConfigRoute,
   ZohoIntegrationRoute: ZohoIntegrationRoute,
+  BigfoxSalesOrdersOrderIdRoute: BigfoxSalesOrdersOrderIdRoute,
+  IncomingProductionOrdersOrderIdRoute: IncomingProductionOrdersOrderIdRoute,
+  IncomingProductionOrdersOrderIdPdfRoute:
+    IncomingProductionOrdersOrderIdPdfRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

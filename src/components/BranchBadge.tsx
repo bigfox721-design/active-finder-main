@@ -1,29 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-import { supabase } from "@/integrations/supabase/client";
-import { useAuth } from "@/hooks/useAuth";
+import { useBranch } from "@/hooks/useBranch";
 import { Building2 } from "lucide-react";
 
 export const BranchBadge = () => {
-  const { user } = useAuth();
+  const { branchId, branches } = useBranch();
 
-  const { data: profile } = useQuery({
-    queryKey: ["user-branch", user?.id],
-    enabled: !!user,
-    queryFn: async () => {
-      const { data } = await supabase.from("users").select("branch_id").eq("id", user!.id).single();
-      return data;
-    },
-  });
-
-  const { data: branches = [] } = useQuery({
-    queryKey: ["branches"],
-    queryFn: async () => {
-      const { data } = await supabase.from("branches").select("*").order("name");
-      return data ?? [];
-    },
-  });
-
-  const branch = branches.find((b) => b.id === profile?.branch_id);
+  const branch = branches.find((b) => b.id === branchId);
   if (!branch) return null;
 
   return (

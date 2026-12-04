@@ -11,6 +11,29 @@ import { Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react";
 import { useRole } from "@/hooks/useRole";
 import { useCreateActivityLog } from "@/hooks/useActivityLog";
 
+/**
+ * Branch deletion is intentionally restricted while incoming production orders
+ * or their append-only audit history still reference the branch. Translate the
+ * raw Postgres FK violation into something the user can act on.
+ */
+function describeBranchDeleteError(error: {
+  code?: string;
+  message?: string;
+  details?: string;
+}): string {
+  if (error.code !== "23503") {
+    return error.message ?? "Could not delete branch";
+  }
+  const text = `${error.details ?? ""} ${error.message ?? ""}`;
+  if (
+    text.includes("incoming_production_orders") ||
+    text.includes("incoming_production_order_audit")
+  ) {
+    return "This branch has Incoming Production Order history, which is retained permanently. It cannot be permanently deleted; archive the branch instead.";
+  }
+  return "This branch is still referenced by other records and cannot be deleted. Remove those records first, or archive the branch.";
+}
+
 export default function Branches() {
   const { branches } = useBranch();
   const qc = useQueryClient();
@@ -75,10 +98,16 @@ export default function Branches() {
 
   const removeBranch = async (id: string) => {
     if (role?.role !== "manager") return toast.error("Only managers can delete branches.");
-    if (!confirm("Delete this branch? Related products and entries will also be removed.")) return;
+    if (
+      !confirm(
+        "Delete this branch? Related products and entries will also be removed. " +
+          "Branches with Incoming Production Order history cannot be permanently deleted.",
+      )
+    )
+      return;
     const name = branches.find((b) => b.id === id)?.name ?? "Unknown";
     const { error } = await (supabase as any).from("branches").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    if (error) return toast.error(describeBranchDeleteError(error), { duration: 8000 });
     toast.success("Branch deleted");
     logActivity.mutate({
       action: "branch_deleted",
