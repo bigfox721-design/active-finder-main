@@ -11,5 +11,10 @@ export default defineConfig({
       host: true,
       allowedHosts: true,
     },
+    // Allow the dev server to be reached through the sandbox preview host.
+    server: {
+      host: true,
+      allowedHosts: true,
+    },
   },
 });
