@@ -21,8 +21,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { useProducts, useEntries } from "@/hooks/useProduction";
-import { useInventory, useAccessories, useAccessoryInventory } from "@/hooks/useInventory";
+import { useAccessories, useAccessoryInventory } from "@/hooks/useInventory";
 import { useBranch } from "@/hooks/useBranch";
 import { useRole } from "@/hooks/useRole";
 import { todayISO } from "@/lib/format";
@@ -44,7 +43,11 @@ import {
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 
-type SubProduct = { id: string; product_id: string; name: string; code: string | null };
+type ApprovedProductStock = {
+  product_id: string;
+  quantity: number;
+  product?: { name: string } | null;
+};
 type RawMaterial = { id: string; name: string; unit: string | null };
 type RawMaterialStock = {
   id: string;
@@ -63,8 +66,6 @@ const HIDDEN_STOCK_HISTORY_LOG_IDS = new Set([
 export default function StockPage() {
   const { branchId, branches } = useBranch();
   const { role } = useRole();
-  const { data: products = [] } = useProducts();
-  const { data: inventory = [] } = useInventory();
   const { data: accessories = [] } = useAccessories();
   const { data: accessoryInv = [] } = useAccessoryInventory();
   const qc = useQueryClient();
@@ -74,14 +75,21 @@ export default function StockPage() {
   const [addQuantity, setAddQuantity] = useState("");
   const [addType, setAddType] = useState<"add" | "deduct">("add");
 
-  const { data: subProducts = [] } = useQuery({
-    queryKey: ["sub_products", "stock"],
+  // Product stock is sourced from QA-approved batches, not from the inventory
+  // row that is written when production is completed and still awaiting QC.
+  const { data: approvedProductStock = [] } = useQuery({
+    queryKey: ["approved_stock_summary", branchId],
+    enabled: !!branchId,
     queryFn: async () => {
+      // approved_stock is a migration-backed table missing from generated client types.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any)
-        .from("sub_products")
-        .select("id, product_id, name, code");
+        .from("approved_stock")
+        .select("product_id, quantity, product:products!inner(name)")
+        .eq("branch_id", branchId!)
+        .gt("quantity", 0);
       if (error) throw error;
-      return data as SubProduct[];
+      return (data ?? []) as ApprovedProductStock[];
     },
   });
 
@@ -221,17 +229,23 @@ export default function StockPage() {
   }, [stockHistory]);
 
   const productRows = useMemo(() => {
-    return inventory
-      .filter((i) => i.quantity > 0)
-      .map((i) => {
-        const product = products.find((p) => p.id === i.product_id);
-        const sub = subProducts.find((s) => s.id === i.product_id);
-        const name = sub
-          ? `${product?.name ?? ""} — ${sub.name}`
-          : (product?.name ?? i.product_name ?? "—");
-        return { name, stock: i.quantity };
-      });
-  }, [inventory, products, subProducts]);
+    const grouped = new Map<string, { name: string; stock: number }>();
+    approvedProductStock.forEach((row) => {
+      const existing = grouped.get(row.product_id);
+      if (existing) {
+        existing.stock += row.quantity;
+      } else {
+        grouped.set(row.product_id, {
+          name: row.product?.name ?? row.product_id,
+          stock: row.quantity,
+        });
+      }
+    });
+
+    return Array.from(grouped.entries())
+      .map(([product_id, stock]) => ({ product_id, ...stock }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [approvedProductStock]);
 
   const rawMaterialRows = useMemo(() => {
     return rawMaterialStock.map((r) => ({
@@ -468,7 +482,9 @@ export default function StockPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold">Product Stock</h2>
-              <p className="text-xs text-muted-foreground">Current finished goods inventory</p>
+              <p className="text-xs text-muted-foreground">
+                QA-approved finished goods available in stock
+              </p>
             </div>
             <div className="relative w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -483,7 +499,9 @@ export default function StockPage() {
           <div className="overflow-x-auto">
             {filteredProducts.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
-                {productSearch ? "No products match your search" : "No product stock available"}
+                {productSearch
+                  ? "No products match your search"
+                  : "No QA-approved product stock available"}
               </p>
             ) : (
               <table className="w-full">
@@ -494,8 +512,8 @@ export default function StockPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProducts.map((r, i) => (
-                    <tr key={i} className="border-b last:border-0">
+                  {filteredProducts.map((r) => (
+                    <tr key={r.product_id} className="border-b last:border-0">
                       <td className="py-3 px-2 font-medium">{r.name}</td>
                       <td className="py-3 px-2 text-right tabular-nums font-semibold text-primary">
                         {r.stock}
