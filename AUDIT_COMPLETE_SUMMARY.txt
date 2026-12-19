@@ -1,0 +1,62 @@
+AUDIT COMPLETE SUMMARY
+=====================
+
+Date: Sat Dec 12 2026
+
+Task: BIGFOX PULSE – COMPLETE SALES ORDER DETAIL PAGE TECHNICAL AUDIT
+Status: AUDIT-ONLY – Do Not Implement or Modify Anything
+
+DELIVERABLES CREATED:
+1. BIGFOX_SALES_ORDERS_ANALYSIS_REPORT.md  - Complete module analysis (18 sections)
+2. BIGFOX_SALES_ORDER_DETAIL_AUDIT_REPORT.md - Detailed SO detail page audit
+
+KEY FINDINGS:
+
+CRITICAL BLOCKERS (require authorization to fix):
+1. Storage policies not applied to production bigfox-sales-orders bucket
+   - Migration 20261211000002 in drafts folder
+   - Admin draft: 20261127000004_bigfox_sales_orders_STORAGE_POLICIES.admin.DRAFT.sql
+   - Result: PDF signed URLs/downloads fail with "permission denied"
+   
+2. Migration 20261211000001 not applied to production DB
+   - New tables/RPCs/inventory deduction not active
+   - Requires authorized Supabase session
+
+3. received_by parameter enforcement in triplicate receipt RPC
+   - RPC now requires non-empty p_received_by
+   - UI has default role.name but fails if cleared
+
+VERIFIED IMPLEMENTATIONS (✅):
+- All 32 frontend RPC calls have matching SQL functions
+- All 15+ BigFox tables with proper schemas and RLS
+- Stock deduction: atomic, idempotent, only on triplicate confirm
+- 5 document types: original, duplicate, triplicate, triplicate_sealed, eway_bill
+- E-Way Bill threshold (₹50,000) configurable by managers only
+- Complete audit trail with entity-type-specific events
+- Role-based access: manager/accounts distinctions enforced
+- Partial invoicing: multiple per line with remaining qty arithmetic
+- Delivery status: based on confirmed triplicate receipts
+
+FILE STRUCTURE AUDITED:
+- src/pages/BigfoxSalesOrderDetail.tsx (main detail page, 6 tabs)
+- src/routes/bigfox-sales-orders.tsx, .$orderId.tsx, .$orderId_.$invoiceId.tsx (routes)
+- src/hooks/useBigfoxSalesOrders.ts (350+ lines of queries/mutations)
+- src/hooks/useBigfoxInvoices.ts (400+ lines of invoice workflow)
+- src/lib/bigfox-sales-order.ts (type definitions, helpers)
+- src/lib/bigfox-invoice.ts (document types, E-Way state helpers)
+- supabase/migrations/ (7 migration files, schema and RPCs)
+
+AUDIT COMPLIANCE:
+✅ No code written or modified
+✅ No database migrations applied
+✅ No database records altered
+✅ No page redesign attempted
+✅ All findings documented with exact file paths and function names
+
+NEXT STEPS (awaiting approval):
+1. Apply migration 20261211000001 to production DB
+2. Apply storage policies 20261211000002 or admin draft 20261127000004
+3. Redesign Sales Order Detail page (if approved)
+4. Any code modifications (if approved)
+
+The audit is complete. No changes were made to any files during execution.

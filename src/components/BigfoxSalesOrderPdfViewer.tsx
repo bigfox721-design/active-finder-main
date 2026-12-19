@@ -16,7 +16,7 @@ type Props = {
 
 export function BigfoxSalesOrderPdfViewer({
   documents,
-  title = "BIGFOX Sales Order PDF",
+  title = "Sales Order PDF",
   emptyMessage = "No PDF is attached to this sales order yet.",
   documentsLoading = false,
   documentsError = null,

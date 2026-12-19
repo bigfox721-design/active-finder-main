@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+ï»¿import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "./useBranch";
 import { useCreateActivityLog } from "./useActivityLog";
@@ -16,9 +16,6 @@ export type ProductionUpdate = {
   created_at: string;
 };
 
-// Sub-products are stored in production_entries.product_id too; a mirrored
-// products row is created on demand so FK constraints hold (same behaviour
-// as useUpsertEntry in useProduction.ts).
 const ensureProductExists = async (productId: string, branchId: string | null) => {
   const { data: prodExists } = await supabase
     .from("products")
@@ -62,14 +59,6 @@ export const useProductionUpdates = (entryDate: string) => {
   });
 };
 
-const assertValid = (update_time: string, quantity: number) => {
-  if (!update_time) throw new Error("Time is required.");
-  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isInteger(quantity)) {
-    throw new Error("Production quantity must be a whole number greater than 0.");
-  }
-  if (quantity > 1_000_000) throw new Error("Production quantity must be 1,000,000 or less.");
-};
-
 export const useAddProductionUpdate = () => {
   const qc = useQueryClient();
   const { branchId } = useBranch();
@@ -82,9 +71,9 @@ export const useAddProductionUpdate = () => {
       quantity: number;
       notes?: string | null;
     }) => {
-      assertValid(input.update_time, input.quantity);
       if (!input.product_id) throw new Error("Select a product context first.");
       if (!input.entry_date) throw new Error("Entry date is required.");
+      if (!input.update_time) throw new Error("Time is required.");
 
       await ensureProductExists(input.product_id, branchId);
 
@@ -129,8 +118,6 @@ export const useAddProductionUpdate = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["production_updates"] });
-      // Carry-forward derives completed production from updates — recalc
-      // downstream shortfall/carry-forward after add/edit/delete (§21).
       qc.invalidateQueries({ queryKey: ["carry_forward_updates"] });
     },
   });
@@ -148,7 +135,11 @@ export const useUpdateProductionUpdate = () => {
       quantity: number;
       notes?: string | null;
     }) => {
-      assertValid(input.update_time, input.quantity);
+      if (!input.update_time) throw new Error("Time is required.");
+      if (!Number.isFinite(input.quantity) || input.quantity <= 0 || !Number.isInteger(input.quantity)) {
+        throw new Error("Production quantity must be a whole number greater than 0.");
+      }
+      if (input.quantity > 1_000_000) throw new Error("Production quantity must be 1,000,000 or less.");
 
       const { data: dup } = await (supabase as any)
         .from("production_updates")
@@ -189,8 +180,6 @@ export const useUpdateProductionUpdate = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["production_updates"] });
-      // Carry-forward derives completed production from updates — recalc
-      // downstream shortfall/carry-forward after add/edit/delete (§21).
       qc.invalidateQueries({ queryKey: ["carry_forward_updates"] });
     },
   });
@@ -210,7 +199,7 @@ export const useDeleteProductionUpdate = () => {
         .from("production_updates")
         .delete()
         .eq("id", input.id);
-      if (error) throw new Error(error.message);
+      if (error) throw error;
 
       logActivity.mutate({
         product_id: input.product_id,
@@ -220,8 +209,6 @@ export const useDeleteProductionUpdate = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["production_updates"] });
-      // Carry-forward derives completed production from updates — recalc
-      // downstream shortfall/carry-forward after add/edit/delete (§21).
       qc.invalidateQueries({ queryKey: ["carry_forward_updates"] });
     },
   });

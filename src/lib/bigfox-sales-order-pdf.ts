@@ -25,6 +25,93 @@ export type BigfoxParsedSalesOrder = {
   warnings: string[];
 };
 
+/**
+ * Shape expected by the `create_bigfox_sales_order` / `update_bigfox_sales_order`
+ * RPC `p_lines` argument. Quantities are integers (the database column is INT
+ * with a `> 0` check), prices/totals are numeric.
+ */
+export type BigfoxRpcLine = {
+  line_no: number;
+  product_id: string | null;
+  sub_product_id: string | null;
+  unmatched_code: string | null;
+  unmatched_name: string | null;
+  original_requested_qty: number;
+  ordered_qty: number;
+  unit_price: number;
+  tax_rate: number;
+  line_subtotal: number;
+  line_total: number;
+};
+
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+const positiveNumber = (value: unknown): number => {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+};
+
+/**
+ * Convert PDF-extracted lines into the RPC line payload. Lines without a usable
+ * positive integer quantity are dropped because the database rejects
+ * `ordered_qty <= 0`.
+ */
+export function parsedLinesToRpcLines(
+  lines: BigfoxParsedLine[] | null | undefined,
+): BigfoxRpcLine[] {
+  if (!Array.isArray(lines)) return [];
+  const mapped: BigfoxRpcLine[] = [];
+  for (const line of lines.slice(0, 500)) {
+    const qtyRaw = Number(line?.quantity);
+    if (!Number.isFinite(qtyRaw)) continue;
+    const qty = Math.round(qtyRaw);
+    if (qty < 1) continue;
+    const unitPrice = round2(positiveNumber(line?.unit_price));
+    const taxRate = round2(positiveNumber(line?.tax_rate));
+    const subtotal =
+      line?.subtotal != null && Number.isFinite(Number(line.subtotal))
+        ? round2(Math.max(Number(line.subtotal), 0))
+        : round2(qty * unitPrice);
+    const totalRaw = Number(line?.total);
+    const lineTotal = Number.isFinite(totalRaw) && totalRaw > 0
+      ? round2(totalRaw)
+      : round2(subtotal + subtotal * (taxRate / 100));
+    const code = line?.product_code?.trim() || null;
+    const description = line?.description?.trim() || null;
+    mapped.push({
+      line_no: mapped.length + 1,
+      product_id: null,
+      sub_product_id: null,
+      unmatched_code: code ? code.slice(0, 120) : null,
+      unmatched_name: description ? description.slice(0, 500) : code,
+      original_requested_qty: qty,
+      ordered_qty: qty,
+      unit_price: unitPrice,
+      tax_rate: taxRate,
+      line_subtotal: subtotal,
+      line_total: lineTotal,
+    });
+  }
+  return mapped;
+}
+
+export function totalsFromRpcLines(lines: BigfoxRpcLine[]): {
+  subtotal: number;
+  tax_total: number;
+  grand_total: number;
+} {
+  let subtotal = 0;
+  let grandTotal = 0;
+  for (const line of lines) {
+    subtotal += line.line_subtotal;
+    grandTotal += line.line_total;
+  }
+  subtotal = round2(subtotal);
+  grandTotal = round2(grandTotal);
+  const tax = round2(Math.max(grandTotal - subtotal, 0));
+  return { subtotal, tax_total: tax, grand_total: round2(subtotal + tax) };
+}
+
 const GSTIN_RE = /\b\d{2}[A-Z]{5}\d{4}[A-Z][A-Z\d]Z[A-Z\d]\b/;
 
 function firstMatch(text: string, patterns: RegExp[]): string | null {

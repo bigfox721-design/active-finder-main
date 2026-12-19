@@ -524,52 +524,52 @@ BEGIN
 
   -- Phase 1: logs, queues, notifications
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='notifications') THEN
-    EXECUTE 'DELETE FROM public.notifications';
+    EXECUTE 'DELETE FROM public.notifications WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='activity_logs') THEN
-    EXECUTE 'DELETE FROM public.activity_logs';
+    EXECUTE 'DELETE FROM public.activity_logs WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='status_updates') THEN
-    EXECUTE 'DELETE FROM public.status_updates';
+    EXECUTE 'DELETE FROM public.status_updates WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='edit_overrides') THEN
-    EXECUTE 'DELETE FROM public.edit_overrides';
+    EXECUTE 'DELETE FROM public.edit_overrides WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='whatsapp_logs') THEN
-    EXECUTE 'DELETE FROM public.whatsapp_logs';
+    EXECUTE 'DELETE FROM public.whatsapp_logs WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='whatsapp_queue') THEN
-    EXECUTE 'DELETE FROM public.whatsapp_queue';
+    EXECUTE 'DELETE FROM public.whatsapp_queue WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='zoho_webhook_log') THEN
-    EXECUTE 'DELETE FROM public.zoho_webhook_log';
+    EXECUTE 'DELETE FROM public.zoho_webhook_log WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='zoho_sync_queue') THEN
-    EXECUTE 'DELETE FROM public.zoho_sync_queue';
+    EXECUTE 'DELETE FROM public.zoho_sync_queue WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='zoho_sync_log') THEN
-    EXECUTE 'DELETE FROM public.zoho_sync_log';
+    EXECUTE 'DELETE FROM public.zoho_sync_log WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='processed_invoices') THEN
-    EXECUTE 'DELETE FROM public.invoice_line_items';
-    EXECUTE 'DELETE FROM public.processed_invoices';
+    EXECUTE 'DELETE FROM public.invoice_line_items WHERE TRUE';
+    EXECUTE 'DELETE FROM public.processed_invoices WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='manager_exceptions') THEN
-    EXECUTE 'DELETE FROM public.manager_exceptions';
+    EXECUTE 'DELETE FROM public.manager_exceptions WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='stock_override_requests') THEN
-    EXECUTE 'DELETE FROM public.stock_override_requests';
+    EXECUTE 'DELETE FROM public.stock_override_requests WHERE TRUE';
   END IF;
 
   -- Phase 2: Incoming Production Orders
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='incoming_production_order_audit') THEN
-    EXECUTE 'DELETE FROM public.incoming_production_order_audit';
+    EXECUTE 'DELETE FROM public.incoming_production_order_audit WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='incoming_production_order_documents') THEN
-    EXECUTE 'DELETE FROM public.incoming_production_order_documents';
+    EXECUTE 'DELETE FROM public.incoming_production_order_documents WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='incoming_production_order_items') THEN
-    EXECUTE 'DELETE FROM public.incoming_production_order_items';
+    EXECUTE 'DELETE FROM public.incoming_production_order_items WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='incoming_production_orders') THEN
     EXECUTE 'DELETE FROM public.incoming_production_orders WHERE revision_of IS NOT NULL';
@@ -578,16 +578,16 @@ BEGIN
 
   -- Phase 3: BigFox Sales Orders
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='bigfox_sales_order_audit_events') THEN
-    EXECUTE 'DELETE FROM public.bigfox_sales_order_audit_events';
+    EXECUTE 'DELETE FROM public.bigfox_sales_order_audit_events WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='bigfox_sales_order_invoice_links') THEN
-    EXECUTE 'DELETE FROM public.bigfox_sales_order_invoice_links';
+    EXECUTE 'DELETE FROM public.bigfox_sales_order_invoice_links WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='bigfox_sales_order_documents') THEN
-    EXECUTE 'DELETE FROM public.bigfox_sales_order_documents';
+    EXECUTE 'DELETE FROM public.bigfox_sales_order_documents WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='bigfox_sales_order_lines') THEN
-    EXECUTE 'DELETE FROM public.bigfox_sales_order_lines';
+    EXECUTE 'DELETE FROM public.bigfox_sales_order_lines WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='bigfox_sales_orders') THEN
     EXECUTE 'DELETE FROM public.bigfox_sales_orders WHERE id <> root_order_id';
@@ -596,30 +596,30 @@ BEGIN
 
   -- Phase 4: Dispatch and delivery
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='stock_movements') THEN
-    EXECUTE 'DELETE FROM public.stock_movements';
+    EXECUTE 'DELETE FROM public.stock_movements WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='delivery_verification_events') THEN
-    EXECUTE 'DELETE FROM public.delivery_verification_events';
+    EXECUTE 'DELETE FROM public.delivery_verification_events WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='payment_documents') THEN
-    EXECUTE 'DELETE FROM public.payment_documents';
+    EXECUTE 'DELETE FROM public.payment_documents WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='cancellation_events') THEN
-    EXECUTE 'DELETE FROM public.cancellation_events';
+    EXECUTE 'DELETE FROM public.cancellation_events WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='stock_allocations') THEN
-    EXECUTE 'DELETE FROM public.stock_allocations';
+    EXECUTE 'DELETE FROM public.stock_allocations WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='dispatches') THEN
-    EXECUTE 'DELETE FROM public.dispatches';
+    EXECUTE 'DELETE FROM public.dispatches WHERE TRUE';
   END IF;
 
   -- Phase 5: Production, QC, finished goods
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='rework_orders') THEN
-    EXECUTE 'DELETE FROM public.rework_orders';
+    EXECUTE 'DELETE FROM public.rework_orders WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='material_consumption') THEN
-    EXECUTE 'DELETE FROM public.material_consumption';
+    EXECUTE 'DELETE FROM public.material_consumption WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='quality_checks') THEN
     INSERT INTO pg_temp.clear_all_data_storage_targets (bucket, path)
@@ -637,119 +637,119 @@ BEGIN
     FROM public.quality_checks,
          LATERAL jsonb_array_elements_text(COALESCE(photo_rejection, '[]'::jsonb)) AS u
     WHERE u LIKE '%/qc-photos/%';
-    EXECUTE 'DELETE FROM public.quality_checks';
+    EXECUTE 'DELETE FROM public.quality_checks WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='production_updates') THEN
-    EXECUTE 'DELETE FROM public.production_updates';
+    EXECUTE 'DELETE FROM public.production_updates WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='sales_entries') THEN
-    EXECUTE 'DELETE FROM public.sales_entries';
+    EXECUTE 'DELETE FROM public.sales_entries WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='customer_fulfillments') THEN
-    EXECUTE 'DELETE FROM public.customer_fulfillments';
+    EXECUTE 'DELETE FROM public.customer_fulfillments WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='rejected_stock') THEN
-    EXECUTE 'DELETE FROM public.rejected_stock';
+    EXECUTE 'DELETE FROM public.rejected_stock WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='approved_stock') THEN
-    EXECUTE 'DELETE FROM public.approved_stock';
+    EXECUTE 'DELETE FROM public.approved_stock WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='finished_goods') THEN
-    EXECUTE 'DELETE FROM public.finished_goods';
+    EXECUTE 'DELETE FROM public.finished_goods WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='production_orders') THEN
-    EXECUTE 'DELETE FROM public.production_orders';
+    EXECUTE 'DELETE FROM public.production_orders WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='production_entries') THEN
-    EXECUTE 'DELETE FROM public.production_entries';
+    EXECUTE 'DELETE FROM public.production_entries WHERE TRUE';
   END IF;
 
   -- Phase 6: Inventory and stock
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='daily_inventory_snapshot') THEN
-    EXECUTE 'DELETE FROM public.daily_inventory_snapshot';
+    EXECUTE 'DELETE FROM public.daily_inventory_snapshot WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='inventory_logs') THEN
-    EXECUTE 'DELETE FROM public.inventory_logs';
+    EXECUTE 'DELETE FROM public.inventory_logs WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='material_transfers') THEN
-    EXECUTE 'DELETE FROM public.material_transfers';
+    EXECUTE 'DELETE FROM public.material_transfers WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='raw_material_receipts') THEN
-    EXECUTE 'DELETE FROM public.raw_material_receipts';
+    EXECUTE 'DELETE FROM public.raw_material_receipts WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='raw_material_stock') THEN
-    EXECUTE 'DELETE FROM public.raw_material_stock';
+    EXECUTE 'DELETE FROM public.raw_material_stock WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='raw_inventory') THEN
-    EXECUTE 'DELETE FROM public.raw_inventory';
+    EXECUTE 'DELETE FROM public.raw_inventory WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='inventory') THEN
-    EXECUTE 'DELETE FROM public.inventory';
+    EXECUTE 'DELETE FROM public.inventory WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='accessory_inventory') THEN
-    EXECUTE 'DELETE FROM public.accessory_inventory';
+    EXECUTE 'DELETE FROM public.accessory_inventory WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='stock_entries') THEN
-    EXECUTE 'DELETE FROM public.stock_entries';
+    EXECUTE 'DELETE FROM public.stock_entries WHERE TRUE';
   END IF;
 
   -- Phase 7: Targets
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='weekly_targets') THEN
-    EXECUTE 'DELETE FROM public.weekly_targets';
+    EXECUTE 'DELETE FROM public.weekly_targets WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='monthly_targets') THEN
-    EXECUTE 'DELETE FROM public.monthly_targets';
+    EXECUTE 'DELETE FROM public.monthly_targets WHERE TRUE';
   END IF;
 
   -- Phase 8: Products, BOM, materials, accessories
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='sub_product_materials') THEN
-    EXECUTE 'DELETE FROM public.sub_product_materials';
+    EXECUTE 'DELETE FROM public.sub_product_materials WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='product_materials') THEN
-    EXECUTE 'DELETE FROM public.product_materials';
+    EXECUTE 'DELETE FROM public.product_materials WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='sub_products') THEN
-    EXECUTE 'DELETE FROM public.sub_products';
+    EXECUTE 'DELETE FROM public.sub_products WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='products') THEN
-    EXECUTE 'DELETE FROM public.products';
+    EXECUTE 'DELETE FROM public.products WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='raw_materials') THEN
-    EXECUTE 'DELETE FROM public.raw_materials';
+    EXECUTE 'DELETE FROM public.raw_materials WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='accessories') THEN
-    EXECUTE 'DELETE FROM public.accessories';
+    EXECUTE 'DELETE FROM public.accessories WHERE TRUE';
   END IF;
 
   -- Phase 9: Purchasing, customers, suppliers
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='purchase_bills') THEN
-    EXECUTE 'DELETE FROM public.purchase_bills';
+    EXECUTE 'DELETE FROM public.purchase_bills WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='purchase_orders') THEN
-    EXECUTE 'DELETE FROM public.purchase_orders';
+    EXECUTE 'DELETE FROM public.purchase_orders WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='purchase_requests') THEN
-    EXECUTE 'DELETE FROM public.purchase_requests';
+    EXECUTE 'DELETE FROM public.purchase_requests WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='customer_requirements') THEN
-    EXECUTE 'DELETE FROM public.customer_requirements';
+    EXECUTE 'DELETE FROM public.customer_requirements WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='customer_fulfillments') THEN
-    EXECUTE 'DELETE FROM public.customer_fulfillments';
+    EXECUTE 'DELETE FROM public.customer_fulfillments WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='customers') THEN
-    EXECUTE 'DELETE FROM public.customers';
+    EXECUTE 'DELETE FROM public.customers WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='suppliers') THEN
-    EXECUTE 'DELETE FROM public.suppliers';
+    EXECUTE 'DELETE FROM public.suppliers WHERE TRUE';
   END IF;
 
   -- Phase 10: Branch-dependent records and branches
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='user_branch_selection') THEN
-    EXECUTE 'DELETE FROM public.user_branch_selection';
+    EXECUTE 'DELETE FROM public.user_branch_selection WHERE TRUE';
   END IF;
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='branches') THEN
-    EXECUTE 'DELETE FROM public.branches';
+    EXECUTE 'DELETE FROM public.branches WHERE TRUE';
   END IF;
 
   -- Post-reset verification: required tables must exist and be empty.
@@ -803,4 +803,5 @@ $$;
 
 REVOKE ALL ON FUNCTION public.clear_all_data_db(UUID, BIGINT) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.clear_all_data_db(UUID, BIGINT) TO authenticated;
+
 

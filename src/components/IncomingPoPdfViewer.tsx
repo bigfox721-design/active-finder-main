@@ -1,192 +1,188 @@
-import { useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, FileText, Loader2, Pencil, ShieldCheck } from "lucide-react";
+import type { ReactNode } from "react";
+import {
+  AlertTriangle,
+  Clock,
+  Download,
+  ExternalLink,
+  FileText,
+  Loader2,
+  ShieldCheck,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { useIncomingSignedUrl } from "@/hooks/useIncomingProductionOrders";
-import type { IncomingOrderDocument } from "@/lib/incoming-po";
+import { useIncomingPoDocumentUrl } from "@/hooks/useIncomingProductionOrders";
+import { formatFileSize } from "@/lib/incoming-po";
+import {
+  describeIncomingPoVerificationStatus,
+  type IncomingPoSafeDocument,
+} from "@/lib/incoming-po-workflow";
 
 type Props = {
-  documents: IncomingOrderDocument[];
-  title?: string;
-  emptyMessage?: string;
-  hint?: string;
+  document: IncomingPoSafeDocument | null;
   documentsLoading?: boolean;
   documentsError?: string | null;
-  onEdit?: () => void;
-  editLabel?: string;
-  editBusy?: boolean;
-  /**
-   * When false the card header exposes only the "Private" badge. The dedicated
-   * PDF page renders its own role-aware View / Edit / Delete / Download actions.
-   */
-  showHeaderActions?: boolean;
+  emptyMessage?: string;
+  emptyHint?: string;
+  actions?: ReactNode;
+};
+
+function withDownloadParam(url: string, fileName: string) {
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}download=${encodeURIComponent(fileName || "production-order.pdf")}`;
+}
+
+const formatUploadedAt = (value: string | null | undefined) => {
+  if (!value) return "—";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString();
 };
 
 export function IncomingPoPdfViewer({
-  documents,
-  title = "Original customer PDF",
-  emptyMessage = "No PDF is registered for this draft yet.",
-  hint,
+  document,
   documentsLoading = false,
   documentsError = null,
-  onEdit,
-  editLabel = "Edit",
-  editBusy = false,
-  showHeaderActions = true,
+  emptyMessage = "No PDF is attached to this order yet.",
+  emptyHint,
+  actions,
 }: Props) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const documentId = document?.id ?? null;
+  const urlQuery = useIncomingPoDocumentUrl(documentId);
+  const signedUrl = urlQuery.data?.signedUrl ?? null;
+  const urlError = (urlQuery.error as Error | null)?.message ?? null;
 
-  useEffect(() => {
-    if (!documents.length) {
-      setSelectedId(null);
-      return;
-    }
-    if (!selectedId || !documents.some((d) => d.id === selectedId)) {
-      setSelectedId(documents[0].id);
-    }
-  }, [documents, selectedId]);
+  const openInNewTab = () => {
+    if (!signedUrl) return;
+    window.open(signedUrl, "_blank", "noopener,noreferrer");
+  };
 
-  const selected = useMemo(
-    () => documents.find((d) => d.id === selectedId) ?? documents[0] ?? null,
-    [documents, selectedId],
-  );
+  const download = () => {
+    if (!signedUrl || !document) return;
+    const anchor = window.document.createElement("a");
+    anchor.href = withDownloadParam(signedUrl, document.file_name);
+    anchor.rel = "noreferrer";
+    anchor.target = "_blank";
+    window.document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  };
 
-  const {
-    data: signedUrl,
-    isLoading,
-    error,
-  } = useIncomingSignedUrl(selected?.storage_path ?? null);
+  if (documentsLoading) {
+    return (
+      <Card className="glass">
+        <CardContent className="flex items-center gap-3 p-6 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          Checking the registered PDF…
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (documentsError) {
+    return (
+      <Card className="glass border-destructive/40">
+        <CardContent className="flex items-start gap-3 p-5">
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+          <div>
+            <p className="text-sm font-semibold text-destructive">Could not load the PDF record.</p>
+            <p className="mt-1 break-words text-xs text-muted-foreground">{documentsError}</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!document) {
+    return (
+      <Card className="glass border-dashed border-border/70">
+        <CardContent className="p-8 text-center">
+          <FileText className="mx-auto h-10 w-10 text-muted-foreground/50" />
+          <p className="mt-3 font-medium">{emptyMessage}</p>
+          {emptyHint && <p className="mt-1 text-sm text-muted-foreground">{emptyHint}</p>}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const verification = describeIncomingPoVerificationStatus(document.verification_status);
+  const VerificationIcon =
+    verification.state === "verified"
+      ? ShieldCheck
+      : verification.state === "failed"
+        ? AlertTriangle
+        : Clock;
+  const verificationClass =
+    verification.state === "verified"
+      ? "border-success/30 text-success"
+      : verification.state === "failed"
+        ? "border-destructive/40 text-destructive"
+        : "border-warning/40 text-warning";
 
   return (
     <Card className="glass">
-      <CardHeader className="flex flex-row items-center justify-between gap-3 space-y-0">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <FileText className="h-4 w-4 text-primary" />
-          {title}
-        </CardTitle>
-        <div className="flex items-center gap-2">
-          <Badge variant="outline" className="gap-1 text-[10px]">
-            <ShieldCheck className="h-3 w-3" />
-            Private
-          </Badge>
-          {showHeaderActions && (
-            <>
-              {onEdit && (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={onEdit}
-                  disabled={editBusy}
-                  title={editLabel}
-                >
-                  {editBusy ? (
-                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Pencil className="mr-1.5 h-3.5 w-3.5" />
-                  )}
-                  {editLabel}
-                </Button>
-              )}
-              {signedUrl && (
-                <>
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={signedUrl} target="_blank" rel="noreferrer">
-                      <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
-                      Open
-                    </a>
-                  </Button>
-                  <Button variant="outline" size="sm" asChild>
-                    <a href={signedUrl} download={selected?.file_name ?? "production-order.pdf"}>
-                      <Download className="mr-1.5 h-3.5 w-3.5" />
-                      Download
-                    </a>
-                  </Button>
-                </>
-              )}
-            </>
-          )}
+      <CardHeader className="flex flex-col gap-3 space-y-0 sm:flex-row sm:items-start sm:justify-between">
+        <div className="min-w-0">
+          <CardTitle className="flex min-w-0 items-center gap-2 text-base">
+            <FileText className="h-4 w-4 shrink-0 text-primary" />
+            <span className="truncate" title={document.file_name}>
+              {document.file_name}
+            </span>
+          </CardTitle>
+          <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <span>{formatFileSize(document.size_bytes)}</span>
+            <span>·</span>
+            <span>Uploaded {formatUploadedAt(document.uploaded_at)}</span>
+            <Badge
+              variant="outline"
+              className={`gap-1 ${verificationClass}`}
+              title={verification.description}
+            >
+              <VerificationIcon className="h-3 w-3" />
+              {verification.label}
+            </Badge>
+          </div>
+        </div>
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          {actions}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={openInNewTab}
+            disabled={!signedUrl || urlQuery.isLoading}
+          >
+            <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+            Open
+          </Button>
+          <Button size="sm" onClick={download} disabled={!signedUrl || urlQuery.isLoading}>
+            <Download className="mr-1.5 h-3.5 w-3.5" />
+            Download
+          </Button>
         </div>
       </CardHeader>
-      <CardContent className="space-y-3">
-        {hint && (
-          <p className="rounded-lg border border-border/70 bg-muted/30 px-4 py-2 text-xs text-muted-foreground">
-            {hint}
-          </p>
-        )}
-        {documentsError ? (
-          <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-            The uploaded PDF record could not be loaded. {documentsError}
-          </p>
-        ) : documentsLoading && documents.length === 0 ? (
-          <div className="flex h-72 items-center justify-center rounded-lg border border-border/70">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
-        ) : documents.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border/70 p-6 text-center text-sm text-muted-foreground">
-            {emptyMessage}
-          </p>
-        ) : (
-          <>
-            {documents.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {documents.map((doc) => (
-                  <Button
-                    key={doc.id}
-                    type="button"
-                    size="sm"
-                    variant={doc.id === selected?.id ? "secondary" : "ghost"}
-                    onClick={() => setSelectedId(doc.id)}
-                  >
-                    {doc.file_name}
-                  </Button>
-                ))}
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-              <span>{selected?.file_name}</span>
-              <span>{selected ? `${(selected.size_bytes / 1024).toFixed(1)} KB` : ""}</span>
-              <span className="font-mono break-all">SHA-256 {selected?.sha256?.slice(0, 16)}…</span>
+      <CardContent>
+        {urlError ? (
+          <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/5 p-4">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
+            <div>
+              <p className="text-sm font-medium text-destructive">The PDF could not be opened.</p>
+              <p className="mt-1 break-words text-xs text-muted-foreground">{urlError}</p>
             </div>
-
-            {isLoading ? (
-              <div className="flex h-72 items-center justify-center rounded-lg border border-border/70">
-                <Loader2 className="h-6 w-6 animate-spin text-primary" />
-              </div>
-            ) : error ? (
-              <p className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive">
-                The PDF could not be opened. The secure link may have expired, or you may not have
-                access to this branch or document. Use View to request a fresh link.{" "}
-                {(error as Error)?.message}
-              </p>
-            ) : signedUrl ? (
-              <>
-                <object
-                  key={signedUrl}
-                  data={signedUrl}
-                  type="application/pdf"
-                  title={selected?.file_name ?? "Production order PDF"}
-                  className="h-[540px] w-full rounded-lg border border-border/70 bg-background"
-                >
-                  <div className="flex h-full flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-                    <p>This browser could not display the PDF inline.</p>
-                    <a
-                      className="font-medium text-primary underline underline-offset-4"
-                      href={signedUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Open the PDF in a new tab
-                    </a>
-                  </div>
-                </object>
-                <p className="text-[11px] text-muted-foreground">
-                  If the preview stays blank, use Open above to view the PDF in a new tab.
-                </p>
-              </>
-            ) : null}
-          </>
+          </div>
+        ) : !signedUrl ? (
+          <div className="flex min-h-[240px] items-center justify-center rounded-lg border border-border/60 bg-secondary/20">
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-4 w-4 animate-spin text-primary" />
+              Preparing a private viewing link…
+            </div>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-lg border border-border/60 bg-background">
+            <iframe
+              title={document.file_name}
+              src={signedUrl}
+              className="h-[70vh] min-h-[320px] w-full"
+            />
+          </div>
         )}
       </CardContent>
     </Card>

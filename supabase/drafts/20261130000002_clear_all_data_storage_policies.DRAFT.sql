@@ -5,15 +5,8 @@
 -- is_maintenance_mode() must be SECURITY DEFINER and executable by policy roles.
 -- These policies are examples and must be adapted to the actual bucket policies.
 
--- incoming-production-orders
+-- incoming-production-orders: teardown only; policies intentionally not recreated
 DROP POLICY IF EXISTS incoming_po_storage_insert_maintenance ON storage.objects;
-CREATE POLICY incoming_po_storage_insert_maintenance
-  ON storage.objects
-  FOR INSERT TO authenticated
-  WITH CHECK (
-    bucket_id = 'incoming-production-orders'
-    AND NOT public.is_maintenance_mode()
-  );
 
 -- bigfox-sales-orders
 DROP POLICY IF EXISTS bfso_storage_insert_maintenance ON storage.objects;
@@ -67,18 +60,9 @@ CREATE POLICY proforma_invoices_storage_insert_maintenance
 
 -- UPDATE policies
 DROP POLICY IF EXISTS incoming_po_storage_update_maintenance ON storage.objects;
-CREATE POLICY incoming_po_storage_update_maintenance
-  ON storage.objects
-  FOR UPDATE TO authenticated
-  USING (bucket_id = 'incoming-production-orders' AND NOT public.is_maintenance_mode())
-  WITH CHECK (bucket_id = 'incoming-production-orders' AND NOT public.is_maintenance_mode());
 
 -- DELETE policies
 DROP POLICY IF EXISTS incoming_po_storage_delete_maintenance ON storage.objects;
-CREATE POLICY incoming_po_storage_delete_maintenance
-  ON storage.objects
-  FOR DELETE TO authenticated
-  USING (bucket_id = 'incoming-production-orders' AND NOT public.is_maintenance_mode());
 
 -- UPDATE policies for all business buckets
 DROP POLICY IF EXISTS bigfox_storage_update_maintenance ON storage.objects;

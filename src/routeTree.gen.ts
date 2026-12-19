@@ -55,6 +55,14 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as IncomingProductionOrdersOrderIdRouteImport } from './routes/incoming-production-orders_.$orderId'
 import { Route as BigfoxSalesOrdersOrderIdRouteImport } from './routes/bigfox-sales-orders_.$orderId'
 import { Route as IncomingProductionOrdersOrderIdPdfRouteImport } from './routes/incoming-production-orders_.$orderId_.pdf'
+import { Route as BigfoxSalesOrdersOrderIdTriplicateVerificationRouteImport } from './routes/bigfox-sales-orders_.$orderId_.triplicate-verification'
+import { Route as BigfoxSalesOrdersOrderIdStockRouteImport } from './routes/bigfox-sales-orders_.$orderId_.stock'
+import { Route as BigfoxSalesOrdersOrderIdPartialDeliveryRouteImport } from './routes/bigfox-sales-orders_.$orderId_.partial-delivery'
+import { Route as BigfoxSalesOrdersOrderIdInvoicesRouteImport } from './routes/bigfox-sales-orders_.$orderId_.invoices'
+import { Route as BigfoxSalesOrdersOrderIdDocumentsRouteImport } from './routes/bigfox-sales-orders_.$orderId_.documents'
+import { Route as BigfoxSalesOrdersOrderIdDeliveryRouteImport } from './routes/bigfox-sales-orders_.$orderId_.delivery'
+import { Route as BigfoxSalesOrdersOrderIdAuditRouteImport } from './routes/bigfox-sales-orders_.$orderId_.audit'
+import { Route as BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRouteImport } from './routes/bigfox-sales-orders_.$orderId_.invoices_.$invoiceId'
 
 const ZohoIntegrationRoute = ZohoIntegrationRouteImport.update({
   id: '/zoho-integration',
@@ -290,6 +298,54 @@ const IncomingProductionOrdersOrderIdPdfRoute =
     path: '/incoming-production-orders/$orderId/pdf',
     getParentRoute: () => rootRouteImport,
   } as any)
+const BigfoxSalesOrdersOrderIdTriplicateVerificationRoute =
+  BigfoxSalesOrdersOrderIdTriplicateVerificationRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/triplicate-verification',
+    path: '/bigfox-sales-orders/$orderId/triplicate-verification',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdStockRoute =
+  BigfoxSalesOrdersOrderIdStockRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/stock',
+    path: '/bigfox-sales-orders/$orderId/stock',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdPartialDeliveryRoute =
+  BigfoxSalesOrdersOrderIdPartialDeliveryRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/partial-delivery',
+    path: '/bigfox-sales-orders/$orderId/partial-delivery',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdInvoicesRoute =
+  BigfoxSalesOrdersOrderIdInvoicesRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/invoices',
+    path: '/bigfox-sales-orders/$orderId/invoices',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdDocumentsRoute =
+  BigfoxSalesOrdersOrderIdDocumentsRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/documents',
+    path: '/bigfox-sales-orders/$orderId/documents',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdDeliveryRoute =
+  BigfoxSalesOrdersOrderIdDeliveryRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/delivery',
+    path: '/bigfox-sales-orders/$orderId/delivery',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdAuditRoute =
+  BigfoxSalesOrdersOrderIdAuditRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/audit',
+    path: '/bigfox-sales-orders/$orderId/audit',
+    getParentRoute: () => rootRouteImport,
+  } as any)
+const BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute =
+  BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRouteImport.update({
+    id: '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId',
+    path: '/bigfox-sales-orders/$orderId/invoices/$invoiceId',
+    getParentRoute: () => rootRouteImport,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -337,7 +393,15 @@ export interface FileRoutesByFullPath {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/bigfox-sales-orders/$orderId/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/bigfox-sales-orders/$orderId/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
+  '/bigfox-sales-orders/$orderId/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
+  '/bigfox-sales-orders/$orderId/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
+  '/bigfox-sales-orders/$orderId/partial-delivery': typeof BigfoxSalesOrdersOrderIdPartialDeliveryRoute
+  '/bigfox-sales-orders/$orderId/stock': typeof BigfoxSalesOrdersOrderIdStockRoute
+  '/bigfox-sales-orders/$orderId/triplicate-verification': typeof BigfoxSalesOrdersOrderIdTriplicateVerificationRoute
   '/incoming-production-orders/$orderId/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
+  '/bigfox-sales-orders/$orderId/invoices/$invoiceId': typeof BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -385,7 +449,15 @@ export interface FileRoutesByTo {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/bigfox-sales-orders/$orderId/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/bigfox-sales-orders/$orderId/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
+  '/bigfox-sales-orders/$orderId/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
+  '/bigfox-sales-orders/$orderId/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
+  '/bigfox-sales-orders/$orderId/partial-delivery': typeof BigfoxSalesOrdersOrderIdPartialDeliveryRoute
+  '/bigfox-sales-orders/$orderId/stock': typeof BigfoxSalesOrdersOrderIdStockRoute
+  '/bigfox-sales-orders/$orderId/triplicate-verification': typeof BigfoxSalesOrdersOrderIdTriplicateVerificationRoute
   '/incoming-production-orders/$orderId/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
+  '/bigfox-sales-orders/$orderId/invoices/$invoiceId': typeof BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -434,7 +506,15 @@ export interface FileRoutesById {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders_/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders_/$orderId': typeof IncomingProductionOrdersOrderIdRoute
+  '/bigfox-sales-orders_/$orderId_/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/bigfox-sales-orders_/$orderId_/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
+  '/bigfox-sales-orders_/$orderId_/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
+  '/bigfox-sales-orders_/$orderId_/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
+  '/bigfox-sales-orders_/$orderId_/partial-delivery': typeof BigfoxSalesOrdersOrderIdPartialDeliveryRoute
+  '/bigfox-sales-orders_/$orderId_/stock': typeof BigfoxSalesOrdersOrderIdStockRoute
+  '/bigfox-sales-orders_/$orderId_/triplicate-verification': typeof BigfoxSalesOrdersOrderIdTriplicateVerificationRoute
   '/incoming-production-orders_/$orderId_/pdf': typeof IncomingProductionOrdersOrderIdPdfRoute
+  '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId': typeof BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -484,7 +564,15 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders/$orderId'
     | '/incoming-production-orders/$orderId'
+    | '/bigfox-sales-orders/$orderId/audit'
+    | '/bigfox-sales-orders/$orderId/delivery'
+    | '/bigfox-sales-orders/$orderId/documents'
+    | '/bigfox-sales-orders/$orderId/invoices'
+    | '/bigfox-sales-orders/$orderId/partial-delivery'
+    | '/bigfox-sales-orders/$orderId/stock'
+    | '/bigfox-sales-orders/$orderId/triplicate-verification'
     | '/incoming-production-orders/$orderId/pdf'
+    | '/bigfox-sales-orders/$orderId/invoices/$invoiceId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -532,7 +620,15 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders/$orderId'
     | '/incoming-production-orders/$orderId'
+    | '/bigfox-sales-orders/$orderId/audit'
+    | '/bigfox-sales-orders/$orderId/delivery'
+    | '/bigfox-sales-orders/$orderId/documents'
+    | '/bigfox-sales-orders/$orderId/invoices'
+    | '/bigfox-sales-orders/$orderId/partial-delivery'
+    | '/bigfox-sales-orders/$orderId/stock'
+    | '/bigfox-sales-orders/$orderId/triplicate-verification'
     | '/incoming-production-orders/$orderId/pdf'
+    | '/bigfox-sales-orders/$orderId/invoices/$invoiceId'
   id:
     | '__root__'
     | '/'
@@ -580,7 +676,15 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders_/$orderId'
     | '/incoming-production-orders_/$orderId'
+    | '/bigfox-sales-orders_/$orderId_/audit'
+    | '/bigfox-sales-orders_/$orderId_/delivery'
+    | '/bigfox-sales-orders_/$orderId_/documents'
+    | '/bigfox-sales-orders_/$orderId_/invoices'
+    | '/bigfox-sales-orders_/$orderId_/partial-delivery'
+    | '/bigfox-sales-orders_/$orderId_/stock'
+    | '/bigfox-sales-orders_/$orderId_/triplicate-verification'
     | '/incoming-production-orders_/$orderId_/pdf'
+    | '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -629,7 +733,15 @@ export interface RootRouteChildren {
   ZohoIntegrationRoute: typeof ZohoIntegrationRoute
   BigfoxSalesOrdersOrderIdRoute: typeof BigfoxSalesOrdersOrderIdRoute
   IncomingProductionOrdersOrderIdRoute: typeof IncomingProductionOrdersOrderIdRoute
+  BigfoxSalesOrdersOrderIdAuditRoute: typeof BigfoxSalesOrdersOrderIdAuditRoute
+  BigfoxSalesOrdersOrderIdDeliveryRoute: typeof BigfoxSalesOrdersOrderIdDeliveryRoute
+  BigfoxSalesOrdersOrderIdDocumentsRoute: typeof BigfoxSalesOrdersOrderIdDocumentsRoute
+  BigfoxSalesOrdersOrderIdInvoicesRoute: typeof BigfoxSalesOrdersOrderIdInvoicesRoute
+  BigfoxSalesOrdersOrderIdPartialDeliveryRoute: typeof BigfoxSalesOrdersOrderIdPartialDeliveryRoute
+  BigfoxSalesOrdersOrderIdStockRoute: typeof BigfoxSalesOrdersOrderIdStockRoute
+  BigfoxSalesOrdersOrderIdTriplicateVerificationRoute: typeof BigfoxSalesOrdersOrderIdTriplicateVerificationRoute
   IncomingProductionOrdersOrderIdPdfRoute: typeof IncomingProductionOrdersOrderIdPdfRoute
+  BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute: typeof BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -956,6 +1068,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IncomingProductionOrdersOrderIdPdfRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/bigfox-sales-orders_/$orderId_/triplicate-verification': {
+      id: '/bigfox-sales-orders_/$orderId_/triplicate-verification'
+      path: '/bigfox-sales-orders/$orderId/triplicate-verification'
+      fullPath: '/bigfox-sales-orders/$orderId/triplicate-verification'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdTriplicateVerificationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/stock': {
+      id: '/bigfox-sales-orders_/$orderId_/stock'
+      path: '/bigfox-sales-orders/$orderId/stock'
+      fullPath: '/bigfox-sales-orders/$orderId/stock'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdStockRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/partial-delivery': {
+      id: '/bigfox-sales-orders_/$orderId_/partial-delivery'
+      path: '/bigfox-sales-orders/$orderId/partial-delivery'
+      fullPath: '/bigfox-sales-orders/$orderId/partial-delivery'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdPartialDeliveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/invoices': {
+      id: '/bigfox-sales-orders_/$orderId_/invoices'
+      path: '/bigfox-sales-orders/$orderId/invoices'
+      fullPath: '/bigfox-sales-orders/$orderId/invoices'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdInvoicesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/documents': {
+      id: '/bigfox-sales-orders_/$orderId_/documents'
+      path: '/bigfox-sales-orders/$orderId/documents'
+      fullPath: '/bigfox-sales-orders/$orderId/documents'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdDocumentsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/delivery': {
+      id: '/bigfox-sales-orders_/$orderId_/delivery'
+      path: '/bigfox-sales-orders/$orderId/delivery'
+      fullPath: '/bigfox-sales-orders/$orderId/delivery'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdDeliveryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/audit': {
+      id: '/bigfox-sales-orders_/$orderId_/audit'
+      path: '/bigfox-sales-orders/$orderId/audit'
+      fullPath: '/bigfox-sales-orders/$orderId/audit'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdAuditRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId': {
+      id: '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId'
+      path: '/bigfox-sales-orders/$orderId/invoices/$invoiceId'
+      fullPath: '/bigfox-sales-orders/$orderId/invoices/$invoiceId'
+      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -1005,8 +1173,20 @@ const rootRouteChildren: RootRouteChildren = {
   ZohoIntegrationRoute: ZohoIntegrationRoute,
   BigfoxSalesOrdersOrderIdRoute: BigfoxSalesOrdersOrderIdRoute,
   IncomingProductionOrdersOrderIdRoute: IncomingProductionOrdersOrderIdRoute,
+  BigfoxSalesOrdersOrderIdAuditRoute: BigfoxSalesOrdersOrderIdAuditRoute,
+  BigfoxSalesOrdersOrderIdDeliveryRoute: BigfoxSalesOrdersOrderIdDeliveryRoute,
+  BigfoxSalesOrdersOrderIdDocumentsRoute:
+    BigfoxSalesOrdersOrderIdDocumentsRoute,
+  BigfoxSalesOrdersOrderIdInvoicesRoute: BigfoxSalesOrdersOrderIdInvoicesRoute,
+  BigfoxSalesOrdersOrderIdPartialDeliveryRoute:
+    BigfoxSalesOrdersOrderIdPartialDeliveryRoute,
+  BigfoxSalesOrdersOrderIdStockRoute: BigfoxSalesOrdersOrderIdStockRoute,
+  BigfoxSalesOrdersOrderIdTriplicateVerificationRoute:
+    BigfoxSalesOrdersOrderIdTriplicateVerificationRoute,
   IncomingProductionOrdersOrderIdPdfRoute:
     IncomingProductionOrdersOrderIdPdfRoute,
+  BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute:
+    BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

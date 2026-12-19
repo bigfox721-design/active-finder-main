@@ -3,7 +3,14 @@ import type { Product } from "@/lib/types";
 export const INCOMING_PO_BUCKET = "incoming-production-orders";
 export const INCOMING_PO_MAX_BYTES = 25 * 1024 * 1024;
 
-export type IncomingPoStatus = "draft" | "confirmed" | "rejected";
+/**
+ * Loose JSON payload as stored by the extraction pipeline. The exact shape is
+ * produced by an external service, so it stays intentionally untyped.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type JsonRecord = Record<string, any>;
+
+export type IncomingPoStatus = "draft" | "sent" | "rejected";
 export type IncomingPoExtractionStatus =
   | "pending"
   | "extracted"
@@ -38,7 +45,7 @@ export type IncomingOrder = {
   status: IncomingPoStatus;
   extraction_status: IncomingPoExtractionStatus;
   extraction_source: IncomingPoExtractionSource;
-  extraction_payload: Record<string, any> | null;
+  extraction_payload: JsonRecord | null;
   currency: string;
   subtotal: number;
   tax_total: number;
@@ -57,9 +64,26 @@ export type IncomingOrder = {
   rejection_reason: string | null;
   revision_of: string | null;
   revision_no: number;
+  /** Phase M1 (approved contract): immediately previous confirmed revision this row sources from. */
+  revision_source_id?: string | null;
+  /** Phase M1 (approved contract): immutable baseline snapshot columns. Never fabricated. */
+  baseline_revision_no?: number | null;
+  baseline_document_id?: string | null;
+  baseline_storage_path?: string | null;
+  baseline_file_name?: string | null;
+  baseline_size_bytes?: number | null;
+  baseline_sha256?: string | null;
+  baseline_verified_sha256?: string | null;
+  baseline_captured_at?: string | null;
   created_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Derived lifecycle: set automatically from the linked sales order. */
+  sent_at: string | null;
+  sent_by: string | null;
+  /** Denormalized pointer to the one sales order raised from this PO. */
+  sales_order_id: string | null;
+  sales_order_number: string | null;
 };
 
 export type IncomingOrderItem = {
@@ -72,7 +96,7 @@ export type IncomingOrderItem = {
   raw_quantity: number | null;
   raw_unit: string | null;
   raw_rate: number | null;
-  raw_payload: Record<string, any> | null;
+  raw_payload: JsonRecord | null;
   product_id: string | null;
   sub_product_id: string | null;
   match_status: IncomingPoMatchStatus;
@@ -100,6 +124,12 @@ export type IncomingOrderDocument = {
   size_bytes: number;
   sha256: string;
   is_primary: boolean;
+  /** Phase M1 (approved contract): document lifecycle state. */
+  status?: "active" | "superseded" | null;
+  /** Phase M1 (approved contract): timestamp at which this document was superseded. */
+  superseded_at?: string | null;
+  /** Phase M1 (approved contract): document that superseded this document. */
+  superseded_by_document_id?: string | null;
   uploaded_by: string | null;
   uploaded_at: string;
   created_at: string;
@@ -113,17 +143,18 @@ export type IncomingOrderDocument = {
 export type IncomingOrderAudit = {
   id: string;
   branch_id: string;
-  order_id: string;
+  /** M1: nullable after order deletion (ON DELETE SET NULL tombstone retention). */
+  order_id: string | null;
   entity_type: string;
   entity_id: string | null;
   action: string;
   actor_id: string | null;
   actor_name: string | null;
   actor_role: string | null;
-  before: Record<string, any> | null;
-  after: Record<string, any> | null;
+  before: JsonRecord | null;
+  after: JsonRecord | null;
   reason: string | null;
-  metadata: Record<string, any> | null;
+  metadata: JsonRecord | null;
   created_at: string;
 };
 
@@ -144,7 +175,7 @@ export type EditableIncomingItem = {
   raw_quantity: number | null;
   raw_unit: string | null;
   raw_rate: number | null;
-  raw_payload: Record<string, any> | null;
+  raw_payload: JsonRecord | null;
   product_id: string;
   sub_product_id: string;
   match_status: IncomingPoMatchStatus;
@@ -302,7 +333,7 @@ export function formatCustomerName(order: IncomingOrder, customers: IncomingCust
 }
 
 export function statusClass(status: IncomingPoStatus): string {
-  if (status === "confirmed") return "bg-success/10 text-success border-success/30";
+  if (status === "sent") return "bg-success/10 text-success border-success/30";
   if (status === "rejected") return "bg-destructive/10 text-destructive border-destructive/30";
   return "bg-warning/10 text-warning border-warning/30";
 }

@@ -39,13 +39,13 @@ BEGIN;
 DO $$
 BEGIN
   IF to_regprocedure('public.bigfox_so_user_can_view_documents(uuid)') IS NULL THEN
-    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_user_can_view_documents(uuid) is missing. Apply 20261127000001 (Phase 1) first.';
+    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_user_can_view_documents(uuid) is missing. Apply 20261127000001 (Phase 1) or 20261209000002_bigfox_sales_orders migration first.';
   END IF;
   IF to_regprocedure('public.bigfox_so_user_can_access_branch(uuid)') IS NULL THEN
-    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_user_can_access_branch(uuid) is missing. Apply 20261127000001 (Phase 1) first.';
+    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_user_can_access_branch(uuid) is missing. Apply 20261127000001 (Phase 1) or 20261209000002_bigfox_sales_orders migration first.';
   END IF;
   IF to_regprocedure('public.bigfox_so_safe_uuid(text)') IS NULL THEN
-    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_safe_uuid(text) is missing. Apply 20261127000001 (Phase 1) first.';
+    RAISE EXCEPTION 'PRECONDITION FAILED: public.bigfox_so_safe_uuid(text) is missing. Apply 20261127000001 (Phase 1) or 20261209000002_bigfox_sales_orders migration first.';
   END IF;
 
   IF NOT EXISTS (SELECT 1 FROM storage.buckets WHERE id = 'bigfox-sales-orders') THEN

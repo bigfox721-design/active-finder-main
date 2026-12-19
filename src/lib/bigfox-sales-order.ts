@@ -1,4 +1,14 @@
-export type BigfoxSalesOrderStatus = "draft" | "confirmed" | "cancelled";
+export type BigfoxSalesOrderStatus =
+  | "draft"
+  | "confirmed"
+  | "sent"
+  | "partially_dispatched"
+  | "dispatched"
+  | "triplicate_pending"
+  | "triplicate_received"
+  | "partially_delivered"
+  | "delivered"
+  | "cancelled";
 
 export type BigfoxSalesOrder = {
   id: string;
@@ -15,7 +25,7 @@ export type BigfoxSalesOrder = {
   notes: string | null;
   original_pdf_bucket: string | null;
   original_pdf_path: string | null;
-  extracted_payload: Record<string, any> | null;
+  extracted_payload: Record<string, unknown> | null;
   created_by: string | null;
   confirmed_by: string | null;
   confirmed_at: string | null;
@@ -32,6 +42,15 @@ export type BigfoxSalesOrder = {
   superseded_by: string | null;
   created_at: string;
   updated_at: string;
+  /** Customer's own PO number — the key that links this order to an incoming PO. */
+  customer_po_number: string | null;
+  /** Normalized `customer_po_number`, maintained by the database. */
+  po_number_key: string | null;
+  /** The single incoming production order this sales order was raised from. */
+  incoming_order_id: string | null;
+  sent_at: string | null;
+  sent_by: string | null;
+  sent_reopened_at: string | null;
 };
 
 export type BigfoxSalesOrderLine = {
@@ -96,11 +115,111 @@ export type BigfoxSalesOrderAuditEvent = {
   entity_id: string | null;
   action: string;
   actor_id: string | null;
-  before_json: Record<string, any> | null;
-  after_json: Record<string, any> | null;
+  before_json: Record<string, unknown> | null;
+  after_json: Record<string, unknown> | null;
   reason: string | null;
-  metadata: Record<string, any> | null;
+  metadata: Record<string, unknown> | null;
   created_at: string;
+};
+
+export type BigfoxInvoiceStatus = "active" | "cancelled";
+
+export type BigfoxInvoiceDocumentType =
+  | "original"
+  | "duplicate"
+  | "triplicate"
+  | "triplicate_sealed"
+  | "eway_bill";
+
+export type BigfoxSalesOrderInvoice = {
+  id: string;
+  sales_order_id: string;
+  sales_order_line_id: string;
+  branch_id: string;
+  invoice_link_id: string;
+  invoice_number: string;
+  invoice_date: string;
+  product_id: string | null;
+  sub_product_id: string | null;
+  invoiced_qty: number;
+  unit_price: number;
+  tax_rate: number;
+  subtotal: number;
+  tax_amount: number;
+  total_amount: number;
+  notes: string | null;
+  status: BigfoxInvoiceStatus;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  cancelled_by: string | null;
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type BigfoxInvoiceDocument = {
+  id: string;
+  invoice_id: string;
+  sales_order_id: string;
+  branch_id: string;
+  document_type: BigfoxInvoiceDocumentType;
+  storage_bucket: string;
+  storage_path: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number | null;
+  sha256: string | null;
+  version: number;
+  is_current: boolean;
+  uploaded_by: string | null;
+  uploaded_at: string;
+  created_at: string;
+};
+
+export type BigfoxInvoiceReceipt = {
+  id: string;
+  receipt_reference: string;
+  invoice_id: string;
+  sales_order_id: string;
+  branch_id: string;
+  document_id: string;
+  received_date: string;
+  received_by_name: string | null;
+  confirmed_qty: number;
+  confirmed_by: string | null;
+  confirmed_at: string;
+  idempotency_key: string;
+  notes: string | null;
+  created_at: string;
+};
+
+export type BigfoxStockMovement = {
+  id: string;
+  movement_id: string;
+  receipt_id: string;
+  invoice_id: string;
+  sales_order_id: string;
+  branch_id: string;
+  product_id: string;
+  product_name: string | null;
+  inventory_id: string | null;
+  so_number: string;
+  invoice_number: string;
+  previous_stock: number;
+  deducted_qty: number;
+  new_stock: number;
+  transaction_date: string;
+  confirmed_by: string | null;
+  triplicate_receipt_reference: string;
+  created_at: string;
+};
+
+export type BigfoxWorkflowSetting = {
+  setting_key: string;
+  setting_value: number;
+  description: string | null;
+  updated_by: string | null;
+  updated_at: string;
 };
 
 export const BIGFOX_SO_BUCKET = "bigfox-sales-orders";
@@ -116,7 +235,26 @@ export function lineTotals(orderedQty: number, unitPrice: number, taxRate: numbe
 }
 
 export function statusClass(status: BigfoxSalesOrderStatus): string {
-  if (status === "confirmed") return "bg-success/10 text-success border-success/30";
-  if (status === "cancelled") return "bg-destructive/10 text-destructive border-destructive/30";
-  return "bg-warning/10 text-warning border-warning/30";
+  switch (status) {
+    case "confirmed":
+      return "bg-success/10 text-success border-success/30";
+    case "sent":
+      return "bg-primary/10 text-primary border-primary/30";
+    case "partially_dispatched":
+      return "bg-primary/10 text-primary border-primary/30";
+    case "dispatched":
+      return "bg-info/10 text-info border-info/30";
+    case "triplicate_pending":
+      return "bg-warning/10 text-warning border-warning/30";
+    case "triplicate_received":
+      return "bg-success/10 text-success border-success/30";
+    case "partially_delivered":
+      return "bg-primary/10 text-primary border-primary/30";
+    case "delivered":
+      return "bg-success/10 text-success border-success/30";
+    case "cancelled":
+      return "bg-destructive/10 text-destructive border-destructive/30";
+    default:
+      return "bg-warning/10 text-warning border-warning/30";
+  }
 }

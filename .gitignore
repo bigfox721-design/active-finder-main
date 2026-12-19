@@ -35,8 +35,16 @@ dist-ssr
 node_modules/
 dist/
 
-# Supabase local temporary files
-/supabase/.temp/
-# Local environment folders
-**/env/
+.env
+*.local
+node_modules
+dist
 
+active-friend-finder-main/
+supabase/.temp/
+tmp/
+*.tmp
+*.log
+build_out.txt
+output.txt
+devout.txt
