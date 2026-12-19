@@ -56,7 +56,17 @@ async function listAllObjects(bucket: string, prefix = ""): Promise<string[]> {
     const { data, error } = await supabaseAdmin.storage
       .from(bucket)
       .list(prefix, { limit: 100, offset });
-    if (error) throw error;
+    if (error) {
+      // Buckets are created lazily on first upload, so a missing bucket is simply empty.
+      if (
+        error.status === 404 ||
+        error.statusCode === "404" ||
+        /bucket not found/i.test(error.message)
+      ) {
+        return results;
+      }
+      throw error;
+    }
     if (!data || data.length === 0) break;
 
     for (const item of data) {
@@ -168,14 +178,18 @@ export const clearAllData = createServerFn({ method: "POST" })
       });
 
       if (!dbAlreadyComplete) {
-        const { data: rpcResult, error: dbErr } = await (supabase as any).rpc(
-          "clear_all_data_db",
-          { p_operation_id: operationId, p_fencing_token: fencingToken },
-        );
+        const { data: rpcResult, error: dbErr } = await (supabase as any).rpc("clear_all_data_db", {
+          p_operation_id: operationId,
+          p_fencing_token: fencingToken,
+        });
         if (dbErr) throw new Error(dbErr.message);
         dbResult = rpcResult ?? null;
       } else {
-        dbResult = { ok: true, message: "Database reset already committed; resuming Storage cleanup", storage_manifest: lockRow?.storage_manifest ?? [] };
+        dbResult = {
+          ok: true,
+          message: "Database reset already committed; resuming Storage cleanup",
+          storage_manifest: lockRow?.storage_manifest ?? [],
+        };
       }
 
       await (supabase as any).rpc("heartbeat_maintenance_lock", {
@@ -205,9 +219,7 @@ export const clearAllData = createServerFn({ method: "POST" })
           });
 
           const chunk = approvedPaths.slice(i, i + 100);
-          const { error: delErr } = await supabaseAdmin.storage
-            .from(bucket)
-            .remove(chunk);
+          const { error: delErr } = await supabaseAdmin.storage.from(bucket).remove(chunk);
           if (delErr) {
             for (const p of chunk) {
               failed.push({ bucket, path: p, error: delErr.message });
@@ -227,9 +239,7 @@ export const clearAllData = createServerFn({ method: "POST" })
       // Verify approved paths are gone.
       const leftovers: ClearAllDataStorageFailure[] = [];
       for (const bucket of BUSINESS_BUCKETS) {
-        const approvedPaths = manifest
-          .filter((m) => m.bucket === bucket)
-          .map((m) => m.path);
+        const approvedPaths = manifest.filter((m) => m.bucket === bucket).map((m) => m.path);
         if (approvedPaths.length === 0) continue;
         const remaining = await listAllObjects(bucket);
         for (const p of approvedPaths) {
@@ -240,12 +250,25 @@ export const clearAllData = createServerFn({ method: "POST" })
       }
 
       // Verify bucket emptiness for approved paths after cleanup.
-      const bucketVerification: Record<string, { approvedRemaining: number; totalRemaining: number }> = {};
+      // NOTE: finalFailed must be declared before this loop — it is mutated below.
+      const finalFailed: ClearAllDataStorageFailure[] = [];
+      const alreadyFailed = new Set<string>();
+      const addFailure = (failure: ClearAllDataStorageFailure) => {
+        const key = `${failure.bucket}/${failure.path}`;
+        if (alreadyFailed.has(key)) return;
+        alreadyFailed.add(key);
+        finalFailed.push(failure);
+      };
+      for (const f of failed) addFailure(f);
+      for (const f of leftovers) addFailure(f);
+
+      const bucketVerification: Record<
+        string,
+        { approvedRemaining: number; totalRemaining: number }
+      > = {};
       for (const bucket of BUSINESS_BUCKETS) {
         const remaining = await listAllObjects(bucket);
-        const approvedRemaining = remaining.filter((p) =>
-          approved.has(`${bucket}/${p}`),
-        ).length;
+        const approvedRemaining = remaining.filter((p) => approved.has(`${bucket}/${p}`)).length;
         bucketVerification[bucket] = {
           approvedRemaining,
           totalRemaining: remaining.length,
@@ -253,14 +276,13 @@ export const clearAllData = createServerFn({ method: "POST" })
         if (approvedRemaining > 0) {
           for (const p of remaining) {
             if (approved.has(`${bucket}/${p}`)) {
-              finalFailed.push({ bucket, path: p, error: "still present after cleanup" });
+              addFailure({ bucket, path: p, error: "still present after cleanup" });
             }
           }
         }
       }
 
-      const finalFailed = [...failed, ...leftovers];
-      const storageOk = failed.length === 0 && finalFailed.length === 0;
+      const storageOk = finalFailed.length === 0;
 
       await (supabase as any).rpc("release_maintenance_lock", {
         p_operation_id: operationId,
@@ -279,15 +301,6 @@ export const clearAllData = createServerFn({ method: "POST" })
         fencingToken,
         db: dbResult,
         storage: { deleted: deletedCount, failed: finalFailed, preservedUnknown, leftovers },
-        maintenanceReleased: storageOk,
-      };
-
-      return {
-        success: true,
-        operationId,
-        fencingToken,
-        db: dbResult,
-        storage: { deleted: deletedCount, failed, preservedUnknown },
         maintenanceReleased: storageOk,
       };
     } catch (e: any) {
@@ -380,17 +393,14 @@ export const acceptClearAllDataStorageFailures = createServerFn({ method: "POST"
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
-    const { data: res, error } = await (supabase as any).rpc(
-      "release_maintenance_lock",
-      {
-        p_operation_id: data.operationId,
-        p_fencing_token: data.fencingToken,
-        p_status: "released",
-        p_details: { accepted_failures: true },
-        p_failed_paths: null,
-        p_accepted_by: userId,
-      },
-    );
+    const { data: res, error } = await (supabase as any).rpc("release_maintenance_lock", {
+      p_operation_id: data.operationId,
+      p_fencing_token: data.fencingToken,
+      p_status: "released",
+      p_details: { accepted_failures: true },
+      p_failed_paths: null,
+      p_accepted_by: userId,
+    });
     if (error) throw new Error(error.message);
     if (!res?.ok) throw new Error(res?.reason ?? "Could not release maintenance lock");
     return res;

@@ -155,10 +155,27 @@ export default function Settings() {
     }
   };
 
-  useEffect(() => {
+  // The preflight server fn returns { preflight: { counts, table_status, ... }, storageCounts },
+  // so normalize it into the shape the Danger Zone panel renders.
+  const refreshPreflight = () =>
     fetchPreflight()
-      .then((r) => setPreflight(r))
+      .then((r) => {
+        if (!r) return;
+        // Keep only numeric row counts (skip nested status objects and nulls for missing tables).
+        const rawCounts = (r.preflight?.counts ?? {}) as Record<string, unknown>;
+        const counts: Record<string, number> = {};
+        for (const [k, v] of Object.entries(rawCounts)) {
+          if (typeof v === "number") counts[k] = v;
+        }
+        setPreflight({
+          counts,
+          storageCounts: (r.storageCounts ?? {}) as Record<string, number>,
+        });
+      })
       .catch(() => {});
+
+  useEffect(() => {
+    refreshPreflight();
     fetchStatus()
       .then((r) => {
         const s = r?.status;
@@ -166,7 +183,10 @@ export default function Settings() {
           setClearOperationId(s.operation_id ?? null);
           setClearFencingToken(s.fencing_token ?? null);
           setClearStorageFailures(Array.isArray(s.failed_paths) ? s.failed_paths : []);
-          setClearResult({ operationId: s.operation_id, storage: { failed: s.failed_paths ?? [] } });
+          setClearResult({
+            operationId: s.operation_id,
+            storage: { failed: s.failed_paths ?? [] },
+          });
         }
       })
       .catch(() => {});
@@ -200,7 +220,7 @@ export default function Settings() {
       toast.error(e?.message ?? "Failed to clear data");
     } finally {
       setClearing(false);
-      fetchPreflight().then((r) => setPreflight(r)).catch(() => {});
+      refreshPreflight();
     }
   };
 
@@ -491,10 +511,10 @@ export default function Settings() {
           <h2 className="font-display text-lg font-semibold text-destructive">Danger Zone</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          This permanently deletes all current and historical business data and business attachments.
-          User accounts, credentials, roles, permissions, profiles, application configuration,
-          notification system, database structure, RLS policies, and Storage buckets are preserved.
-          Existing notification messages are deleted.
+          This permanently deletes all current and historical business data and business
+          attachments. User accounts, credentials, roles, permissions, profiles, application
+          configuration, notification system, database structure, RLS policies, and Storage buckets
+          are preserved. Existing notification messages are deleted.
         </p>
 
         {preflight?.counts && (
@@ -552,7 +572,9 @@ export default function Settings() {
               I understand this permanently deletes all business data and attachments.
             </label>
             {clearing && (
-              <p className="text-sm text-muted-foreground">Reset in progress. Do not close this page.</p>
+              <p className="text-sm text-muted-foreground">
+                Reset in progress. Do not close this page.
+              </p>
             )}
             <div className="flex flex-wrap gap-2">
               <Button
