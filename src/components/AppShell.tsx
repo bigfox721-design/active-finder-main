@@ -27,7 +27,6 @@ import {
   Plug,
   Boxes,
   ArrowDownCircle,
-  Factory,
   Users,
   FileText,
 } from "lucide-react";
@@ -79,7 +78,6 @@ const SECTION_ITEM_ORDER: Record<NavSection, readonly string[]> = {
   PRODUCTION: [
     "Daily Overview",
     "Monthly Target",
-    "Production Orders",
     "Processes",
     "Manager Override",
   ],
@@ -213,7 +211,7 @@ const allLinks: NavItem[] = [
   },
   {
     to: "/bigfox-sales-orders",
-    label: "BIGFOX Sales Orders",
+    label: "Sales Orders",
     icon: FileText,
     roles: ["manager", "accounts"],
     section: "SALES & ACCOUNTS",
@@ -252,13 +250,6 @@ const allLinks: NavItem[] = [
     icon: ArrowDownCircle,
     roles: ["manager", "purchase"],
     section: "MATERIALS & PROCUREMENT",
-  },
-  {
-    to: "/production-order",
-    label: "Production Orders",
-    icon: Factory,
-    roles: ["manager"],
-    section: "PRODUCTION",
   },
   {
     to: "/manager-override",

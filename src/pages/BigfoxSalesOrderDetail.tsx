@@ -1,15 +1,34 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams } from "@tanstack/react-router";
-import { useNavigate } from "@/lib/router-shim";
+import { Link, useNavigate } from "@/lib/router-shim";
 import { toast } from "sonner";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Building2,
+  FileText,
+  FolderOpen,
+  History,
+  Loader2,
+  Package,
+  PackageCheck,
+  PackageOpen,
+  Pencil,
+  Plus,
+  Receipt,
+  Save,
+  Trash2,
+  Truck,
+  Wand2,
+} from "lucide-react";
+
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
+import { BigfoxSalesOrderPdfViewer } from "@/components/BigfoxSalesOrderPdfViewer";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -18,150 +37,446 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
 import { useBranch } from "@/hooks/useBranch";
+import { useProducts } from "@/hooks/useProduction";
 import { useRole } from "@/hooks/useRole";
-import { useIncomingCustomers, useIncomingProducts, useIncomingSubProducts } from "@/hooks/useIncomingProductionOrders";
 import {
   useBigfoxSalesOrder,
-  useBigfoxSalesOrderLines,
+  useBigfoxSalesOrderAudit,
   useBigfoxSalesOrderDocuments,
   useBigfoxSalesOrderInvoiceLinks,
-  useBigfoxSalesOrderAudit,
+  useBigfoxSalesOrderLines,
+  useReopenBigfoxSalesOrder,
+  useSetBigfoxSalesOrderPoReference,
   useUpdateBigfoxSalesOrder,
-  useConfirmBigfoxSalesOrder,
   useCancelBigfoxSalesOrder,
-  useRequestBigfoxSalesOrderCancellation,
-  useRecordBigfoxSoInvoice,
-  useCancelBigfoxSoInvoice,
-  useCreateBigfoxSalesOrderRevision,
-  useRegisterBigfoxSoDocument,
-  uploadBigfoxSoPdf,
-  useBigfoxSignedUrl,
 } from "@/hooks/useBigfoxSalesOrders";
-import { BigfoxSalesOrderPdfViewer } from "@/components/BigfoxSalesOrderPdfViewer";
-import { statusClass as bfStatusClass } from "@/lib/bigfox-sales-order";
-import { remainingRequirement, lineTotals } from "@/lib/bigfox-sales-order";
-import { Loader2, ArrowLeft, Save, CheckCircle2, XCircle, Plus, Trash2, Upload, FileText } from "lucide-react";
+import { useBigfoxOrderInvoices, useBigfoxOrderReceipts } from "@/hooks/useBigfoxInvoices";
+import {
+  parsedLinesToRpcLines,
+  totalsFromRpcLines,
+  type BigfoxParsedLine,
+} from "@/lib/bigfox-sales-order-pdf";
+import { statusClass, type BigfoxSalesOrderStatus } from "@/lib/bigfox-sales-order";
 
-const dateOnly = (value: string | null | undefined) => {
+const statusText: Record<BigfoxSalesOrderStatus, string> = {
+  draft: "Draft",
+  confirmed: "Confirmed",
+  sent: "Sent",
+  partially_dispatched: "Partially Dispatched",
+  dispatched: "Dispatched",
+  triplicate_pending: "Triplicate Pending",
+  triplicate_received: "Triplicate Received",
+  partially_delivered: "Partially Delivered",
+  delivered: "Delivered",
+  cancelled: "Cancelled",
+};
+
+const formatInr = (value: number | string | null | undefined) => {
+  const amount = Number(value ?? 0);
+  if (!Number.isFinite(amount)) return "—";
+  return amount.toLocaleString("en-IN", {
+    style: "currency",
+    currency: "INR",
+    minimumFractionDigits: 2,
+  });
+};
+
+const formatDate = (value: string | null | undefined) => {
   if (!value) return "—";
-  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
-  if (!match) return value;
-  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])).toLocaleDateString(undefined, {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString(undefined, {
     day: "2-digit",
     month: "short",
     year: "numeric",
   });
 };
 
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <Card className="glass">
+      <CardContent className="space-y-1 p-4">
+        <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+        <p className="text-lg font-semibold text-foreground">{value}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function NavCard({
+  title,
+  description,
+  icon,
+  onClick,
+}: {
+  title: string;
+  description: string;
+  icon: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="group flex w-full items-start gap-3 rounded-xl border border-border/60 bg-card/60 p-4 text-left transition hover:border-primary/50 hover:bg-primary/5"
+    >
+      <span className="mt-0.5 text-primary">{icon}</span>
+      <span className="flex-1">
+        <span className="flex items-center gap-1 text-sm font-semibold text-foreground">
+          {title}
+          <ArrowRight className="h-3.5 w-3.5 opacity-0 transition group-hover:opacity-100" />
+        </span>
+        <span className="mt-0.5 block text-xs text-muted-foreground">{description}</span>
+      </span>
+    </button>
+  );
+}
+
 type EditableLine = {
   key: string;
-  id?: string;
+  productId: string;
+  code: string;
+  name: string;
+  qty: string;
+  unitPrice: string;
+  taxRate: string;
+};
+
+type BigfoxRpcLinePayload = {
   line_no: number;
-  product_id: string;
-  sub_product_id: string;
+  product_id: string | null;
+  sub_product_id: null;
+  unmatched_code: string | null;
+  unmatched_name: string | null;
   original_requested_qty: number;
   ordered_qty: number;
   unit_price: number;
   tax_rate: number;
-  unmatched_code: string;
-  unmatched_name: string;
+  line_subtotal: number;
+  line_total: number;
 };
 
-export default function BigfoxSalesOrderDetailPage() {
+const round2 = (value: number) => Math.round(value * 100) / 100;
+
+const newRowKey = () => `row-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+const emptyEditableLine = (): EditableLine => ({
+  key: newRowKey(),
+  productId: "",
+  code: "",
+  name: "",
+  qty: "1",
+  unitPrice: "0",
+  taxRate: "0",
+});
+
+function editableRowsToRpcLines(rows: EditableLine[]): {
+  lines: BigfoxRpcLinePayload[];
+  error: string | null;
+} {
+  const lines: BigfoxRpcLinePayload[] = [];
+  for (let index = 0; index < rows.length; index += 1) {
+    const row = rows[index];
+    const code = row.code.trim();
+    const name = row.name.trim();
+    const qty = Math.round(Number(row.qty));
+    const unitPrice = Number(row.unitPrice);
+    const taxRate = Number(row.taxRate);
+
+    if (!code && !name) {
+      const untouched =
+        (!row.qty.trim() || Math.round(Number(row.qty)) === 1) &&
+        (!row.unitPrice.trim() || Number(row.unitPrice) === 0) &&
+        (!row.taxRate.trim() || Number(row.taxRate) === 0);
+      if (untouched) continue;
+      return { lines: [], error: `Row ${index + 1}: enter an item code or description.` };
+    }
+    if (!Number.isFinite(qty) || qty < 1) {
+      return {
+        lines: [],
+        error: `Row ${index + 1}: quantity must be a whole number of at least 1.`,
+      };
+    }
+    if (!Number.isFinite(unitPrice) || unitPrice < 0) {
+      return { lines: [], error: `Row ${index + 1}: rate must be zero or more.` };
+    }
+    if (!Number.isFinite(taxRate) || taxRate < 0 || taxRate > 100) {
+      return { lines: [], error: `Row ${index + 1}: tax % must be between 0 and 100.` };
+    }
+
+    const lineSubtotal = round2(qty * unitPrice);
+    const lineTotal = round2(lineSubtotal + lineSubtotal * (taxRate / 100));
+    lines.push({
+      line_no: lines.length + 1,
+      product_id: row.productId || null,
+      sub_product_id: null,
+      unmatched_code: code || null,
+      unmatched_name: name || code,
+      original_requested_qty: qty,
+      ordered_qty: qty,
+      unit_price: round2(unitPrice),
+      tax_rate: round2(taxRate),
+      line_subtotal: lineSubtotal,
+      line_total: lineTotal,
+    });
+  }
+  return { lines, error: null };
+}
+
+export default function BigfoxSalesOrderDetail() {
+  // IMPORTANT: this router version's useParams() requires an options object
+  // (`useParams()` with no args reads `opts.from` off undefined and throws
+  // "Cannot read properties of undefined (reading 'from')").
   const params = useParams({ strict: false }) as { orderId?: string };
-  const orderId = params.orderId ?? null;
+  const orderId = params?.orderId ?? null;
   const navigate = useNavigate();
-  const { role, loading: roleLoading } = useRole();
-  const { authoritativeBranchId, authoritativeLoading } = useBranch();
-  const isAccounts = role?.role === "accounts";
-  const canManage = role?.role === "accounts" || role?.role === "manager";
-  const canConfirm = role?.role === "manager";
+  const { authoritativeLoading } = useBranch();
+  const { role } = useRole();
 
   const orderQuery = useBigfoxSalesOrder(orderId);
-  const order = orderQuery.data ?? null;
   const linesQuery = useBigfoxSalesOrderLines(orderId);
-  const lines = linesQuery.data ?? [];
   const docsQuery = useBigfoxSalesOrderDocuments(orderId);
-  const docs = docsQuery.data ?? [];
-  const linksQuery = useBigfoxSalesOrderInvoiceLinks(orderId);
-  const links = linksQuery.data ?? [];
+  const invoiceLinksQuery = useBigfoxSalesOrderInvoiceLinks(orderId);
   const auditQuery = useBigfoxSalesOrderAudit(orderId);
-  const audit = auditQuery.data ?? [];
-
-  const { data: customers = [] } = useIncomingCustomers(order?.branch_id ?? authoritativeBranchId);
-  const { data: products = [] } = useIncomingProducts(order?.branch_id ?? authoritativeBranchId);
-  const { data: subProducts = [] } = useIncomingSubProducts();
-
-  const updateMutation = useUpdateBigfoxSalesOrder();
-  const confirmMutation = useConfirmBigfoxSalesOrder();
+  const invoicesQuery = useBigfoxOrderInvoices(orderId);
+  const receiptsQuery = useBigfoxOrderReceipts(orderId);
+  const poReferenceMutation = useSetBigfoxSalesOrderPoReference();
+  const reopenMutation = useReopenBigfoxSalesOrder();
   const cancelMutation = useCancelBigfoxSalesOrder();
-  const requestCancellationMutation = useRequestBigfoxSalesOrderCancellation();
-  const revisionMutation = useCreateBigfoxSalesOrderRevision();
-  const recordInvoiceMutation = useRecordBigfoxSoInvoice();
-  const cancelInvoiceMutation = useCancelBigfoxSoInvoice();
-  const registerMutation = useRegisterBigfoxSoDocument();
-
-  const [header, setHeader] = useState({
-    customer_name: order?.customer_name ?? "",
-    customer_gstin: order?.customer_gstin ?? "",
-    so_number: order?.so_number ?? "",
-    order_date: order?.order_date ?? "",
-    notes: order?.notes ?? "",
-  });
-  const [editableLines, setEditableLines] = useState<EditableLine[]>([]);
-  const [headerInitialized, setHeaderInitialized] = useState(false);
+  const productsQuery = useProducts();
+  const updateMutation = useUpdateBigfoxSalesOrder();
+  const [backfilling, setBackfilling] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
+  const [poDialogOpen, setPoDialogOpen] = useState(false);
+  const [poReferenceDraft, setPoReferenceDraft] = useState("");
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
-  const [cancelMode, setCancelMode] = useState<"cancel" | "request">("cancel");
   const [cancelReason, setCancelReason] = useState("");
-  const [invoiceOpen, setInvoiceOpen] = useState(false);
-  const [invoiceLineId, setInvoiceLineId] = useState<string | null>(null);
-  const [invoiceQty, setInvoiceQty] = useState("");
-  const [invoiceNumber, setInvoiceNumber] = useState("");
-  const [uploadFile, setUploadFile] = useState<File | null>(null);
-  const uploadRef = useRef<HTMLInputElement>(null);
-  const [uploadBusy, setUploadBusy] = useState(false);
+  const [draftRows, setDraftRows] = useState<EditableLine[]>([]);
+  const [savingLines, setSavingLines] = useState(false);
 
-  if (!headerInitialized && order) {
-    setHeader({
-      customer_name: order.customer_name ?? "",
-      customer_gstin: order.customer_gstin ?? "",
-      so_number: order.so_number ?? "",
-      order_date: order.order_date ?? "",
-      notes: order.notes ?? "",
-    });
-    setHeaderInitialized(true);
-  }
-  if (lines.length > 0 && editableLines.length === 0) {
-    setEditableLines(
-      lines.map((l) => ({
-        key: l.id,
-        id: l.id,
-        line_no: l.line_no,
-        product_id: l.product_id ?? "",
-        sub_product_id: l.sub_product_id ?? "",
-        original_requested_qty: l.original_requested_qty ?? 0,
-        ordered_qty: l.ordered_qty,
-        unit_price: Number(l.unit_price ?? 0),
-        tax_rate: Number(l.tax_rate ?? 0),
-        unmatched_code: l.unmatched_code ?? "",
-        unmatched_name: l.unmatched_name ?? "",
-      })),
-    );
-  }
+  const order = orderQuery.data ?? null;
+  const lines = useMemo(() => linesQuery.data ?? [], [linesQuery.data]);
+  const documents = useMemo(() => docsQuery.data ?? [], [docsQuery.data]);
+  const invoiceLinks = useMemo(() => invoiceLinksQuery.data ?? [], [invoiceLinksQuery.data]);
+  const audit = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
+  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+
+  const activeLinks = useMemo(
+    () => invoiceLinks.filter((link) => link.status === "active"),
+    [invoiceLinks],
+  );
+
+  const activeInvoices = useMemo(
+    () => (invoicesQuery.data ?? []).filter((invoice) => invoice.status === "active"),
+    [invoicesQuery.data],
+  );
+  const receipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data]);
+  const receivedInvoiceIds = useMemo(
+    () => new Set(receipts.map((receipt) => receipt.invoice_id)),
+    [receipts],
+  );
+  const pendingTriplicates = useMemo(
+    () => activeInvoices.filter((invoice) => !receivedInvoiceIds.has(invoice.id)),
+    [activeInvoices, receivedInvoiceIds],
+  );
+  const triplicatesComplete = activeInvoices.length > 0 && pendingTriplicates.length === 0;
+  const canEditPoReference =
+    (role?.role === "accounts" || role?.role === "manager") && order?.status !== "cancelled";
 
   const invoicedByLine = useMemo(() => {
     const map = new Map<string, number>();
-    links
-      .filter((l) => l.status === "active")
-      .forEach((l) => {
-        map.set(l.sales_order_line_id, (map.get(l.sales_order_line_id) ?? 0) + l.invoiced_qty);
-      });
+    for (const link of activeLinks) {
+      const current = map.get(link.sales_order_line_id) ?? 0;
+      map.set(link.sales_order_line_id, current + Number(link.invoiced_qty || 0));
+    }
     return map;
-  }, [links]);
+  }, [activeLinks]);
 
-  if (roleLoading || authoritativeLoading || orderQuery.isLoading) {
+  const totalOrdered = useMemo(
+    () => lines.reduce((sum, line) => sum + Number(line.ordered_qty || 0), 0),
+    [lines],
+  );
+  const totalInvoiced = useMemo(
+    () => activeLinks.reduce((sum, link) => sum + Number(link.invoiced_qty || 0), 0),
+    [activeLinks],
+  );
+  const totalRemaining = Math.max(totalOrdered - totalInvoiced, 0);
+
+  // Older drafts were saved before extracted lines were persisted (the create
+  // flow passed `lines: []`). The original parse is still stored on the order,
+  // so surface a one-click recovery instead of forcing a re-upload.
+  const extractedLines = useMemo<BigfoxParsedLine[]>(() => {
+    const payload = order?.extracted_payload as { parsed?: { lines?: unknown } } | null | undefined;
+    const raw = payload?.parsed?.lines;
+    return Array.isArray(raw) ? (raw as BigfoxParsedLine[]) : [];
+  }, [order]);
+
+  const extractedRpcLines = useMemo(() => parsedLinesToRpcLines(extractedLines), [extractedLines]);
+
+  const scannedPdf = Boolean(
+    (order?.extracted_payload as { scanned_likely?: unknown } | null | undefined)?.scanned_likely,
+  );
+
+  const canBackfillLines =
+    !linesQuery.isLoading &&
+    lines.length === 0 &&
+    order?.status === "draft" &&
+    extractedRpcLines.length > 0;
+
+  const handleBackfillLines = async () => {
+    if (!order) return;
+    if (extractedRpcLines.length === 0) {
+      toast.error("No usable line items were found in the stored PDF extraction.");
+      return;
+    }
+    setBackfilling(true);
+    try {
+      await updateMutation.mutateAsync({
+        orderId: order.id,
+        header: totalsFromRpcLines(extractedRpcLines),
+        lines: extractedRpcLines,
+      });
+      toast.success(
+        `Added ${extractedRpcLines.length} line${extractedRpcLines.length === 1 ? "" : "s"} from the stored PDF extraction`,
+      );
+    } catch (e) {
+      toast.error(
+        `Could not add the extracted lines: ${e instanceof Error ? e.message : "unknown error"}`,
+      );
+    } finally {
+      setBackfilling(false);
+    }
+  };
+
+  const canEditLines =
+    !!order && order.status === "draft" && (role?.role === "accounts" || role?.role === "manager");
+
+  const draftPreview = useMemo(() => {
+    let subtotal = 0;
+    let grand = 0;
+    for (const row of draftRows) {
+      const qty = Math.round(Number(row.qty));
+      const price = Number(row.unitPrice);
+      const tax = Number(row.taxRate);
+      if (!Number.isFinite(qty) || qty < 1) continue;
+      if (!Number.isFinite(price) || price < 0) continue;
+      const sub = round2(qty * price);
+      subtotal += sub;
+      grand += sub * (1 + (Number.isFinite(tax) && tax > 0 ? tax : 0) / 100);
+    }
+    const roundedSubtotal = round2(subtotal);
+    const roundedGrand = round2(grand);
+    return {
+      subtotal: roundedSubtotal,
+      tax: round2(Math.max(roundedGrand - roundedSubtotal, 0)),
+      grand: roundedGrand,
+    };
+  }, [draftRows]);
+
+  const openLineEditor = () => {
+    setDraftRows(
+      lines.length > 0
+        ? lines.map((line) => ({
+            key: line.id,
+            productId: line.product_id ?? "",
+            code: line.unmatched_code ?? "",
+            name: line.unmatched_name ?? "",
+            qty: String(line.ordered_qty ?? 1),
+            unitPrice: String(line.unit_price ?? 0),
+            taxRate: String(line.tax_rate ?? 0),
+          }))
+        : [emptyEditableLine()],
+    );
+    setEditorOpen(true);
+  };
+
+  const updateDraftRow = (key: string, patch: Partial<EditableLine>) => {
+    setDraftRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  };
+
+  const addDraftRow = () => setDraftRows((rows) => [...rows, emptyEditableLine()]);
+
+  const removeDraftRow = (key: string) =>
+    setDraftRows((rows) =>
+      rows.length <= 1 ? [emptyEditableLine()] : rows.filter((row) => row.key !== key),
+    );
+
+  const handleSaveLines = async () => {
+    if (!order) return;
+    const { lines: rpcLines, error } = editableRowsToRpcLines(draftRows);
+    if (error) {
+      toast.error(error);
+      return;
+    }
+    if (rpcLines.length === 0) {
+      toast.error("Add at least one line item before saving.");
+      return;
+    }
+    setSavingLines(true);
+    try {
+      await updateMutation.mutateAsync({
+        orderId: order.id,
+        header: totalsFromRpcLines(rpcLines),
+        lines: rpcLines,
+      });
+      toast.success(
+        `Saved ${rpcLines.length} line${rpcLines.length === 1 ? "" : "s"} · ${formatInr(
+          totalsFromRpcLines(rpcLines).grand_total,
+        )}`,
+      );
+      setEditorOpen(false);
+    } catch (e) {
+      toast.error(
+        `Could not save the order lines: ${e instanceof Error ? e.message : "unknown error"}`,
+      );
+    } finally {
+      setSavingLines(false);
+    }
+  };
+
+  if (authoritativeLoading) {
+    return (
+      <AppShell>
+        <div className="flex min-h-[50vh] items-center justify-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+        </div>
+      </AppShell>
+    );
+  }
+
+  if (!orderId) {
+    return (
+      <AppShell>
+        <Card className="glass border-destructive/40">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertCircle className="h-4 w-4 text-destructive" />
+              Missing order reference
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            No sales order id was provided in the URL.
+          </CardContent>
+        </Card>
+      </AppShell>
+    );
+  }
+
+  if (orderQuery.isLoading) {
     return (
       <AppShell>
         <div className="flex min-h-[50vh] items-center justify-center">
@@ -175,55 +490,19 @@ export default function BigfoxSalesOrderDetailPage() {
     return (
       <AppShell>
         <Card className="glass border-destructive/40">
-          <CardContent className="p-6 text-sm text-destructive">
-            Could not load this Sales Order. {(orderQuery.error as Error).message}
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <AlertCircle className="h-4 w-4 text-destructive" />
+              Could not load sales order
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>{(orderQuery.error as Error).message}</p>
+            <Button variant="outline" onClick={() => orderQuery.refetch()}>
+              Retry
+            </Button>
           </CardContent>
         </Card>
-      </AppShell>
-    );
-  }
-
-  if (!authoritativeBranchId) {
-    return (
-      <AppShell>
-        <div className="space-y-4">
-          <Button variant="ghost" onClick={() => navigate("/bigfox-sales-orders")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Sales Orders
-          </Button>
-          <Card className="glass border-warning/40">
-            <CardContent className="p-10 text-center">
-              <FileText className="mx-auto h-10 w-10 text-muted-foreground/50" />
-              <p className="mt-3 font-medium">No active branch selected</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Select a branch on the Main Dashboard to open its Sales Orders.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-      </AppShell>
-    );
-  }
-
-  if (order && order.branch_id !== authoritativeBranchId) {
-    return (
-      <AppShell>
-        <div className="space-y-4">
-          <Button variant="ghost" onClick={() => navigate("/bigfox-sales-orders")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Sales Orders
-          </Button>
-          <Card className="glass border-warning/40">
-            <CardContent className="p-10 text-center">
-              <FileText className="mx-auto h-10 w-10 text-muted-foreground/50" />
-              <p className="mt-3 font-medium">This Sales Order belongs to a different branch</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Switch to that branch on the Main Dashboard to open it. Branch pages never show
-                records from all branches.
-              </p>
-            </CardContent>
-          </Card>
-        </div>
       </AppShell>
     );
   }
@@ -231,688 +510,666 @@ export default function BigfoxSalesOrderDetailPage() {
   if (!order) {
     return (
       <AppShell>
-        <div className="space-y-4">
-          <Button variant="ghost" onClick={() => navigate("/bigfox-sales-orders")}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back to Sales Orders
-          </Button>
-          <Card className="glass">
-            <CardContent className="p-10 text-center">
-              <FileText className="mx-auto h-10 w-10 text-muted-foreground/50" />
-              <p className="mt-3 font-medium">Sales Order not found or not available to your role.</p>
-            </CardContent>
-          </Card>
-        </div>
+        <Card className="glass">
+          <CardHeader>
+            <CardTitle className="text-base">Sales order not found</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3 text-sm text-muted-foreground">
+            <p>This order may have been removed, or belongs to another branch.</p>
+            <Button variant="outline" onClick={() => navigate("/bigfox-sales-orders")}>
+              <ArrowLeft className="mr-1.5 h-4 w-4" />
+              Back to Sales Orders
+            </Button>
+          </CardContent>
+        </Card>
       </AppShell>
     );
   }
 
-  const isDraft = order.status === "draft";
-  const isConfirmed = order.status === "confirmed";
-  const isCancelled = order.status === "cancelled";
-  const canEdit = canManage && isDraft && order.is_current;
-  const hasPendingCancellation = !!order.cancellation_requested_at;
-  const canUpload = canManage && order.is_current && (isDraft || isConfirmed);
-  const canRecordInvoice = canManage && isConfirmed && order.is_current;
-  const canCancel = order.is_current && !isCancelled && ((isDraft && canManage) || (isConfirmed && canConfirm));
-  const canRequestCancellation =
-    order.is_current && isConfirmed && isAccounts && !hasPendingCancellation;
-
-  const handleSave = async () => {
-    if (!order) return;
-    const linesPayload = editableLines.map((l) => {
-      const { subtotal, total } = lineTotals(l.ordered_qty, l.unit_price, l.tax_rate);
-      return {
-        line_no: l.line_no,
-        product_id: l.product_id || null,
-        sub_product_id: l.sub_product_id || null,
-        unmatched_code: l.unmatched_code || null,
-        unmatched_name: l.unmatched_name || null,
-        original_requested_qty: l.original_requested_qty,
-        ordered_qty: l.ordered_qty,
-        unit_price: l.unit_price,
-        tax_rate: l.tax_rate,
-        line_subtotal: subtotal,
-        line_total: total,
-      };
-    });
-    const subtotal = linesPayload.reduce((s, l) => s + l.line_subtotal, 0);
-    const taxTotal = linesPayload.reduce((s, l) => s + (l.line_total - l.line_subtotal), 0);
-    const grandTotal = linesPayload.reduce((s, l) => s + l.line_total, 0);
-    try {
-      await updateMutation.mutateAsync({
-        orderId: order.id,
-        header: {
-          customer_name: header.customer_name || null,
-          customer_gstin: header.customer_gstin || null,
-          so_number: header.so_number,
-          order_date: header.order_date,
-          notes: header.notes || null,
-          subtotal,
-          tax_total: taxTotal,
-          grand_total: grandTotal,
-        },
-        lines: linesPayload,
-      });
-      toast.success("Sales Order saved");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not save");
-    }
-  };
-
-  const handleConfirm = async () => {
-    if (!order) return;
-    if (editableLines.some((l) => !l.product_id && !l.unmatched_name)) {
-      // allow unmatched by code? block if no product mapping
-    }
-    if (editableLines.some((l) => !l.product_id)) {
-      toast.error("All product lines must be mapped to a product before confirmation");
-      return;
-    }
-    try {
-      await confirmMutation.mutateAsync(order.id);
-      toast.success("Sales Order confirmed");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not confirm");
-    }
-  };
-
-  const handleCancel = async () => {
-    if (!order) return;
-    if (!cancelReason.trim()) {
-      toast.error("Cancel reason is required");
-      return;
-    }
-    try {
-      if (cancelMode === "request") {
-        await requestCancellationMutation.mutateAsync({ orderId: order.id, reason: cancelReason.trim() });
-        toast.success("Cancellation requested");
-      } else {
-        await cancelMutation.mutateAsync({ orderId: order.id, reason: cancelReason.trim() });
-        toast.success("Sales Order cancelled");
-      }
-      setCancelOpen(false);
-      setCancelReason("");
-    } catch (e: any) {
-      toast.error(e?.message ?? (cancelMode === "request" ? "Could not request cancellation" : "Could not cancel"));
-    }
-  };
-
-  const handleRevision = async () => {
-    if (!order) return;
-    try {
-      const result: any = await revisionMutation.mutateAsync(order.id);
-      toast.success("Revision created");
-      if (result?.sales_order_id) navigate(`/bigfox-sales-orders/${result.sales_order_id}`);
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not create revision");
-    }
-  };
-
-  const handleRecordInvoice = async () => {
-    if (!invoiceLineId) return;
-    const qty = Number(invoiceQty);
-    if (!qty || qty <= 0) {
-      toast.error("Quantity must be greater than 0");
-      return;
-    }
-    try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      await recordInvoiceMutation.mutateAsync({
-        lineId: invoiceLineId,
-        qty,
-        invoiceNumber: invoiceNumber.trim() || null,
-        idempotencyKey,
-      });
-      setInvoiceOpen(false);
-      setInvoiceQty("");
-      setInvoiceNumber("");
-      setInvoiceLineId(null);
-      toast.success("Invoice quantity recorded");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Could not record invoice");
-    }
-  };
-
-  const handleUpload = async (f: File) => {
-    if (!order) return;
-    setUploadBusy(true);
-    try {
-      const uploaded = await uploadBigfoxSoPdf(order.branch_id, order.id, f);
-      await registerMutation.mutateAsync({
-        orderId: order.id,
-        branchId: order.branch_id,
-        path: uploaded.path,
-        fileName: uploaded.fileName,
-        sha256: uploaded.sha256,
-        size: uploaded.size,
-      });
-      toast.success("PDF uploaded");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Upload failed");
-    } finally {
-      setUploadBusy(false);
-      setUploadFile(null);
-      if (uploadRef.current) uploadRef.current.value = "";
-    }
-  };
-
-  const customerName = order.customer_name || "Unmatched customer";
-
-  const addLine = () => {
-    setEditableLines((prev) => {
-      const nextNo = prev.length ? Math.max(...prev.map((l) => l.line_no)) + 1 : 1;
-      return [
-        ...prev,
-        {
-          key: `new-${Date.now()}`,
-          line_no: nextNo,
-          product_id: "",
-          sub_product_id: "",
-          original_requested_qty: 0,
-          ordered_qty: 1,
-          unit_price: 0,
-          tax_rate: 0,
-          unmatched_code: "",
-          unmatched_name: "",
-        },
-      ];
-    });
-  };
-
-  const removeLine = (key: string) => {
-    setEditableLines((prev) => prev.filter((l) => l.key !== key));
-  };
-
-  const updateLine = (key: string, patch: Partial<EditableLine>) => {
-    setEditableLines((prev) => prev.map((l) => (l.key === key ? { ...l, ...patch } : l)));
-  };
+  const requiresEWayBill = Number(order.grand_total || 0) > 50000;
+  const sub = (path: string) => navigate(`/bigfox-sales-orders/${order.id}/${path}`);
 
   return (
     <AppShell>
       <div className="space-y-6">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
           <div>
-            <Button variant="ghost" size="sm" className="-ml-2 mb-1" onClick={() => navigate("/bigfox-sales-orders")}>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="-ml-2 mb-2 text-muted-foreground"
+              onClick={() => navigate("/bigfox-sales-orders")}
+            >
               <ArrowLeft className="mr-1.5 h-4 w-4" />
-              Sales Orders
+              Back to Sales Orders
             </Button>
             <PageTitle icon={<FileText className="h-7 w-7 text-primary" />}>
-              {order.so_number ? `SO ${order.so_number}` : "Sales Order"}
+              {order.so_number}
             </PageTitle>
-            <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-              <Badge variant="outline" className={bfStatusClass(order.status)}>
-                {order.status}
-              </Badge>
-              <span>{customerName}</span>
-              <span>·</span>
-              <span>Version date {dateOnly(order.order_date)}</span>
-            </div>
+            <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+              <span>{order.customer_name ?? "Unnamed customer"}</span>
+              <span className="text-border">•</span>
+              <span>Order date {formatDate(order.order_date)}</span>
+              {order.customer_gstin ? (
+                <>
+                  <span className="text-border">•</span>
+                  <span>GSTIN {order.customer_gstin}</span>
+                </>
+              ) : null}
+            </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {canEdit && (
-              <Button variant="outline" onClick={() => void handleSave()} disabled={updateMutation.isPending}>
-                {updateMutation.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Save className="mr-1.5 h-4 w-4" />}
-                Save draft
-              </Button>
-            )}
-            {canConfirm && isDraft && order.is_current && (
-              <Button onClick={() => void handleConfirm()} disabled={confirmMutation.isPending}>
-                {confirmMutation.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <CheckCircle2 className="mr-1.5 h-4 w-4" />}
-                Confirm
-              </Button>
-            )}
-            {canConfirm && isConfirmed && order.is_current && (
-              <Button variant="outline" onClick={() => void handleRevision()} disabled={revisionMutation.isPending}>
-                {revisionMutation.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}
-                Create revision
-              </Button>
-            )}
-            {canCancel && (
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  setCancelMode("cancel");
-                  setCancelReason("");
-                  setCancelOpen(true);
-                }}
-              >
-                <XCircle className="mr-1.5 h-4 w-4" />
-                Cancel
-              </Button>
-            )}
-            {canRequestCancellation && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setCancelMode("request");
-                  setCancelReason("");
-                  setCancelOpen(true);
-                }}
-              >
-                <XCircle className="mr-1.5 h-4 w-4" />
-                Request cancellation
-              </Button>
-            )}
+            <Badge variant="outline" className={statusClass(order.status)}>
+              {statusText[order.status] ?? order.status}
+            </Badge>
+            {requiresEWayBill ? (
+              <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30">
+                E-Way Bill required
+              </Badge>
+            ) : null}
           </div>
         </div>
 
-        {!order.is_current && (
-          <Card className="glass border-muted-foreground/40">
-            <CardContent className="p-4 text-sm">
-              <div className="font-medium">Superseded revision</div>
-              <div className="text-muted-foreground">
-                A newer confirmed revision replaced this order. It is read-only; invoice and audit history are preserved.
-              </div>
-            </CardContent>
-          </Card>
-        )}
-
-        {hasPendingCancellation && !isCancelled && (
-          <Card className="glass border-amber-500/40">
-            <CardContent className="p-4 text-sm">
-              <div className="font-medium">Cancellation requested</div>
-              <div className="text-muted-foreground">
-                {order.cancellation_request_reason || "No reason provided"} · awaiting manager action.
-              </div>
-            </CardContent>
-          </Card>
-        )}
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
+          <Stat label="Ordered Qty" value={totalOrdered.toLocaleString("en-IN")} />
+          <Stat label="Invoiced Qty" value={totalInvoiced.toLocaleString("en-IN")} />
+          <Stat label="Remaining" value={totalRemaining.toLocaleString("en-IN")} />
+          <Stat label="Grand Total" value={formatInr(order.grand_total)} />
+        </div>
 
         <Card className="glass">
-          <CardHeader>
-            <CardTitle className="text-base">Header</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 md:grid-cols-2">
-            <div>
-              <Label>Customer name</Label>
-              <Input
-                value={header.customer_name}
-                onChange={(e) => setHeader((h) => ({ ...h, customer_name: e.target.value }))}
-                disabled={!canEdit}
-              />
+          <CardContent className="flex flex-col gap-4 p-4 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-wrap items-center gap-x-8 gap-y-3">
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Customer PO
+                </p>
+                <p className="font-mono text-xs">{order.customer_po_number || "Not set"}</p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Incoming PO
+                </p>
+                {order.incoming_order_id ? (
+                  <Link
+                    to={`/incoming-production-orders/${order.incoming_order_id}`}
+                    className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+                  >
+                    Open incoming PO
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                ) : (
+                  <p className="text-xs text-muted-foreground">Not linked</p>
+                )}
+              </div>
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Triplicates
+                </p>
+                <p className="text-xs">
+                  {activeInvoices.length - pendingTriplicates.length} of {activeInvoices.length}{" "}
+                  received
+                  {triplicatesComplete
+                    ? " · complete"
+                    : activeInvoices.length
+                      ? ` · ${pendingTriplicates.length} pending`
+                      : " · no invoices yet"}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Sent
+                </p>
+                <p className="text-xs">
+                  {order.sent_at ? formatDate(order.sent_at) : "Waiting for triplicates"}
+                </p>
+              </div>
             </div>
-            <div>
-              <Label>Customer GSTIN</Label>
-              <Input
-                value={header.customer_gstin}
-                onChange={(e) => setHeader((h) => ({ ...h, customer_gstin: e.target.value }))}
-                disabled={!canEdit}
-              />
-            </div>
-            <div>
-              <Label>Sales Order number</Label>
-              <Input
-                value={header.so_number}
-                onChange={(e) => setHeader((h) => ({ ...h, so_number: e.target.value }))}
-                disabled={!canEdit}
-              />
-            </div>
-            <div>
-              <Label>Order date</Label>
-              <Input
-                type="date"
-                value={header.order_date}
-                onChange={(e) => setHeader((h) => ({ ...h, order_date: e.target.value }))}
-                disabled={!canEdit}
-              />
-            </div>
-            <div className="md:col-span-2">
-              <Label>Notes</Label>
-              <Textarea
-                value={header.notes}
-                onChange={(e) => setHeader((h) => ({ ...h, notes: e.target.value }))}
-                disabled={!canEdit}
-              />
+            <div className="flex flex-wrap gap-2">
+              {canEditPoReference && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setPoReferenceDraft(order.customer_po_number ?? "");
+                    setPoDialogOpen(true);
+                  }}
+                >
+                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                  Set PO reference
+                </Button>
+              )}
+              {role?.role === "manager" && order.status === "sent" && (
+                <Button variant="outline" size="sm" onClick={() => setReopenOpen(true)}>
+                  Reopen order
+                </Button>
+              )}
+              {(
+                (order.status === "draft" && (role?.role === "accounts" || role?.role === "manager")) ||
+                (order.status === "sent" && role?.role === "manager")
+              ) && (
+                <Button variant="destructive" size="sm" onClick={() => setCancelOpen(true)}>
+                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                  Cancel order
+                </Button>
+              )}
             </div>
           </CardContent>
         </Card>
 
-        <Card className="glass">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Product lines</CardTitle>
-            {canEdit && (
-              <Button variant="outline" size="sm" onClick={addLine}>
-                <Plus className="mr-1.5 h-4 w-4" />
-                Add line
-              </Button>
-            )}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <NavCard
+            title="Invoices"
+            description={`${activeLinks.length} invoice link${activeLinks.length === 1 ? "" : "s"}`}
+            icon={<Receipt className="h-5 w-5" />}
+            onClick={() => sub("invoices")}
+          />
+          <NavCard
+            title="Delivery"
+            description="Dispatch & delivery tracking"
+            icon={<Truck className="h-5 w-5" />}
+            onClick={() => sub("delivery")}
+          />
+          <NavCard
+            title="Documents"
+            description={`${documents.length} document${documents.length === 1 ? "" : "s"}`}
+            icon={<FolderOpen className="h-5 w-5" />}
+            onClick={() => sub("documents")}
+          />
+          <NavCard
+            title="Stock Movement"
+            description="Triplicate & stock deduction"
+            icon={<Package className="h-5 w-5" />}
+            onClick={() => sub("stock")}
+          />
+        </div>
+
+        <Card className="glass overflow-hidden">
+          <CardHeader className="flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <PackageCheck className="h-4 w-4 text-primary" />
+              Order Lines
+            </CardTitle>
+            <div className="flex items-center gap-2">
+              {canEditLines ? (
+                <Button variant="outline" size="sm" className="h-8" onClick={openLineEditor}>
+                  <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                  {lines.length === 0 ? "Add lines" : "Edit lines"}
+                </Button>
+              ) : null}
+              <Badge variant="outline" className="text-[10px]">
+                {lines.length} line{lines.length === 1 ? "" : "s"}
+              </Badge>
+            </div>
           </CardHeader>
-          <CardContent>
-            {editableLines.length === 0 && lines.length === 0 ? (
-              <p className="py-4 text-sm text-muted-foreground">No lines yet. Add a product line.</p>
+          <CardContent className="p-0">
+            {linesQuery.isLoading ? (
+              <div className="flex items-center justify-center py-10">
+                <Loader2 className="h-6 w-6 animate-spin text-primary" />
+              </div>
+            ) : lines.length === 0 ? (
+              <div className="flex flex-col items-center gap-3 px-4 py-8 text-center">
+                <p className="text-sm text-muted-foreground">
+                  No line items have been recorded for this order.
+                </p>
+                {scannedPdf ? (
+                  <p className="max-w-md text-xs text-muted-foreground">
+                    The uploaded PDF is a scan without a text layer, so its lines could not be read
+                    automatically. Add them manually below.
+                  </p>
+                ) : null}
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  {canEditLines ? (
+                    <Button type="button" size="sm" onClick={openLineEditor}>
+                      <Plus className="mr-1.5 h-4 w-4" />
+                      Add order lines
+                    </Button>
+                  ) : null}
+                  {canBackfillLines ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={handleBackfillLines}
+                      disabled={backfilling}
+                    >
+                      {backfilling ? (
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Wand2 className="mr-1.5 h-4 w-4" />
+                      )}
+                      Add {extractedRpcLines.length} extracted line
+                      {extractedRpcLines.length === 1 ? "" : "s"}
+                    </Button>
+                  ) : null}
+                </div>
+                {canBackfillLines ? (
+                  <p className="max-w-md text-xs text-muted-foreground">
+                    The uploaded PDF was parsed when this draft was created, but the lines were not
+                    saved. They are still available in the stored extraction.
+                  </p>
+                ) : null}
+              </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-border/60">
-                      <th className="px-2 py-2 text-left">Product</th>
-                      <th className="px-2 py-2 text-left">Sub-product</th>
-                      <th className="px-2 py-2 text-right">Orig. requested</th>
-                      <th className="px-2 py-2 text-right">Ordered</th>
-                      <th className="px-2 py-2 text-right">Invoiced</th>
-                      <th className="px-2 py-2 text-right">Remaining</th>
-                      <th className="px-2 py-2 text-right">Unit price</th>
-                      <th className="px-2 py-2 text-right">Tax %</th>
-                      <th className="px-2 py-2 text-right">Total</th>
-                      <th className="px-2 py-2 text-right">Actions</th>
+                <table className="w-full text-sm">
+                  <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-2 text-left font-medium">#</th>
+                      <th className="px-4 py-2 text-left font-medium">Item</th>
+                      <th className="px-4 py-2 text-right font-medium">Ordered</th>
+                      <th className="px-4 py-2 text-right font-medium">Invoiced</th>
+                      <th className="px-4 py-2 text-right font-medium">Remaining</th>
+                      <th className="px-4 py-2 text-right font-medium">Rate</th>
+                      <th className="px-4 py-2 text-right font-medium">Tax %</th>
+                      <th className="px-4 py-2 text-right font-medium">Line Total</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {(canEdit ? editableLines : lines.map((l) => ({
-                      key: l.id,
-                      id: l.id,
-                      line_no: l.line_no,
-                      product_id: l.product_id ?? "",
-                      sub_product_id: l.sub_product_id ?? "",
-                      original_requested_qty: l.original_requested_qty,
-                      ordered_qty: l.ordered_qty,
-                      unit_price: Number(l.unit_price),
-                      tax_rate: Number(l.tax_rate),
-                      unmatched_code: l.unmatched_code ?? "",
-                      unmatched_name: l.unmatched_name ?? "",
-                    }))).map((l: any) => {
-                      const invoiced = invoicedByLine.get(l.key) ?? invoicedByLine.get(l.id) ?? 0;
-                      const rem = remainingRequirement(l.ordered_qty, invoiced);
-                      const { total } = lineTotals(l.ordered_qty, l.unit_price, l.tax_rate);
+                    {lines.map((line) => {
+                      const invoiced = invoicedByLine.get(line.id) ?? 0;
+                      const remaining = Math.max(Number(line.ordered_qty || 0) - invoiced, 0);
+                      const itemLabel =
+                        line.unmatched_name ||
+                        line.unmatched_code ||
+                        (line.product_id ? `Product ${line.product_id}` : null) ||
+                        (line.sub_product_id ? `Sub-product ${line.sub_product_id}` : null) ||
+                        "Unnamed item";
                       return (
-                        <tr key={l.key} className="border-b border-border/40">
-                          <td className="px-2 py-2">
-                            {canEdit ? (
-                              <Select
-                                value={l.product_id || "none"}
-                                onValueChange={(v) => updateLine(l.key, { product_id: v === "none" ? "" : v })}
-                              >
-                                <SelectTrigger className="h-8 w-44">
-                                  <SelectValue placeholder="Select product" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">Unmatched</SelectItem>
-                                  {products.map((p: any) => (
-                                    <SelectItem key={p.id} value={p.id}>
-                                      {p.name}
-                                    </SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              products.find((p: any) => p.id === l.product_id)?.name ||
-                              l.unmatched_name ||
-                              l.unmatched_code ||
-                              "—"
-                            )}
-                          </td>
-                          <td className="px-2 py-2">
-                            {canEdit ? (
-                              <Select
-                                value={l.sub_product_id || "none"}
-                                onValueChange={(v) => updateLine(l.key, { sub_product_id: v === "none" ? "" : v })}
-                              >
-                                <SelectTrigger className="h-8 w-36">
-                                  <SelectValue placeholder="Sub-product" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">None</SelectItem>
-                                  {subProducts
-                                    .filter((s: any) => !l.product_id || s.product_id === l.product_id)
-                                    .map((s: any) => (
-                                      <SelectItem key={s.id} value={s.id}>
-                                        {s.name}
-                                      </SelectItem>
-                                    ))}
-                                </SelectContent>
-                              </Select>
-                            ) : (
-                              subProducts.find((s: any) => s.id === l.sub_product_id)?.name || "—"
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {canEdit ? (
-                              <Input
-                                type="number"
-                                className="h-8 w-20 text-right"
-                                value={l.original_requested_qty}
-                                onChange={(e) => updateLine(l.key, { original_requested_qty: Number(e.target.value) })}
-                              />
-                            ) : (
-                              l.original_requested_qty
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {canEdit ? (
-                              <Input
-                                type="number"
-                                className="h-8 w-20 text-right"
-                                value={l.ordered_qty}
-                                onChange={(e) => updateLine(l.key, { ordered_qty: Number(e.target.value) })}
-                              />
-                            ) : (
-                              l.ordered_qty
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right">{invoiced}</td>
-                          <td className="px-2 py-2 text-right font-medium">{rem}</td>
-                          <td className="px-2 py-2 text-right">
-                            {canEdit ? (
-                              <Input
-                                type="number"
-                                step="0.01"
-                                className="h-8 w-20 text-right"
-                                value={l.unit_price}
-                                onChange={(e) => updateLine(l.key, { unit_price: Number(e.target.value) })}
-                              />
-                            ) : (
-                              Number(l.unit_price).toFixed(2)
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right">
-                            {canEdit ? (
-                              <Input
-                                type="number"
-                                step="0.01"
-                                className="h-8 w-16 text-right"
-                                value={l.tax_rate}
-                                onChange={(e) => updateLine(l.key, { tax_rate: Number(e.target.value) })}
-                              />
-                            ) : (
-                              l.tax_rate
-                            )}
-                          </td>
-                          <td className="px-2 py-2 text-right">{total.toFixed(2)}</td>
-                          <td className="px-2 py-2 text-right">
-                            {canEdit && (
-                              <Button variant="ghost" size="sm" onClick={() => removeLine(l.key)}>
-                                <Trash2 className="h-3.5 w-3.5" />
-                              </Button>
-                            )}
-                            {canRecordInvoice && (
-                              <Button
-                                variant="outline"
-                                size="sm"
-                                onClick={() => {
-                                  setInvoiceLineId(l.id ?? l.key);
-                                  setInvoiceOpen(true);
-                                }}
-                              >
-                                Record invoiced quantity (link)
-                              </Button>
-                            )}
+                        <tr key={line.id} className="border-t border-border/50">
+                          <td className="px-4 py-2 text-muted-foreground">{line.line_no}</td>
+                          <td className="px-4 py-2 font-medium text-foreground">{itemLabel}</td>
+                          <td className="px-4 py-2 text-right">{Number(line.ordered_qty || 0)}</td>
+                          <td className="px-4 py-2 text-right">{invoiced}</td>
+                          <td className="px-4 py-2 text-right">{remaining}</td>
+                          <td className="px-4 py-2 text-right">{formatInr(line.unit_price)}</td>
+                          <td className="px-4 py-2 text-right">{Number(line.tax_rate || 0)}%</td>
+                          <td className="px-4 py-2 text-right font-medium">
+                            {formatInr(line.line_total)}
                           </td>
                         </tr>
                       );
                     })}
                   </tbody>
+                  <tfoot className="bg-muted/30 text-sm">
+                    <tr className="border-t border-border/60">
+                      <td className="px-4 py-2" colSpan={5} />
+                      <td className="px-4 py-2 text-right text-muted-foreground">Subtotal</td>
+                      <td className="px-4 py-2 text-right" colSpan={2}>
+                        {formatInr(order.subtotal)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2" colSpan={5} />
+                      <td className="px-4 py-2 text-right text-muted-foreground">Tax</td>
+                      <td className="px-4 py-2 text-right" colSpan={2}>
+                        {formatInr(order.tax_total)}
+                      </td>
+                    </tr>
+                    <tr>
+                      <td className="px-4 py-2" colSpan={5} />
+                      <td className="px-4 py-2 text-right font-semibold">Grand Total</td>
+                      <td className="px-4 py-2 text-right font-semibold" colSpan={2}>
+                        {formatInr(order.grand_total)}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             )}
           </CardContent>
         </Card>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <BigfoxSalesOrderPdfViewer
-            documents={docs}
-            title="BIGFOX Sales Order PDF"
-            emptyMessage="No PDF is attached to this Sales Order yet."
-            documentsLoading={docsQuery.isLoading}
-            documentsError={docsQuery.error ? (docsQuery.error as Error).message : null}
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <NavCard
+            title="Audit History"
+            description={`${audit.length} event${audit.length === 1 ? "" : "s"} recorded`}
+            icon={<History className="h-5 w-5" />}
+            onClick={() => sub("audit")}
           />
-          <Card className="glass">
-            <CardHeader>
-              <CardTitle className="text-base">Invoice links / remaining</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-2">
-              {links.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No invoice quantities recorded yet.</p>
-              ) : (
-                links.map((lk) => (
-                  <div key={lk.id} className="flex items-center justify-between rounded border border-border/60 px-3 py-2 text-xs">
-                    <div>
-                      <div className="font-medium">{lk.invoice_number || "Invoice"}</div>
-                      <div className="text-muted-foreground">
-                        Qty {lk.invoiced_qty} · {lk.status}
-                      </div>
-                    </div>
-                    {lk.status === "active" && canManage && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={async () => {
-                          const reason = window.prompt("Cancel reason") || "";
-                          if (!reason) return;
-                          try {
-                            await cancelInvoiceMutation.mutateAsync({ linkId: lk.id, reason });
-                            toast.success("Invoice link cancelled");
-                          } catch (e: any) {
-                            toast.error(e?.message ?? "Could not cancel");
-                          }
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    )}
-                  </div>
-                ))
-              )}
-            </CardContent>
-          </Card>
+          <NavCard
+            title="Triplicate Verification"
+            description="Receive sealed triplicate & confirm delivery"
+            icon={<Building2 className="h-5 w-5" />}
+            onClick={() => sub("triplicate-verification")}
+          />
+          <NavCard
+            title="Partial Delivery"
+            description="Invoiced vs confirmed quantities"
+            icon={<PackageOpen className="h-5 w-5" />}
+            onClick={() => sub("partial-delivery")}
+          />
         </div>
 
-        <Card className="glass">
-          <CardHeader>
-            <CardTitle className="text-base">Audit history</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {audit.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No audit events.</p>
-            ) : (
-              audit.map((a) => (
-                <div key={a.id} className="rounded border border-border/60 px-3 py-2 text-xs">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{a.action}</span>
-                    <span className="text-muted-foreground">{dateOnly(a.created_at)}</span>
+        <BigfoxSalesOrderPdfViewer
+          documents={documents}
+          documentsLoading={docsQuery.isLoading}
+          documentsError={docsQuery.error ? (docsQuery.error as Error).message : null}
+        />
+
+        <Dialog
+          open={editorOpen}
+          onOpenChange={(next) => {
+            if (!savingLines) setEditorOpen(next);
+          }}
+        >
+          <DialogContent className="max-w-3xl">
+            <DialogHeader>
+              <DialogTitle>Order lines</DialogTitle>
+              <DialogDescription>
+                Enter the line items from the customer's sales order. Quantities are whole numbers;
+                all amounts are in INR. Saving replaces the current lines. Link each line to a
+                branch product so it can be invoiced and its stock deducted later.
+              </DialogDescription>
+            </DialogHeader>
+
+            <div className="max-h-[55vh] space-y-3 overflow-y-auto pr-1">
+              {draftRows.map((row, index) => (
+                <div key={row.key} className="rounded-lg border border-border/60 p-3">
+                  <div className="mb-2 flex items-center justify-between">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Line {index + 1}
+                    </span>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeDraftRow(row.key)}
+                      aria-label={`Remove line ${index + 1}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
                   </div>
-                  {a.reason && <div className="text-muted-foreground">Reason: {a.reason}</div>}
+
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Item code</Label>
+                      <Input
+                        value={row.code}
+                        onChange={(e) => updateDraftRow(row.key, { code: e.target.value })}
+                        placeholder="e.g. C12"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Description</Label>
+                      <Input
+                        value={row.name}
+                        onChange={(e) => updateDraftRow(row.key, { name: e.target.value })}
+                        placeholder="Item description"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-2 space-y-1">
+                    <Label className="text-[11px]">
+                      Linked product{" "}
+                      <span className="font-normal text-muted-foreground">
+                        (required before this line can be invoiced)
+                      </span>
+                    </Label>
+                    <Select
+                      value={row.productId || "none"}
+                      onValueChange={(value) =>
+                        updateDraftRow(row.key, { productId: value === "none" ? "" : value })
+                      }
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Not mapped" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">Not mapped</SelectItem>
+                        {products.map((product) => (
+                          <SelectItem key={product.id} value={product.id}>
+                            {product.name}
+                            {product.code ? ` (${product.code})` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {!productsQuery.isLoading && products.length === 0 ? (
+                      <p className="text-[10px] text-muted-foreground">
+                        No active products exist in this branch to link against.
+                      </p>
+                    ) : null}
+                  </div>
+
+                  <div className="mt-2 grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Qty</Label>
+                      <Input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={row.qty}
+                        onChange={(e) => updateDraftRow(row.key, { qty: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Rate (₹)</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        step="0.01"
+                        value={row.unitPrice}
+                        onChange={(e) => updateDraftRow(row.key, { unitPrice: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <Label className="text-[11px]">Tax %</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        max={100}
+                        step="0.01"
+                        value={row.taxRate}
+                        onChange={(e) => updateDraftRow(row.key, { taxRate: e.target.value })}
+                      />
+                    </div>
+                  </div>
                 </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+              ))}
 
-        <Card className="glass">
-          <CardHeader>
-            <CardTitle className="text-base">Upload / replace PDF</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            <Input
-              ref={uploadRef}
-              type="file"
-              accept="application/pdf,.pdf"
-              onChange={(e) => setUploadFile(e.target.files?.[0] ?? null)}
-              disabled={uploadBusy || !canUpload}
-            />
-            <Button
-              onClick={() => uploadFile && void handleUpload(uploadFile)}
-              disabled={!uploadFile || uploadBusy || !canUpload}
-            >
-              {uploadBusy ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Upload className="mr-1.5 h-4 w-4" />}
-              Upload PDF
-            </Button>
-            {!canUpload && (
-              <p className="text-xs text-muted-foreground">
-                PDFs can be attached to current draft or confirmed orders. Cancelled and superseded orders are read-only.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+              <Button type="button" variant="outline" size="sm" onClick={addDraftRow}>
+                <Plus className="mr-1.5 h-4 w-4" />
+                Add line
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted/40 px-3 py-2 text-xs">
+              <span className="text-muted-foreground">
+                Subtotal {formatInr(draftPreview.subtotal)}
+              </span>
+              <span className="text-muted-foreground">Tax {formatInr(draftPreview.tax)}</span>
+              <span className="font-semibold text-foreground">
+                Grand total {formatInr(draftPreview.grand)}
+              </span>
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setEditorOpen(false)}
+                disabled={savingLines}
+              >
+                Cancel
+              </Button>
+              <Button type="button" onClick={handleSaveLines} disabled={savingLines}>
+                {savingLines ? (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="mr-1.5 h-4 w-4" />
+                )}
+                Save lines
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={poDialogOpen} onOpenChange={setPoDialogOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Customer PO reference</DialogTitle>
+              <DialogDescription>
+                The customer's own PO number. It links this sales order to the matching Incoming
+                Production Order.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="bfso-po-reference">PO number</Label>
+              <Input
+                id="bfso-po-reference"
+                value={poReferenceDraft}
+                onChange={(event) => setPoReferenceDraft(event.target.value)}
+                placeholder="e.g. PO/2026/014"
+                autoComplete="off"
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setPoDialogOpen(false)}
+                disabled={poReferenceMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={async () => {
+                  try {
+                    const result = await poReferenceMutation.mutateAsync({
+                      orderId: order.id,
+                      reference: poReferenceDraft.trim() || null,
+                    });
+                    setPoDialogOpen(false);
+                    toast.success(
+                      result?.linked
+                        ? "PO reference saved and linked to the incoming PO"
+                        : "PO reference saved. No matching incoming PO was found yet.",
+                    );
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error ? error.message : "Could not save the PO reference",
+                    );
+                  }
+                }}
+                disabled={poReferenceMutation.isPending}
+              >
+                {poReferenceMutation.isPending && (
+                  <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+                )}
+                Save reference
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={reopenOpen} onOpenChange={setReopenOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Reopen sent order</DialogTitle>
+              <DialogDescription>
+                The linked Incoming PO returns to Draft. Record why this order is being reopened.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="bfso-reopen-reason">Reason</Label>
+              <Textarea
+                id="bfso-reopen-reason"
+                value={reopenReason}
+                onChange={(event) => setReopenReason(event.target.value)}
+                placeholder="e.g. Customer rejected the sealed triplicate"
+                rows={3}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setReopenOpen(false)}
+                disabled={reopenMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={async () => {
+                  try {
+                    await reopenMutation.mutateAsync({
+                      orderId: order.id,
+                      reason: reopenReason.trim(),
+                    });
+                    setReopenOpen(false);
+                    setReopenReason("");
+                    toast.success("Sales order reopened. The incoming PO is back to Draft.");
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error ? error.message : "Could not reopen the sales order",
+                    );
+                  }
+                }}
+                disabled={reopenMutation.isPending || !reopenReason.trim()}
+              >
+                {reopenMutation.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                Reopen order
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Cancel sales order</DialogTitle>
+              <DialogDescription>
+                Record why this order is being cancelled. The order status will change to
+                "Cancelled" and the linked Incoming PO (if any) will remain unchanged.
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-1.5">
+              <Label htmlFor="bfso-cancel-reason">Reason</Label>
+              <Textarea
+                id="bfso-cancel-reason"
+                value={cancelReason}
+                onChange={(event) => setCancelReason(event.target.value)}
+                placeholder="e.g. Customer no longer requires this order"
+                rows={3}
+              />
+            </div>
+            <DialogFooter>
+              <Button
+                variant="outline"
+                onClick={() => setCancelOpen(false)}
+                disabled={cancelMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={async () => {
+                  try {
+                    await cancelMutation.mutateAsync({
+                      orderId: order.id,
+                      reason: cancelReason.trim(),
+                    });
+                    setCancelOpen(false);
+                    setCancelReason("");
+                    toast.success("Sales order cancelled.");
+                  } catch (error) {
+                    toast.error(
+                      error instanceof Error ? error.message : "Could not cancel the sales order",
+                    );
+                  }
+                }}
+                disabled={cancelMutation.isPending || !cancelReason.trim()}
+              >
+                {cancelMutation.isPending && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
+                Cancel order
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
       </div>
-
-      <Dialog
-        open={cancelOpen}
-        onOpenChange={(next) => {
-          setCancelOpen(next);
-          if (!next) setCancelReason("");
-        }}
-      >
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{cancelMode === "request" ? "Request cancellation" : "Cancel Sales Order"}</DialogTitle>
-            <DialogDescription>
-              {cancelMode === "request"
-                ? "Send a cancellation request to the manager. The order stays confirmed until a manager executes the cancellation."
-                : "Provide a reason. This cannot be undone. Invoice links and audit history are preserved."}
-            </DialogDescription>
-          </DialogHeader>
-          <Textarea
-            value={cancelReason}
-            placeholder="Reason"
-            onChange={(e) => setCancelReason(e.target.value)}
-          />
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setCancelOpen(false)}>
-              Back
-            </Button>
-            <Button
-              variant={cancelMode === "request" ? "default" : "destructive"}
-              onClick={() => void handleCancel()}
-              disabled={cancelMutation.isPending || requestCancellationMutation.isPending}
-            >
-              {cancelMode === "request" ? "Request cancellation" : "Cancel order"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={invoiceOpen} onOpenChange={setInvoiceOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Record invoiced quantity (link)</DialogTitle>
-            <DialogDescription>
-              This records an invoice quantity reference only. It does not generate a tax invoice,
-              dispatch goods or deduct physical stock. The remaining customer requirement is reduced
-              by this quantity.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-3">
-            <div>
-              <Label>Quantity</Label>
-              <Input type="number" value={invoiceQty} onChange={(e) => setInvoiceQty(e.target.value)} />
-            </div>
-            <div>
-              <Label>Invoice number (optional)</Label>
-              <Input value={invoiceNumber} onChange={(e) => setInvoiceNumber(e.target.value)} />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setInvoiceOpen(false)}>
-              Back
-            </Button>
-            <Button onClick={() => void handleRecordInvoice()}>Record</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
     </AppShell>
   );
 }
