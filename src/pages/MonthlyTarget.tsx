@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { CalendarIcon, Package, AlertTriangle, ShoppingCart, ChevronDown } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { monthlyRequirement } from "@/lib/monthly-requirement";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -222,16 +223,17 @@ export default function MonthlyTarget() {
   // Current finished product stock for the selected product
   const targetProduct = productId !== "ALL" ? productId : null;
   const { data: stockData } = useQuery({
-    queryKey: ["inventory_stock", branchId, targetProduct],
+    queryKey: ["inventory", branchId, "monthly-plan", targetProduct],
     enabled: !!branchId && !!targetProduct,
     queryFn: async () => {
       if (!targetProduct) return null;
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from("inventory")
         .select("quantity")
         .eq("branch_id", branchId!)
         .eq("product_id", targetProduct)
         .maybeSingle();
+      if (error) throw error;
       return data as { quantity: number } | null;
     },
   });
@@ -245,9 +247,36 @@ export default function MonthlyTarget() {
     return targets.find((t) => t.product_id === productId && (t.sub_product_id ?? null) === subId);
   }, [targets, productId, subProductId]);
 
-  // Production Required = max(0, Customer Requirement - Current Stock)
-  const custReq = Number(custReqInput) || 0;
-  const productionRequired = Math.max(0, custReq - currentStock);
+  // Chain seed: include ~90 days before the month so a shortfall from an
+  // earlier production date still carries into this month (calculated, not stored).
+  const chainStart = useMemo(() => {
+    const d = new Date(year, month - 1, 1);
+    d.setDate(d.getDate() - 90);
+    return toISO(d);
+  }, [year, month]);
+
+  const { data: entries = [] } = useQuery({
+    queryKey: ["monthly_entries_readonly", branchId, monthStart, monthEnd],
+    enabled: !!branchId,
+    queryFn: async () => {
+      let q = supabase
+        .from("production_entries")
+        .select("id, product_id, entry_date, completed_qty, target_qty, manpower, delay_reason")
+        .gte("entry_date", chainStart)
+        .lte("entry_date", monthEnd);
+      if (branchId) q = q.eq("branch_id", branchId);
+      const { data, error } = await q;
+      if (error) throw error;
+      return data as EntryRow[];
+    },
+  });
+
+  const { completed, extraStock, planTarget, productionRequired } = useMemo(
+    () => monthlyRequirement(Number(custReqInput) || 0, currentStock,
+      entries.filter(e => matchesSelection(e.product_id, productId, subProductId, subProducts)),
+      monthStart, monthEnd),
+    [custReqInput, currentStock, entries, productId, subProductId, subProducts, monthStart, monthEnd],
+  );
 
   // Process 3: BOM → Raw Material Requirement
   type BomRow = {
@@ -414,30 +443,6 @@ export default function MonthlyTarget() {
       setCustReqInput("");
     }
   }, [existingTarget?.id, productId, subProductId]);
-
-  // Chain seed: include ~90 days before the month so a shortfall from an
-  // earlier production date still carries into this month (calculated, not stored).
-  const chainStart = useMemo(() => {
-    const d = new Date(year, month - 1, 1);
-    d.setDate(d.getDate() - 90);
-    return toISO(d);
-  }, [year, month]);
-
-  const { data: entries = [] } = useQuery({
-    queryKey: ["monthly_entries_readonly", branchId, monthStart, monthEnd],
-    enabled: !!branchId,
-    queryFn: async () => {
-      let q = supabase
-        .from("production_entries")
-        .select("id, product_id, entry_date, completed_qty, target_qty, manpower, delay_reason")
-        .gte("entry_date", chainStart)
-        .lte("entry_date", monthEnd);
-      if (branchId) q = q.eq("branch_id", branchId);
-      const { data, error } = await q;
-      if (error) throw error;
-      return data as EntryRow[];
-    },
-  });
 
   // Production Updates totals per date (completed production source, §13)
   const { data: cfUpdateRows = [] } = useQuery({
@@ -1032,6 +1037,8 @@ export default function MonthlyTarget() {
       }
       toast.success(vars.field === "manpower" ? "Manpower updated" : "Completed updated");
       setEditingCell(null);
+      qc.invalidateQueries({ queryKey: ["inventory", branchId] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom", branchId] });
       qc.invalidateQueries({ queryKey: ["monthly_entries_readonly"] });
       qc.invalidateQueries({ queryKey: ["entries"] });
       qc.invalidateQueries({ queryKey: ["carry_forward_entries"] });
@@ -1082,10 +1089,10 @@ export default function MonthlyTarget() {
   };
 
   // Display-only planning figures (existing values, no new calculations).
-  const unplannedUnits = Math.max(0, productionRequired - autoMonthlyTarget);
+  const unplannedUnits = Math.max(0, planTarget - autoMonthlyTarget);
   const plannedPct =
-    productionRequired > 0
-      ? Math.min(100, Math.round((autoMonthlyTarget / productionRequired) * 100))
+    planTarget > 0
+      ? Math.min(100, Math.round((autoMonthlyTarget / planTarget) * 100))
       : autoMonthlyTarget > 0
         ? 100
         : 0;
@@ -1320,6 +1327,10 @@ export default function MonthlyTarget() {
                     </span>
                   </div>
                   <div className="flex items-center justify-between gap-2">
+                    <span className="text-muted-foreground">Completed this month</span>
+                    <span className="font-medium tabular-nums">{completed.toLocaleString()}</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
                     <span className="text-muted-foreground">Finished Stock</span>
                     <span className="font-medium tabular-nums">
                       {Number(currentStock).toLocaleString()}
@@ -1334,7 +1345,9 @@ export default function MonthlyTarget() {
                 </div>
                 <p className="mt-2 text-[11px] text-muted-foreground">
                   {(Number(custReqInput) || 0).toLocaleString()} Required −{" "}
-                  {Number(currentStock).toLocaleString()} Stock ={" "}
+                  {completed.toLocaleString()} Completed{" "}
+                  {extraStock > 0 && <>− {extraStock.toLocaleString()} Additional stock </>}
+                  ={" "}
                   <span className="font-semibold text-primary">
                     {Number(productionRequired).toLocaleString()} To Produce
                   </span>
@@ -1388,7 +1401,7 @@ export default function MonthlyTarget() {
               <div className="grid flex-1 grid-cols-3 gap-1.5 text-center">
                 <div className="rounded-md border border-border/60 bg-background/50 py-2.5">
                   <p className="text-base font-bold tabular-nums leading-none">
-                    {Number(productionRequired).toLocaleString()}
+                    {Number(planTarget).toLocaleString()}
                   </p>
                   <p className="mt-1 text-[9px] uppercase tracking-wider text-muted-foreground">
                     Required
@@ -1428,7 +1441,7 @@ export default function MonthlyTarget() {
               <span className="text-muted-foreground">
                 <span className="font-semibold text-foreground">
                   {Number(autoMonthlyTarget).toLocaleString()} /{" "}
-                  {Number(productionRequired).toLocaleString()}
+                  {Number(planTarget).toLocaleString()}
                 </span>{" "}
                 units planned
               </span>
@@ -1498,7 +1511,7 @@ export default function MonthlyTarget() {
                   <span className="text-muted-foreground">Total Planned:</span>
                   <span className="font-semibold tabular-nums">
                     {weeklyPlannedTotal.toLocaleString()} /{" "}
-                    {Number(productionRequired).toLocaleString()}
+                    {Number(planTarget).toLocaleString()}
                   </span>
                 </div>
               </>
@@ -1983,7 +1996,7 @@ export default function MonthlyTarget() {
             </p>
           ) : productionRequired <= 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">
-              Enter a Customer Requirement above to calculate raw material needs.
+              {planTarget > 0 || extraStock > 0 ? "No additional production or materials required." : "Enter a Customer Requirement above to calculate raw material needs."}
             </p>
           ) : bomMaterials.length === 0 ? (
             <p className="text-sm text-muted-foreground py-4 text-center">
