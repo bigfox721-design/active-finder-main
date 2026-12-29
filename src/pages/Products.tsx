@@ -27,7 +27,6 @@ import {
   ChevronDown,
   ChevronRight,
   Package,
-  Plug,
 } from "lucide-react";
 
 type SubProduct = {
@@ -50,9 +49,6 @@ export default function Products() {
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [editingProductName, setEditingProductName] = useState("");
   const [editingProductCode, setEditingProductCode] = useState("");
-  const [editingProductSku, setEditingProductSku] = useState("");
-  const [editingProductZohoId, setEditingProductZohoId] = useState("");
-  const [editingProductSyncEnabled, setEditingProductSyncEnabled] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [subName, setSubName] = useState<Record<string, string>>({});
   const [subCode, setSubCode] = useState<Record<string, string>>({});
@@ -79,17 +75,11 @@ export default function Products() {
     setEditingProductId(p.id);
     setEditingProductName(p.name);
     setEditingProductCode(p.code ?? "");
-    setEditingProductSku(p.sku ?? "");
-    setEditingProductZohoId(p.zoho_item_id ?? "");
-    setEditingProductSyncEnabled(p.zoho_sync_enabled ?? false);
   };
   const cancelEditProduct = () => {
     setEditingProductId(null);
     setEditingProductName("");
     setEditingProductCode("");
-    setEditingProductSku("");
-    setEditingProductZohoId("");
-    setEditingProductSyncEnabled(false);
   };
 
   const saveEditProduct = async (id: string) => {
@@ -102,9 +92,6 @@ export default function Products() {
       .update({
         name: trimmed,
         code: editingProductCode.trim() || null,
-        sku: editingProductSku.trim() || null,
-        zoho_item_id: editingProductZohoId.trim() || null,
-        zoho_sync_enabled: editingProductSyncEnabled,
       })
       .eq("id", id);
     if (error) return toast.error(error.message);
@@ -124,22 +111,13 @@ export default function Products() {
     if (name.trim().length < 2) return toast.error("Product name too short");
     if (name.length > 60) return toast.error("Product name too long");
     try {
-      await addProd.mutateAsync(name);
-      const { data } = await (supabase as any)
-        .from("products")
-        .select("id")
-        .eq("name", name)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .single();
-      if (code.trim() && data?.id)
-        await (supabase as any).from("products").update({ code: code.trim() }).eq("id", data.id);
-      if (data?.id) refreshProds();
-      toast.success(`Added ${name}`);
+      const productId = await addProd.mutateAsync({ name, code });
+      refreshProds();
+      toast.success(`Added ${name.trim()}`);
       logActivity.mutate({
         action: "product_created",
         description: `Product "${name.trim()}" created`,
-        product_id: data?.id,
+        product_id: productId,
       });
       setName("");
       setCode("");
@@ -317,12 +295,6 @@ export default function Products() {
                           </span>
                         )}
                         <span className="text-xs text-muted-foreground">· {p.unit}</span>
-                        {p.zoho_sync_enabled && (
-                          <span className="text-xs px-2 py-0.5 rounded bg-blue-500/10 text-blue-600">
-                            <Plug className="h-3 w-3 inline mr-1" />
-                            Zoho
-                          </span>
-                        )}
                       </button>
                       <div className="flex gap-1">
                         <Button
@@ -349,64 +321,6 @@ export default function Products() {
 
                 {isOpen && (
                   <div className="border-t border-border/40 p-3 space-y-4">
-                    {/* Zoho Books Fields */}
-                    <div className="rounded bg-background/40 p-3">
-                      <p className="text-xs font-medium text-muted-foreground mb-2 flex items-center gap-1">
-                        <Plug className="h-3 w-3" />
-                        Zoho Books
-                      </p>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div>
-                          <label className="text-[10px] text-muted-foreground">SKU</label>
-                          <Input
-                            placeholder="e.g. GPS-X1"
-                            value={editingProductId === p.id ? editingProductSku : (p.sku ?? "")}
-                            onChange={(e) => setEditingProductSku(e.target.value)}
-                            disabled={editingProductId !== p.id}
-                            className="h-8 text-xs"
-                          />
-                        </div>
-                        <div>
-                          <label className="text-[10px] text-muted-foreground">Zoho Item ID</label>
-                          <Input
-                            placeholder="e.g. 460000000123456"
-                            value={
-                              editingProductId === p.id
-                                ? editingProductZohoId
-                                : (p.zoho_item_id ?? "")
-                            }
-                            onChange={(e) => setEditingProductZohoId(e.target.value)}
-                            disabled={editingProductId !== p.id}
-                            className="h-8 text-xs font-mono"
-                          />
-                        </div>
-                        <div className="flex items-end">
-                          {editingProductId === p.id ? (
-                            <label className="flex items-center gap-2 text-xs cursor-pointer">
-                              <input
-                                type="checkbox"
-                                checked={editingProductSyncEnabled}
-                                onChange={(e) => setEditingProductSyncEnabled(e.target.checked)}
-                                className="rounded"
-                              />
-                              Enable Zoho Sync
-                            </label>
-                          ) : (
-                            <span
-                              className={`text-xs px-2 py-1 rounded-full ${p.zoho_sync_enabled ? "bg-green-500/10 text-green-600" : "bg-muted text-muted-foreground"}`}
-                            >
-                              {p.zoho_sync_enabled ? "Sync Enabled" : "Sync Disabled"}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {p.zoho_last_synced_at && (
-                        <p className="text-[10px] text-muted-foreground mt-1">
-                          Last synced: {new Date(p.zoho_last_synced_at).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-
                     {/* Product Raw Materials - link to BOM page */}
                     {subs.length === 0 && (
                       <div>

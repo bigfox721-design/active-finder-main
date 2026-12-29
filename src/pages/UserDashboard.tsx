@@ -50,7 +50,6 @@ type SubProductRow = {
 
 const QUICK_ACTIONS: Array<{ to: string; label: string; icon: LucideIcon }> = [
   { to: "/monthly-target", label: "Set Production Target", icon: Target },
-  { to: "/production-order", label: "Production Orders", icon: Factory },
   { to: "/purchase-requests", label: "Review Purchase Requests", icon: ShoppingCart },
   { to: "/quality-status", label: "Review Quality", icon: ClipboardCheck },
   { to: "/inventory", label: "View Inventory", icon: Warehouse },
@@ -565,7 +564,6 @@ export default function UserDashboard() {
             value={ws!.production_required}
             icon={Factory}
             tone="warning"
-            to="/production-order"
           />
         )}
         {(ws?.production_in_progress ?? 0) > 0 && (
@@ -574,7 +572,6 @@ export default function UserDashboard() {
             value={ws!.production_in_progress}
             icon={Zap}
             tone="warning"
-            to="/production-order"
           />
         )}
         {qaPendingQty > 0 && (
@@ -610,7 +607,7 @@ export default function UserDashboard() {
             value={ws!.billing_ready_qty}
             icon={Receipt}
             tone="success"
-            to="/sales"
+            to="/bigfox-sales-orders"
           />
         )}
         {(ws?.draft_invoices ?? 0) > 0 && (
@@ -619,7 +616,7 @@ export default function UserDashboard() {
             value={ws!.draft_invoices}
             icon={FileText}
             tone="warning"
-            to="/sales"
+            to="/bigfox-sales-orders"
           />
         )}
         {(ws?.active_pos ?? 0) > 0 && (
@@ -637,7 +634,7 @@ export default function UserDashboard() {
             value={ws!.billing_blocked_count}
             icon={Ban}
             tone="danger"
-            to="/sales"
+            to="/bigfox-sales-orders"
           />
         )}
         {(ws?.zoho_failed ?? 0) > 0 && (
@@ -886,9 +883,6 @@ export default function UserDashboard() {
                 </SheetDescription>
               </SheetHeader>
               <ProductDetail entry={detail.entry} unit={detail.product.unit} />
-              <Button variant="outline" className="w-full mt-4" asChild>
-                <Link to="/production-order">View Production Order</Link>
-              </Button>
             </>
           )}
         </SheetContent>

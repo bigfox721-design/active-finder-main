@@ -5,20 +5,16 @@ import { toast } from "sonner";
 import {
   ArrowLeft,
   Building2,
-  CalendarDays,
-  CheckCircle2,
   ChevronRight,
   Download,
   ExternalLink,
   FileText,
-  History,
   Info,
   Loader2,
   Lock,
   PackageCheck,
   Pencil,
   Receipt,
-  ShieldCheck,
   Truck,
   Upload,
   XCircle,
@@ -43,10 +39,10 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 import { useBranch } from "@/hooks/useBranch";
+import { useProducts } from "@/hooks/useProduction";
 import { useRole } from "@/hooks/useRole";
 import {
   useBigfoxSalesOrder,
-  useBigfoxSalesOrderAudit,
   useBigfoxSalesOrderLines,
   useBigfoxSignedUrl,
 } from "@/hooks/useBigfoxSalesOrders";
@@ -62,7 +58,12 @@ import {
   useRegisterBigfoxInvoiceDocument,
   useUpdateBigfoxInvoice,
 } from "@/hooks/useBigfoxInvoices";
-import type { BigfoxInvoiceDocument, BigfoxInvoiceDocumentType } from "@/lib/bigfox-sales-order";
+import type {
+  BigfoxInvoiceDocument,
+  BigfoxInvoiceDocumentType,
+  BigfoxInvoiceReceipt,
+  BigfoxSalesOrderInvoice,
+} from "@/lib/bigfox-sales-order";
 import {
   currentDocument,
   deliveryClass,
@@ -79,6 +80,7 @@ import {
   triplicateClass,
   triplicateLabel,
 } from "@/lib/bigfox-invoice";
+import { invoiceLineLabel } from "@/lib/bigfox-order-view";
 
 const dateOnly = (value: string | null | undefined) => {
   if (!value) return "—";
@@ -112,8 +114,6 @@ const inr = (value: number | null | undefined) =>
 
 const qty = (value: number | null | undefined) =>
   new Intl.NumberFormat("en-IN").format(Number(value ?? 0));
-
-const shortId = (value: string | null | undefined) => (value ? `${value.slice(0, 8)}…` : "—");
 
 const fileSize = (bytes: number | null | undefined) => {
   const value = Number(bytes ?? 0);
@@ -233,7 +233,7 @@ function DocumentCard({
           </CardTitle>
           {current ? (
             <Badge variant="outline" className="bg-success/10 text-success border-success/30">
-              v{current.version} · Uploaded
+              Uploaded
             </Badge>
           ) : required ? (
             <Badge variant="outline" className="bg-warning/10 text-warning border-warning/30">
@@ -254,10 +254,8 @@ function DocumentCard({
           <div className="rounded-lg border border-border/60 bg-background/40 p-3 text-xs">
             <div className="truncate font-medium text-foreground">{current.file_name}</div>
             <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-              <span>v{current.version}</span>
               <span>{fileSize(current.size_bytes)}</span>
               <span>{dateTime(current.uploaded_at)}</span>
-              <span>By {shortId(current.uploaded_by)}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               <Button size="sm" variant="outline" onClick={handleView} disabled={signed.isLoading}>
@@ -291,11 +289,11 @@ function DocumentCard({
               ) : (
                 <Upload className="mr-1.5 h-4 w-4" />
               )}
-              {current ? "Replace (new version)" : "Upload PDF"}
+              {current ? "Replace" : "Upload PDF"}
             </Button>
             {current && (
               <p className="text-[10px] text-muted-foreground">
-                Replacing keeps version {current.version} in history. Nothing is overwritten.
+                Replacing keeps the previous file in history. Nothing is overwritten.
               </p>
             )}
           </div>
@@ -304,14 +302,330 @@ function DocumentCard({
         {versions.length > 1 && (
           <div className="border-t border-border/50 pt-3">
             <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-              Version history
+              Previous uploads
             </div>
             <ul className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
               {versions.map((version) => (
-                <li key={version.id} className="flex items-center justify-between gap-2">
-                  <span className="truncate">
-                    v{version.version} · {version.file_name}
-                  </span>
+                <li key={version.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate">{version.file_name}</span>
+                  <span className="shrink-0">{dateOnly(version.uploaded_at)}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function TriplicateInvoiceCard({
+  invoice,
+  orderId,
+  branchId,
+  documents,
+  canManage,
+  receipt,
+}: {
+  invoice: BigfoxSalesOrderInvoice;
+  orderId: string;
+  branchId: string;
+  documents: BigfoxInvoiceDocument[];
+  canManage: boolean;
+  receipt: BigfoxInvoiceReceipt | null;
+}) {
+  const current = currentDocument(documents, "triplicate_sealed");
+  const versions = documentVersions(documents, "triplicate_sealed");
+  const signed = useBigfoxSignedUrl(current?.storage_path ?? null);
+  const register = useRegisterBigfoxInvoiceDocument();
+  const confirmMutation = useConfirmBigfoxTriplicateReceipt();
+  const { role } = useRole();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [receivedDate, setReceivedDate] = useState(today());
+  const [receivedBy, setReceivedBy] = useState("");
+  const [confirmedQty, setConfirmedQty] = useState("");
+  const [verifiedDocument, setVerifiedDocument] = useState<string | null>(null);
+  const [notes, setNotes] = useState("");
+
+  useEffect(() => {
+    if (!receivedBy && role?.name) setReceivedBy(role.name);
+  }, [receivedBy, role?.name]);
+
+  const remaining = invoice.invoiced_qty - (receipt?.confirmed_qty ?? 0);
+  const sealVerified = !!current && verifiedDocument === current.id;
+  const needsUpload = !current || current.id === receipt?.document_id;
+  const locked = remaining <= 0 || invoice.status !== "active";
+  const canConfirm =
+    canManage &&
+    invoice.status === "active" &&
+    remaining > 0 &&
+    !needsUpload &&
+    !!current &&
+    sealVerified &&
+    receivedBy.trim().length > 0;
+
+  const handleUpload = async () => {
+    if (!file || !canManage) return;
+    setBusy(true);
+    try {
+      const uploaded = await uploadBigfoxInvoicePdf(branchId, orderId, "triplicate_sealed", file);
+      await register.mutateAsync({
+        invoiceId: invoice.id,
+        orderId,
+        documentType: "triplicate_sealed",
+        path: uploaded.path,
+        fileName: uploaded.fileName,
+        sha256: uploaded.sha256,
+        size: uploaded.size,
+      });
+      toast.success("Triplicate Invoice uploaded");
+      setFile(null);
+      if (fileRef.current) fileRef.current.value = "";
+    } catch (e) {
+      toast.error(errorMessage(e, "Upload failed"));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleConfirm = async () => {
+    if (!canManage || !current) return;
+    if (!sealVerified) {
+      toast.error("Verify the customer's company seal before confirming");
+      return;
+    }
+    if (!receivedBy.trim()) {
+      toast.error("Enter who received the returned triplicate");
+      return;
+    }
+    const qtyValue = Number(confirmedQty || remaining);
+    if (!Number.isInteger(qtyValue) || qtyValue <= 0 || qtyValue > remaining || needsUpload) {
+      toast.error("Check the sealed PDF and remaining quantity");
+      return;
+    }
+    try {
+      const idempotencyKey = current.id;
+      const result = await confirmMutation.mutateAsync({
+        invoiceId: invoice.id,
+        orderId,
+        documentId: current.id,
+        receivedDate,
+        receivedBy: receivedBy.trim(),
+        confirmedQty: qtyValue,
+        notes: notes.trim() || null,
+        idempotencyKey,
+      });
+      if (result?.idempotent) {
+        toast.message("Delivery already recorded");
+      } else {
+        toast.success("Delivery recorded · Stock unchanged");
+      }
+      setVerifiedDocument(null);
+      setConfirmedQty("");
+      setNotes("");
+    } catch (e) {
+      toast.error(errorMessage(e, "Could not confirm triplicate receipt"));
+    }
+  };
+
+  const handleView = () => {
+    if (!signed.data) {
+      toast.error("Preparing document link, try again in a moment");
+      return;
+    }
+    window.open(signed.data, "_blank", "noopener,noreferrer");
+  };
+
+  const handleDownload = async () => {
+    if (!current) return;
+    if (!signed.data) {
+      toast.error("Preparing document link, try again in a moment");
+      return;
+    }
+    try {
+      await downloadPdf(signed.data, current.file_name);
+    } catch (e) {
+      toast.error(errorMessage(e, "Download failed"));
+    }
+  };
+
+  return (
+    <Card className="glass h-full">
+      <CardHeader className="space-y-1 pb-3">
+        <div className="flex items-start justify-between gap-2">
+          <CardTitle className="flex items-center gap-2 text-sm">
+            <FileText className="h-4 w-4 text-primary" />
+            Triplicate Invoice
+          </CardTitle>
+          {current ? (
+            <Badge variant="outline" className="bg-success/10 text-success border-success/30">
+              Uploaded
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="bg-muted/40 text-muted-foreground border-border">
+              Not uploaded
+            </Badge>
+          )}
+        </div>
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          Upload the triplicate invoice bearing the customer's company seal. Manually verify the
+          seal to confirm delivery.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {current ? (
+          <div className="rounded-lg border border-border/60 bg-background/40 p-3 text-xs">
+            <div className="truncate font-medium text-foreground">{current.file_name}</div>
+            <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+              <span>{fileSize(current.size_bytes)}</span>
+              <span>{dateTime(current.uploaded_at)}</span>
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" onClick={handleView} disabled={signed.isLoading}>
+                <ExternalLink className="mr-1.5 h-3.5 w-3.5" />
+                View
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => void handleDownload()}>
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Download
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="rounded-lg border border-dashed border-border/60 bg-background/20 p-4 text-center text-xs text-muted-foreground">
+            No document uploaded.
+          </div>
+        )}
+
+        {canManage && !locked && (
+          <div className="space-y-2 border-t border-border/50 pt-3">
+            <Input
+              ref={fileRef}
+              type="file"
+              accept="application/pdf,.pdf"
+              disabled={busy}
+              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
+            />
+            <Button size="sm" onClick={() => void handleUpload()} disabled={!file || busy}>
+              {busy ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-1.5 h-4 w-4" />
+              )}
+              {current ? "Replace" : "Upload PDF"}
+            </Button>
+          </div>
+        )}
+
+        {receipt?.history?.map((entry) => (
+          <div
+            key={entry.id}
+            className="rounded-lg border border-success/30 bg-success/5 p-3 text-xs"
+          >
+            <div className="font-medium">
+              {entry.receipt_reference} · {qty(entry.confirmed_qty)} units received{" "}
+              {dateOnly(entry.received_date)}
+            </div>
+            <p>
+              Recorded {dateTime(entry.confirmed_at)} · {entry.received_by_name || "—"}
+            </p>
+            {entry.notes && <p>{entry.notes}</p>}
+          </div>
+        ))}
+        {canManage && !locked ? (
+          <div className="space-y-3 border-t border-border/50 pt-3">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              {remaining} pending · Verify company seal
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 min-[1480px]:grid-cols-3">
+              <div>
+                <Label htmlFor="triplicate-received-date">Received date</Label>
+                <Input
+                  id="triplicate-received-date"
+                  type="date"
+                  value={receivedDate}
+                  max={today()}
+                  onChange={(e) => setReceivedDate(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="triplicate-received-by">Received by</Label>
+                <Input
+                  id="triplicate-received-by"
+                  value={receivedBy}
+                  placeholder="Accounts team member"
+                  onChange={(e) => setReceivedBy(e.target.value)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="triplicate-confirmed-qty">Confirmed quantity</Label>
+                <Input
+                  id="triplicate-confirmed-qty"
+                  type="number"
+                  min="1"
+                  max={remaining}
+                  value={confirmedQty}
+                  placeholder={String(remaining)}
+                  onChange={(e) => setConfirmedQty(e.target.value)}
+                />
+              </div>
+            </div>
+            <div>
+              <Label htmlFor="triplicate-notes">Notes (optional)</Label>
+              <Textarea
+                id="triplicate-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+            <label className="flex items-start gap-2 rounded-lg border border-border/60 bg-background/40 p-3 text-xs">
+              <Checkbox
+                disabled={needsUpload}
+                checked={sealVerified}
+                onCheckedChange={(value) =>
+                  setVerifiedDocument(value === true ? (current?.id ?? null) : null)
+                }
+              />
+              <span>
+                I have manually verified the customer's company seal on the returned triplicate.
+                This confirms only the quantity received. Stock stays unchanged.
+              </span>
+            </label>
+            {needsUpload && (
+              <p className="text-[11px] text-muted-foreground">
+                Upload a new sealed triplicate PDF for this delivery.
+              </p>
+            )}
+            <Button
+              size="sm"
+              onClick={() => void handleConfirm()}
+              disabled={!canConfirm || confirmMutation.isPending}
+            >
+              {confirmMutation.isPending ? (
+                <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
+              ) : (
+                <PackageCheck className="mr-1.5 h-4 w-4" />
+              )}
+              Confirm Triplicate Receipt
+            </Button>
+          </div>
+        ) : !locked ? (
+          <p className="text-[11px] text-muted-foreground">
+            Accounts or a manager can confirm the sealed copy.
+          </p>
+        ) : null}
+
+        {versions.length > 1 && (
+          <div className="border-t border-border/50 pt-3">
+            <div className="text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+              Previous uploads
+            </div>
+            <ul className="mt-1.5 space-y-1 text-[11px] text-muted-foreground">
+              {versions.map((version) => (
+                <li key={version.id} className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="truncate">{version.file_name}</span>
                   <span className="shrink-0">{dateOnly(version.uploaded_at)}</span>
                 </li>
               ))}
@@ -329,11 +643,10 @@ export default function BigfoxInvoiceDetailPage() {
   const invoiceId = params.invoiceId ?? null;
   const navigate = useNavigate();
   const { role, loading: roleLoading } = useRole();
-  const { authoritativeBranchId, authoritativeLoading } = useBranch();
+  const { authoritativeBranchId, authoritativeLoading, branches } = useBranch();
 
-  const isAccounts = role?.role === "accounts";
-  const isManager = role?.role === "manager";
-  const canManage = isAccounts || isManager;
+  // Managers have view-only access to Sales Orders.
+  const canManage = role?.role === "accounts";
 
   const invoiceQuery = useBigfoxInvoice(invoiceId);
   const invoice = invoiceQuery.data ?? null;
@@ -347,24 +660,20 @@ export default function BigfoxInvoiceDetailPage() {
   const receipt = receiptQuery.data ?? null;
   const movesQuery = useBigfoxInvoiceStockMovements(invoiceId);
   const movements = movesQuery.data ?? [];
-  const auditQuery = useBigfoxSalesOrderAudit(invoice?.sales_order_id ?? orderId);
-  const audit = useMemo(() => auditQuery.data ?? [], [auditQuery.data]);
+  const netDeducted = movements.reduce((sum, m) => sum + m.previous_stock - m.new_stock, 0);
   const thresholdQuery = useBigfoxEwayThreshold();
   const threshold = thresholdQuery.data ?? 50000;
+  const productsQuery = useProducts();
+  const products = useMemo(() => productsQuery.data ?? [], [productsQuery.data]);
+  const productsById = useMemo(
+    () => new Map(products.map((product) => [product.id, product])),
+    [products],
+  );
+  const linesById = useMemo(() => new Map(lines.map((item) => [item.id, item])), [lines]);
 
-  const register = useRegisterBigfoxInvoiceDocument();
-  const confirmMutation = useConfirmBigfoxTriplicateReceipt();
   const cancelMutation = useCancelBigfoxInvoice();
   const updateMutation = useUpdateBigfoxInvoice();
 
-  const [sealedFile, setSealedFile] = useState<File | null>(null);
-  const [sealedBusy, setSealedBusy] = useState(false);
-  const sealedRef = useRef<HTMLInputElement>(null);
-  const [receivedDate, setReceivedDate] = useState(today());
-  const [receivedBy, setReceivedBy] = useState("");
-  const [confirmedQty, setConfirmedQty] = useState("");
-  const [sealVerified, setSealVerified] = useState(false);
-  const [receiptNotes, setReceiptNotes] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const [cancelReason, setCancelReason] = useState("");
   const [editOpen, setEditOpen] = useState(false);
@@ -373,7 +682,6 @@ export default function BigfoxInvoiceDetailPage() {
     invoiceDate: "",
     qty: "",
     unitPrice: "",
-    taxRate: "",
     notes: "",
   });
 
@@ -383,30 +691,35 @@ export default function BigfoxInvoiceDetailPage() {
   );
 
   const productName = useMemo(() => {
+    if (invoice) return invoiceLineLabel(invoice, linesById, productsById);
     if (!line) return "—";
-    return line.unmatched_name || line.unmatched_code || line.product_id || "—";
-  }, [line]);
+    const product = line.product_id ? productsById.get(line.product_id) : undefined;
+    if (product) return `${product.name}${product.code ? ` (${product.code})` : ""}`;
+    return line.unmatched_name || line.unmatched_code || "—";
+  }, [invoice, linesById, productsById, line]);
 
-  // Default "Received By" to the signed-in accounts user, but keep it editable.
-  useEffect(() => {
-    if (!receivedBy && role?.name) setReceivedBy(role.name);
-  }, [role?.name, receivedBy]);
+  const branchName = useMemo(() => {
+    const branchId = invoice?.branch_id ?? order?.branch_id ?? authoritativeBranchId;
+    if (!branchId) return "—";
+    return branches.find((branch) => branch.id === branchId)?.name ?? "—";
+  }, [branches, invoice?.branch_id, order?.branch_id, authoritativeBranchId]);
 
-  const sealedDoc = currentDocument(documents, "triplicate_sealed");
-  const initialTriplicate = currentDocument(documents, "triplicate");
   const eway = invoice ? ewayState(invoice, documents, threshold) : "not_required";
   const locked = !!receipt;
+  const invoiceDocumentTypes = INVOICE_DOCUMENT_TYPES.filter(
+    (type) =>
+      type !== "triplicate_sealed" &&
+      type !== "duplicate" &&
+      (type !== "eway_bill" || eway !== "not_required"),
+  );
 
-  const invoiceAudit = useMemo(() => {
-    if (!invoice) return [];
-    return audit.filter(
-      (event) =>
-        event.entity_id === invoice.id ||
-        (event.metadata && event.metadata.invoice_number === invoice.invoice_number),
-    );
-  }, [audit, invoice]);
-
-  if (roleLoading || authoritativeLoading || invoiceQuery.isLoading || orderQuery.isLoading) {
+  if (
+    roleLoading ||
+    authoritativeLoading ||
+    invoiceQuery.isLoading ||
+    orderQuery.isLoading ||
+    productsQuery.isLoading
+  ) {
     return (
       <AppShell>
         <div className="flex min-h-[50vh] items-center justify-center">
@@ -510,89 +823,8 @@ export default function BigfoxInvoiceDetailPage() {
     );
   }
 
-  const canConfirmReceipt =
-    canManage &&
-    invoice.status === "active" &&
-    !receipt &&
-    !!sealedDoc &&
-    sealVerified &&
-    receivedBy.trim().length > 0;
-
-  const handleUploadSealed = async () => {
-    if (!sealedFile) return;
-    setSealedBusy(true);
-    try {
-      const uploaded = await uploadBigfoxInvoicePdf(
-        order.branch_id,
-        order.id,
-        "triplicate_sealed",
-        sealedFile,
-      );
-      await register.mutateAsync({
-        invoiceId: invoice.id,
-        orderId: order.id,
-        documentType: "triplicate_sealed",
-        path: uploaded.path,
-        fileName: uploaded.fileName,
-        sha256: uploaded.sha256,
-        size: uploaded.size,
-      });
-      toast.success("Customer-sealed triplicate uploaded");
-      setSealedFile(null);
-      if (sealedRef.current) sealedRef.current.value = "";
-    } catch (e) {
-      toast.error(errorMessage(e, "Upload failed"));
-    } finally {
-      setSealedBusy(false);
-    }
-  };
-
-  const handleConfirmReceipt = async () => {
-    if (!sealedDoc) {
-      toast.error("Upload the customer-sealed triplicate first");
-      return;
-    }
-    if (!sealVerified) {
-      toast.error("Verify the customer's company seal before confirming");
-      return;
-    }
-    if (!receivedBy.trim()) {
-      toast.error("Enter who received the returned triplicate");
-      return;
-    }
-    const qtyValue = Number(confirmedQty || invoice.invoiced_qty);
-    if (!qtyValue || qtyValue <= 0) {
-      toast.error("Confirmed quantity must be greater than 0");
-      return;
-    }
-    try {
-      const idempotencyKey =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const result = await confirmMutation.mutateAsync({
-        invoiceId: invoice.id,
-        orderId: order.id,
-        documentId: sealedDoc.id,
-        receivedDate,
-        receivedBy: receivedBy.trim(),
-        confirmedQty: qtyValue,
-        notes: receiptNotes.trim() || null,
-        idempotencyKey,
-      });
-      if (result?.idempotent) {
-        toast.message("Triplicate receipt was already confirmed — stock was not deducted again");
-      } else {
-        toast.success(
-          `Triplicate confirmed. Stock ${qty(result?.previous_stock)} → ${qty(result?.new_stock)}`,
-        );
-      }
-    } catch (e) {
-      toast.error(errorMessage(e, "Could not confirm triplicate receipt"));
-    }
-  };
-
   const handleCancel = async () => {
+    if (!canManage) return;
     if (!cancelReason.trim()) {
       toast.error("A cancellation reason is required");
       return;
@@ -612,18 +844,19 @@ export default function BigfoxInvoiceDetailPage() {
   };
 
   const openEdit = () => {
+    if (!canManage) return;
     setEdit({
       invoiceNumber: invoice.invoice_number,
       invoiceDate: invoice.invoice_date,
       qty: String(invoice.invoiced_qty),
       unitPrice: String(invoice.unit_price),
-      taxRate: String(invoice.tax_rate),
       notes: invoice.notes ?? "",
     });
     setEditOpen(true);
   };
 
   const handleUpdate = async () => {
+    if (!canManage) return;
     try {
       await updateMutation.mutateAsync({
         invoiceId: invoice.id,
@@ -632,7 +865,7 @@ export default function BigfoxInvoiceDetailPage() {
         invoiceDate: edit.invoiceDate,
         qty: Number(edit.qty),
         unitPrice: Number(edit.unitPrice),
-        taxRate: Number(edit.taxRate),
+        taxRate: 0,
         notes: edit.notes.trim() || null,
       });
       toast.success("Invoice updated");
@@ -726,9 +959,6 @@ export default function BigfoxInvoiceDetailPage() {
               <div className="font-medium">Invoice cancelled</div>
               <div className="text-muted-foreground">
                 {invoice.cancel_reason || "No reason recorded"} · {dateTime(invoice.cancelled_at)}
-                {receipt
-                  ? " · Stock already deducted by the confirmed triplicate receipt is NOT reversed automatically."
-                  : ""}
               </div>
             </CardContent>
           </Card>
@@ -759,11 +989,10 @@ export default function BigfoxInvoiceDetailPage() {
                 <Field label="Invoice date">{dateOnly(invoice.invoice_date)}</Field>
                 <Field label="Invoice quantity">{qty(invoice.invoiced_qty)}</Field>
                 <Field label="Unit price">{inr(invoice.unit_price)}</Field>
-                <Field label="Tax rate">{Number(invoice.tax_rate)}%</Field>
                 <Field label="Branch">
                   <span className="inline-flex items-center gap-1.5">
                     <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
-                    {invoice.branch_id === order.branch_id ? "Order branch" : invoice.branch_id}
+                    {branchName}
                   </span>
                 </Field>
               </div>
@@ -799,12 +1028,6 @@ export default function BigfoxInvoiceDetailPage() {
                   </p>
                 </div>
               )}
-
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                <span>Created {dateTime(invoice.created_at)}</span>
-                <span>Updated {dateTime(invoice.updated_at)}</span>
-                <span className="font-mono">By {shortId(invoice.created_by)}</span>
-              </div>
             </CardContent>
           </Card>
 
@@ -816,32 +1039,60 @@ export default function BigfoxInvoiceDetailPage() {
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-3">
-              <div className="rounded-lg border border-border/60 bg-background/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">E-Way Bill</span>
-                  <Badge variant="outline" className={ewayClass(eway)}>
-                    {ewayLabel(eway)}
-                  </Badge>
-                </div>
-                <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  Threshold {inr(threshold)}. Invoice amount {inr(invoice.total_amount)}.
-                  {eway === "required"
-                    ? " Dispatch confirmation must stay blocked until the E-Way Bill PDF is uploaded."
-                    : ""}
-                </p>
+              <div className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-background/40 p-3 text-xs">
+                <span className="text-muted-foreground">Invoice stock</span>
+                {movesQuery.isLoading ? (
+                  "Checking…"
+                ) : movesQuery.error ? (
+                  "Unavailable"
+                ) : invoice.status === "cancelled" && netDeducted === 0 ? (
+                  movements.length ? (
+                    "Restored"
+                  ) : (
+                    "No deduction"
+                  )
+                ) : netDeducted === invoice.invoiced_qty && invoice.status === "active" ? (
+                  <span className="font-medium text-success">
+                    {qty(netDeducted)} units deducted
+                  </span>
+                ) : (
+                  <span className="font-medium text-warning">
+                    Review required · {qty(netDeducted)} deducted
+                  </span>
+                )}
               </div>
+              {eway !== "not_required" && (
+                <div className="rounded-lg border border-border/60 bg-background/40 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-muted-foreground">E-Way Bill</span>
+                    <Badge variant="outline" className={ewayClass(eway)}>
+                      {ewayLabel(eway)}
+                    </Badge>
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    Threshold {inr(threshold)}. Invoice amount {inr(invoice.total_amount)}.
+                    {eway === "required"
+                      ? " Dispatch confirmation must stay blocked until the E-Way Bill PDF is uploaded."
+                      : ""}
+                  </p>
+                </div>
+              )}
 
               <div className="rounded-lg border border-border/60 bg-background/40 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-muted-foreground">Triplicate receipt</span>
                   <Badge variant="outline" className={triplicateClass(invoice, receipt)}>
-                    {receipt ? "Received" : "Pending"}
+                    {receipt
+                      ? receipt.confirmed_qty < invoice.invoiced_qty
+                        ? "Partial"
+                        : "Received"
+                      : "Pending"}
                   </Badge>
                 </div>
                 <p className="mt-1.5 text-[11px] text-muted-foreground">
                   {receipt
                     ? `Received ${dateOnly(receipt.received_date)} · ${qty(receipt.confirmed_qty)} units confirmed.`
-                    : "Stock is deducted only after the sealed triplicate is confirmed."}
+                    : "Confirm the sealed copy to record delivery. Stock stays unchanged."}
                 </p>
               </div>
 
@@ -853,8 +1104,8 @@ export default function BigfoxInvoiceDetailPage() {
                   </Badge>
                 </div>
                 <p className="mt-1.5 text-[11px] text-muted-foreground">
-                  Delivery is confirmed from the customer-sealed triplicate quantity, not from
-                  invoice creation or PDF upload.
+                  Confirm each sealed triplicate to record the quantity delivered. Any balance stays
+                  pending.
                 </p>
               </div>
 
@@ -862,7 +1113,7 @@ export default function BigfoxInvoiceDetailPage() {
                 <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-xs">
                   <div className="font-medium text-success">{receipt.receipt_reference}</div>
                   <div className="mt-1 text-muted-foreground">
-                    Confirmed by {shortId(receipt.confirmed_by)} · {dateTime(receipt.confirmed_at)}
+                    Confirmed {dateTime(receipt.confirmed_at)}
                   </div>
                 </div>
               )}
@@ -875,194 +1126,36 @@ export default function BigfoxInvoiceDetailPage() {
             <FileText className="h-4 w-4 text-primary" />
             Invoice Documents
           </h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {INVOICE_DOCUMENT_TYPES.filter((type) => type !== "triplicate_sealed").map((type) => (
-              <DocumentCard
-                key={type}
-                invoiceId={invoice.id}
-                orderId={order.id}
-                branchId={order.branch_id}
-                type={type}
-                documents={documents}
-                canManage={canManage}
-                locked={locked}
-                required={type === "eway_bill" && eway === "required"}
-              />
-            ))}
+          <div className="grid gap-4 min-[960px]:grid-cols-2">
+            {invoiceDocumentTypes.map((type) =>
+              type === "triplicate" ? (
+                <TriplicateInvoiceCard
+                  key={`${invoice.id}-${receipt?.id}-${invoice.invoiced_qty}`}
+                  invoice={invoice}
+                  orderId={order.id}
+                  branchId={order.branch_id}
+                  documents={documents}
+                  canManage={canManage}
+                  receipt={receipt}
+                />
+              ) : (
+                <DocumentCard
+                  key={type}
+                  invoiceId={invoice.id}
+                  orderId={order.id}
+                  branchId={order.branch_id}
+                  type={type}
+                  documents={documents}
+                  canManage={canManage}
+                  locked={locked}
+                  required={type === "eway_bill" && eway === "required"}
+                />
+              ),
+            )}
           </div>
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-2">
-          <Card className="glass h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                Customer-Sealed Triplicate Receipt
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="rounded-lg border border-border/60 bg-background/40 p-3">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs text-muted-foreground">Current status</span>
-                  <Badge variant="outline" className={triplicateClass(invoice, receipt)}>
-                    {triplicateLabel(invoice, receipt)}
-                  </Badge>
-                </div>
-                {initialTriplicate ? (
-                  <p className="mt-2 text-[11px] text-muted-foreground">
-                    Initial triplicate v{initialTriplicate.version} is preserved as the original
-                    upload.
-                  </p>
-                ) : (
-                  <p className="mt-2 text-[11px] text-warning">
-                    Upload the initial Triplicate Invoice before recording the returned sealed copy.
-                  </p>
-                )}
-              </div>
-
-              {receipt ? (
-                <div className="space-y-2 rounded-lg border border-success/30 bg-success/5 p-3 text-xs">
-                  <div className="flex items-center gap-2 font-medium text-success">
-                    <CheckCircle2 className="h-4 w-4" />
-                    Triplicate Received – Delivery Confirmed
-                  </div>
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    <Field label="Receipt reference">{receipt.receipt_reference}</Field>
-                    <Field label="Received date">{dateOnly(receipt.received_date)}</Field>
-                    <Field label="Received by">{receipt.received_by_name || "—"}</Field>
-                    <Field label="Confirmed quantity">{qty(receipt.confirmed_qty)}</Field>
-                    <Field label="Confirmed at">{dateTime(receipt.confirmed_at)}</Field>
-                    <Field label="Confirmed by">
-                      <span className="font-mono">{shortId(receipt.confirmed_by)}</span>
-                    </Field>
-                    <Field label="Invoice">{invoice.invoice_number}</Field>
-                  </div>
-                  {receipt.notes && <p className="text-muted-foreground">Notes: {receipt.notes}</p>}
-                  <p className="text-[11px] text-muted-foreground">
-                    Re-confirmation is idempotent; stock will not be deducted twice.
-                  </p>
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-2">
-                    <Label htmlFor="sealed-file">Returned customer-sealed triplicate PDF</Label>
-                    <Input
-                      id="sealed-file"
-                      ref={sealedRef}
-                      type="file"
-                      accept="application/pdf,.pdf"
-                      disabled={!canManage || sealedBusy || invoice.status !== "active"}
-                      onChange={(e) => setSealedFile(e.target.files?.[0] ?? null)}
-                    />
-                    {sealedDoc ? (
-                      <p className="text-[11px] text-success">
-                        Uploaded v{sealedDoc.version} · {sealedDoc.file_name}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] text-muted-foreground">
-                        This is a separate version from the initial triplicate and is never
-                        overwritten.
-                      </p>
-                    )}
-                    {canManage && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void handleUploadSealed()}
-                        disabled={!sealedFile || sealedBusy || invoice.status !== "active"}
-                      >
-                        {sealedBusy ? (
-                          <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                        ) : (
-                          <Upload className="mr-1.5 h-4 w-4" />
-                        )}
-                        {sealedDoc ? "Upload new sealed version" : "Upload sealed triplicate"}
-                      </Button>
-                    )}
-                  </div>
-
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <div>
-                      <Label htmlFor="received-date">Triplicate received date</Label>
-                      <Input
-                        id="received-date"
-                        type="date"
-                        value={receivedDate}
-                        max={today()}
-                        onChange={(e) => setReceivedDate(e.target.value)}
-                        disabled={!canManage || invoice.status !== "active"}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="received-by">Received by</Label>
-                      <Input
-                        id="received-by"
-                        value={receivedBy}
-                        placeholder="Accounts team member"
-                        onChange={(e) => setReceivedBy(e.target.value)}
-                        disabled={!canManage || invoice.status !== "active"}
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="confirmed-qty">Confirmed quantity</Label>
-                      <Input
-                        id="confirmed-qty"
-                        type="number"
-                        min="1"
-                        max={invoice.invoiced_qty}
-                        placeholder={String(invoice.invoiced_qty)}
-                        value={confirmedQty}
-                        onChange={(e) => setConfirmedQty(e.target.value)}
-                        disabled={!canManage || invoice.status !== "active"}
-                      />
-                    </div>
-                  </div>
-
-                  <div>
-                    <Label htmlFor="receipt-notes">Notes (optional)</Label>
-                    <Textarea
-                      id="receipt-notes"
-                      value={receiptNotes}
-                      onChange={(e) => setReceiptNotes(e.target.value)}
-                      disabled={!canManage || invoice.status !== "active"}
-                    />
-                  </div>
-
-                  <label className="flex items-start gap-2 rounded-lg border border-border/60 bg-background/40 p-3 text-xs">
-                    <Checkbox
-                      checked={sealVerified}
-                      onCheckedChange={(value) => setSealVerified(value === true)}
-                      disabled={!canManage || invoice.status !== "active"}
-                    />
-                    <span>
-                      I have manually verified the customer's company seal on the returned
-                      triplicate. Confirming will deduct{" "}
-                      {qty(Number(confirmedQty || invoice.invoiced_qty))} units from stock.
-                    </span>
-                  </label>
-
-                  <Button
-                    onClick={() => void handleConfirmReceipt()}
-                    disabled={!canConfirmReceipt || confirmMutation.isPending}
-                  >
-                    {confirmMutation.isPending ? (
-                      <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
-                    ) : (
-                      <PackageCheck className="mr-1.5 h-4 w-4" />
-                    )}
-                    Confirm Triplicate Receipt
-                  </Button>
-
-                  {!canManage && (
-                    <p className="text-[11px] text-muted-foreground">
-                      Only an Accounts Team member or Manager can confirm receipt.
-                    </p>
-                  )}
-                </>
-              )}
-            </CardContent>
-          </Card>
-
+        <div>
           <Card className="glass h-full">
             <CardHeader className="pb-3">
               <CardTitle className="flex items-center gap-2 text-base">
@@ -1075,10 +1168,13 @@ export default function BigfoxInvoiceDetailPage() {
                 <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" /> Loading movements…
                 </div>
+              ) : movesQuery.error ? (
+                <p>Could not load stock movements.</p>
               ) : movements.length === 0 ? (
                 <p className="py-2 text-sm text-muted-foreground">
-                  No stock movement. Stock is deducted only when the customer-sealed triplicate is
-                  confirmed.
+                  {invoice.status === "active"
+                    ? "No stock movement recorded. Review this historical invoice before confirmation."
+                    : "No stock movement recorded."}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -1087,11 +1183,11 @@ export default function BigfoxInvoiceDetailPage() {
                       <tr className="border-b border-border/60 text-muted-foreground">
                         <th className="px-2 py-2 text-left font-medium">Product</th>
                         <th className="px-2 py-2 text-right font-medium">Previous</th>
-                        <th className="px-2 py-2 text-right font-medium">Deducted</th>
+                        <th className="px-2 py-2 text-right font-medium">Change</th>
                         <th className="px-2 py-2 text-right font-medium">New</th>
-                        <th className="px-2 py-2 text-left font-medium">Receipt</th>
+                        <th className="px-2 py-2 text-left font-medium">Reason</th>
                         <th className="px-2 py-2 text-left font-medium">Date</th>
-                        <th className="px-2 py-2 text-left font-medium">Confirmed By</th>
+                        <th className="px-2 py-2 text-left font-medium">Movement ID</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1101,21 +1197,22 @@ export default function BigfoxInvoiceDetailPage() {
                           <td className="px-2 py-2 text-right font-mono tabular-nums">
                             {qty(movement.previous_stock)}
                           </td>
-                          <td className="px-2 py-2 text-right font-mono tabular-nums text-destructive">
-                            −{qty(movement.deducted_qty)}
+                          <td className="px-2 py-2 text-right font-mono tabular-nums ">
+                            {movement.new_stock > movement.previous_stock ? "+" : "−"}
+                            {qty(movement.deducted_qty)}
                           </td>
                           <td className="px-2 py-2 text-right font-mono tabular-nums text-primary">
                             {qty(movement.new_stock)}
                           </td>
                           <td className="px-2 py-2 font-mono text-[11px]">
-                            {movement.triplicate_receipt_reference}
+                            {movement.triplicate_receipt_reference ??
+                              movement.movement_kind?.replaceAll("_", " ") ??
+                              "Invoice"}
                           </td>
                           <td className="px-2 py-2 text-muted-foreground">
                             {dateTime(movement.transaction_date)}
                           </td>
-                          <td className="px-2 py-2">
-                            {receipt?.received_by_name || shortId(movement.confirmed_by)}
-                          </td>
+                          <td className="px-2 py-2">{movement.movement_id}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1125,88 +1222,6 @@ export default function BigfoxInvoiceDetailPage() {
             </CardContent>
           </Card>
         </div>
-
-        <div className="grid gap-4 xl:grid-cols-2">
-          <DocumentCard
-            invoiceId={invoice.id}
-            orderId={order.id}
-            branchId={order.branch_id}
-            type="triplicate_sealed"
-            documents={documents}
-            canManage={canManage}
-            locked={false}
-          />
-
-          <Card className="glass h-full">
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <History className="h-4 w-4 text-primary" />
-                Invoice Audit History
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {invoiceAudit.length === 0 ? (
-                <p className="py-2 text-sm text-muted-foreground">No invoice audit events yet.</p>
-              ) : (
-                <ol className="relative ml-1 space-y-4 border-l border-border/60 pl-4">
-                  {invoiceAudit.map((event) => (
-                    <li key={event.id} className="relative">
-                      <span className="absolute -left-[21px] top-1.5 h-2 w-2 rounded-full bg-primary shadow-[0_0_8px_hsl(var(--primary)/0.6)]" />
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-sm font-medium capitalize">
-                          {event.action.replace(/_/g, " ")}
-                        </span>
-                        <span className="text-[11px] text-muted-foreground">
-                          {dateTime(event.created_at)}
-                        </span>
-                      </div>
-                      {event.reason && (
-                        <p className="mt-0.5 text-xs text-muted-foreground">
-                          Reason: {event.reason}
-                        </p>
-                      )}
-                      {event.metadata && (
-                        <p className="mt-0.5 break-all font-mono text-[10px] text-muted-foreground/80">
-                          {Object.entries(event.metadata)
-                            .map(([key, value]) => `${key}=${String(value)}`)
-                            .join(" · ")}
-                        </p>
-                      )}
-                      {event.actor_id && (
-                        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground/80">
-                          Actor {shortId(event.actor_id)}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-
-        <Card className="glass">
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarDays className="h-4 w-4 text-primary" />
-              Invoice Metadata
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <Field label="Invoice ID">
-              <span className="font-mono text-xs">{shortId(invoice.id)}</span>
-            </Field>
-            <Field label="Invoice link">
-              <span className="font-mono text-xs">{shortId(invoice.invoice_link_id)}</span>
-            </Field>
-            <Field label="Line">{line?.line_no ?? "—"}</Field>
-            <Field label="Documents">{documents.length}</Field>
-            <Field label="Current E-Way">
-              {currentDocument(documents, "eway_bill")?.file_name || "—"}
-            </Field>
-            <Field label="Stock deducted">{receipt ? "Yes" : "No"}</Field>
-          </CardContent>
-        </Card>
       </div>
 
       <Dialog open={cancelOpen} onOpenChange={setCancelOpen}>
@@ -1216,14 +1231,13 @@ export default function BigfoxInvoiceDetailPage() {
             <DialogDescription>
               {locked
                 ? "This invoice has a confirmed triplicate receipt and deducted stock. It cannot be cancelled here."
-                : "This releases the invoiced quantity back to the Sales Order. Audit history is preserved."}
+                : "This releases the sales order quantity and restores any stock deducted for this invoice."}
             </DialogDescription>
           </DialogHeader>
           {locked ? (
             <div className="rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-muted-foreground">
               <Lock className="mb-1 h-4 w-4 text-warning" />
-              Cancelling would silently reverse a confirmed stock movement. Use the separately
-              authorized stock adjustment workflow instead.
+              Use the authorized stock adjustment process for any physical returns.
             </div>
           ) : (
             <Textarea
@@ -1252,7 +1266,7 @@ export default function BigfoxInvoiceDetailPage() {
           <DialogHeader>
             <DialogTitle>Edit invoice {invoice.invoice_number}</DialogTitle>
             <DialogDescription>
-              Invoice editing is locked once the customer-sealed triplicate is confirmed.
+              Saving a quantity change immediately adjusts stock by the difference.
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -1286,15 +1300,6 @@ export default function BigfoxInvoiceDetailPage() {
                 step="0.01"
                 value={edit.unitPrice}
                 onChange={(e) => setEdit({ ...edit, unitPrice: e.target.value })}
-              />
-            </div>
-            <div>
-              <Label>Tax rate %</Label>
-              <Input
-                type="number"
-                step="0.01"
-                value={edit.taxRate}
-                onChange={(e) => setEdit({ ...edit, taxRate: e.target.value })}
               />
             </div>
             <div className="sm:col-span-2">

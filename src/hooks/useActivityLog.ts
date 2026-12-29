@@ -1,6 +1,10 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useBranch } from "./useBranch";
+
+// The generated activity_logs type omits user_role.
+const activityDb = supabase as unknown as SupabaseClient;
 
 export type ActivityLog = {
   id: string;
@@ -11,7 +15,7 @@ export type ActivityLog = {
   user_id: string | null;
   user_name: string | null;
   user_role: string | null;
-  metadata: Record<string, any>;
+  metadata: Record<string, unknown>;
   created_at: string;
 };
 
@@ -25,7 +29,7 @@ export const useActivityLogs = (
     queryKey: ["activity_logs", branchId, limit, allBranches ? "all" : "branch"],
     enabled: allBranches || !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      let q = activityDb
         .from("activity_logs")
         .select("*")
         .order("created_at", { ascending: false })
@@ -48,20 +52,19 @@ export const useCreateActivityLog = () => {
       action: string;
       description: string;
       user_name?: string;
-      metadata?: Record<string, any>;
+      metadata?: Record<string, unknown>;
     }) => {
       const user = (await supabase.auth.getUser()).data.user;
-      let userRole = user?.user_metadata?.role as string | undefined;
-      if (!userRole && user?.id) {
-        const { data: appUser } = await (supabase as any)
-          .from("users")
-          .select("role")
-          .eq("id", user.id)
-          .maybeSingle();
-        userRole = appUser?.role ?? null;
-      }
-      const { error } = await (supabase as any).from("activity_logs").insert({
-        branch_id: input.branch_id ?? null,
+      if (!user) throw new Error("Authentication required");
+      const { data: appUser, error: lookupError } = await supabase
+        .from("users")
+        .select("role,branch_id")
+        .eq("id", user.id)
+        .single();
+      if (lookupError || !appUser) throw new Error("Could not verify activity author");
+      const userRole = appUser.role;
+      const { error } = await activityDb.from("activity_logs").insert({
+        branch_id: input.branch_id ?? appUser.branch_id,
         product_id: input.product_id ?? null,
         action: input.action,
         description: input.description,
@@ -69,7 +72,7 @@ export const useCreateActivityLog = () => {
         user_name: input.user_name ?? user?.email?.split("@")[0] ?? "Unknown",
         user_role: userRole ?? null,
         metadata: input.metadata ?? {},
-      } as any);
+      });
       if (error) throw error;
     },
     onSuccess: () => {

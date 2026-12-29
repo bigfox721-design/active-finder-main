@@ -992,7 +992,7 @@ function QAPendingBatches() {
                 <div className="text-xs font-medium text-blue-700 mb-2">
                   Reinspection Rework — {b.product?.name} ({b.batch_number})
                 </div>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <Label className="text-xs">Rework Again Qty</Label>
                     <Input
@@ -1908,7 +1908,7 @@ export default function QualityChecksPage() {
                     {filteredSubProducts.map((sp) => (
                       <div key={sp.id} className="p-3 bg-background rounded border space-y-2">
                         <p className="text-sm font-medium">{sp.name}</p>
-                        <div className="grid grid-cols-4 gap-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                           <div>
                             <Label className="text-xs">Total</Label>
                             <Input

@@ -197,7 +197,13 @@ export default function Settings() {
         );
       }
     } catch (e: any) {
-      toast.error(e?.message ?? "Failed to clear data");
+      const stage = e?.stage ? ` [stage: ${e.stage}]` : "";
+      const details = e?.details ? ` — ${e.details}` : "";
+      const code = e?.code ? ` (${e.code})` : "";
+      toast.error(`${e?.message ?? "Failed to clear data"}${stage}${code}${details}`);
+      if (e?.releaseError) {
+        console.error("[ClearAllData] release also failed:", e.releaseError);
+      }
     } finally {
       setClearing(false);
       fetchPreflight().then((r) => setPreflight(r)).catch(() => {});
@@ -497,16 +503,18 @@ export default function Settings() {
           Existing notification messages are deleted.
         </p>
 
-        {preflight?.counts && (
+        {preflight?.preflight?.counts && (
           <div className="mb-4 rounded-lg border p-3 text-xs">
             <p className="font-semibold mb-2">Pre-reset counts</p>
             <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
-              {Object.entries(preflight.counts).map(([k, v]) => (
-                <div key={k} className="flex justify-between gap-2">
-                  <span className="truncate">{k}</span>
-                  <span className="font-mono">{String(v)}</span>
-                </div>
-              ))}
+              {Object.entries(preflight.preflight.counts)
+                .filter(([, v]) => v === null || typeof v === "number")
+                .map(([k, v]) => (
+                  <div key={k} className="flex justify-between gap-2">
+                    <span className="truncate">{k}</span>
+                    <span className="font-mono">{v === null ? "not installed" : String(v)}</span>
+                  </div>
+                ))}
             </div>
             {preflight?.storageCounts && (
               <div className="mt-2">

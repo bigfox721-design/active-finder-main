@@ -5,7 +5,7 @@ import GoodsReceipt from "@/pages/GoodsReceipt";
 export const Route = createFileRoute("/goods-receipt")({
   head: () => ({ meta: [{ title: "Goods Receipt — Branch Keeper" }] }),
   component: () => (
-    <ProtectedRoute roles={["purchase", "manager"]}>
+    <ProtectedRoute roles={["manager"]}>
       <GoodsReceipt />
     </ProtectedRoute>
   ),

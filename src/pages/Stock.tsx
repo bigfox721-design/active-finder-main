@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react";
+import { LOW_STOCK_THRESHOLD } from "@/lib/purchase-workflow";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
@@ -21,7 +22,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
-import { useAccessories, useAccessoryInventory } from "@/hooks/useInventory";
+import { useProducts, useEntries } from "@/hooks/useProduction";
+import { useInventory, useAccessories, useAccessoryInventory } from "@/hooks/useInventory";
 import { useBranch } from "@/hooks/useBranch";
 import { useRole } from "@/hooks/useRole";
 import { todayISO } from "@/lib/format";
@@ -43,11 +45,7 @@ import {
 import { toast } from "sonner";
 import * as XLSX from "xlsx";
 
-type ApprovedProductStock = {
-  product_id: string;
-  quantity: number;
-  product?: { name: string } | null;
-};
+type SubProduct = { id: string; product_id: string; name: string; code: string | null };
 type RawMaterial = { id: string; name: string; unit: string | null };
 type RawMaterialStock = {
   id: string;
@@ -66,6 +64,8 @@ const HIDDEN_STOCK_HISTORY_LOG_IDS = new Set([
 export default function StockPage() {
   const { branchId, branches } = useBranch();
   const { role } = useRole();
+  const { data: products = [] } = useProducts();
+  const { data: inventory = [] } = useInventory();
   const { data: accessories = [] } = useAccessories();
   const { data: accessoryInv = [] } = useAccessoryInventory();
   const qc = useQueryClient();
@@ -75,21 +75,14 @@ export default function StockPage() {
   const [addQuantity, setAddQuantity] = useState("");
   const [addType, setAddType] = useState<"add" | "deduct">("add");
 
-  // Product stock is sourced from QA-approved batches, not from the inventory
-  // row that is written when production is completed and still awaiting QC.
-  const { data: approvedProductStock = [] } = useQuery({
-    queryKey: ["approved_stock_summary", branchId],
-    enabled: !!branchId,
+  const { data: subProducts = [] } = useQuery({
+    queryKey: ["sub_products", "stock"],
     queryFn: async () => {
-      // approved_stock is a migration-backed table missing from generated client types.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data, error } = await (supabase as any)
-        .from("approved_stock")
-        .select("product_id, quantity, product:products!inner(name)")
-        .eq("branch_id", branchId!)
-        .gt("quantity", 0);
+        .from("sub_products")
+        .select("id, product_id, name, code");
       if (error) throw error;
-      return (data ?? []) as ApprovedProductStock[];
+      return data as SubProduct[];
     },
   });
 
@@ -149,11 +142,10 @@ export default function StockPage() {
     },
   });
 
-  const [tab, setTab] = useState<"products" | "raw_materials" | "history" | "rejected">("products");
+  const [tab, setTab] = useState<"products" | "raw_materials" | "history">("products");
   const [historyDate, setHistoryDate] = useState(todayISO());
   const [rawMaterialSearch, setRawMaterialSearch] = useState("");
   const [productSearch, setProductSearch] = useState("");
-  const LOW_STOCK_THRESHOLD = 10;
   const branchName = branches.find((b) => b.id === branchId)?.name ?? "Current Branch";
 
   const { data: stockHistory = [] } = useQuery({
@@ -172,21 +164,6 @@ export default function StockPage() {
       // UI-only hide list for specific stock history log IDs (display-only;
       // no database records are modified).
       return (data ?? []).filter((l: any) => !HIDDEN_STOCK_HISTORY_LOG_IDS.has(l.id));
-    },
-  });
-
-  // Rejected stock from batch-based QA system
-  const { data: rejectedStock = [] } = useQuery({
-    queryKey: ["rejected_stock_stock", branchId],
-    enabled: !!branchId && tab === "rejected",
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("rejected_stock_view")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
     },
   });
 
@@ -229,23 +206,17 @@ export default function StockPage() {
   }, [stockHistory]);
 
   const productRows = useMemo(() => {
-    const grouped = new Map<string, { name: string; stock: number }>();
-    approvedProductStock.forEach((row) => {
-      const existing = grouped.get(row.product_id);
-      if (existing) {
-        existing.stock += row.quantity;
-      } else {
-        grouped.set(row.product_id, {
-          name: row.product?.name ?? row.product_id,
-          stock: row.quantity,
-        });
-      }
-    });
-
-    return Array.from(grouped.entries())
-      .map(([product_id, stock]) => ({ product_id, ...stock }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [approvedProductStock]);
+    return inventory
+      .filter((i) => i.quantity > 0)
+      .map((i) => {
+        const product = products.find((p) => p.id === i.product_id);
+        const sub = subProducts.find((s) => s.id === i.product_id);
+        const name = sub
+          ? `${product?.name ?? ""} — ${sub.name}`
+          : (product?.name ?? i.product_name ?? "—");
+        return { name, stock: i.quantity };
+      });
+  }, [inventory, products, subProducts]);
 
   const rawMaterialRows = useMemo(() => {
     return rawMaterialStock.map((r) => ({
@@ -433,22 +404,6 @@ export default function StockPage() {
           <History className="h-4 w-4" />
           Stock History
         </button>
-        <button
-          onClick={() => setTab("rejected")}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
-            tab === "rejected"
-              ? "bg-primary text-primary-foreground"
-              : "bg-secondary/60 text-muted-foreground hover:text-foreground"
-          }`}
-        >
-          <AlertTriangle className="h-4 w-4" />
-          Rejected Stock
-          {rejectedStock.filter((r: any) => r.status === "pending").length > 0 && (
-            <span className="text-xs bg-red-500/10 text-red-600 px-1.5 py-0.5 rounded-full ml-1">
-              {rejectedStock.filter((r: any) => r.status === "pending").length}
-            </span>
-          )}
-        </button>
       </div>
 
       {/* Low Stock Warning Banner */}
@@ -482,9 +437,7 @@ export default function StockPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold">Product Stock</h2>
-              <p className="text-xs text-muted-foreground">
-                QA-approved finished goods available in stock
-              </p>
+              <p className="text-xs text-muted-foreground">Current finished goods inventory</p>
             </div>
             <div className="relative w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -499,9 +452,7 @@ export default function StockPage() {
           <div className="overflow-x-auto">
             {filteredProducts.length === 0 ? (
               <p className="text-center text-muted-foreground py-8">
-                {productSearch
-                  ? "No products match your search"
-                  : "No QA-approved product stock available"}
+                {productSearch ? "No products match your search" : "No product stock available"}
               </p>
             ) : (
               <table className="w-full">
@@ -512,8 +463,8 @@ export default function StockPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProducts.map((r) => (
-                    <tr key={r.product_id} className="border-b last:border-0">
+                  {filteredProducts.map((r, i) => (
+                    <tr key={i} className="border-b last:border-0">
                       <td className="py-3 px-2 font-medium">{r.name}</td>
                       <td className="py-3 px-2 text-right tabular-nums font-semibold text-primary">
                         {r.stock}
@@ -700,96 +651,6 @@ export default function StockPage() {
               </div>
             )}
           </div>
-        </Card>
-      )}
-
-      {/* Rejected Stock Tab */}
-      {tab === "rejected" && (
-        <Card className="p-5">
-          <div className="flex items-center gap-2 mb-4">
-            <AlertTriangle className="h-4.5 w-4.5 text-red-500" />
-            <h3 className="text-sm font-semibold">Rejected Stock — Batch QA</h3>
-            <span className="text-xs text-muted-foreground">
-              ({rejectedStock.filter((r: any) => r.status === "pending").length} pending review)
-            </span>
-          </div>
-          {rejectedStock.length === 0 ? (
-            <p className="text-center text-muted-foreground py-8 text-sm">
-              No rejected stock from batch QA
-            </p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-muted-foreground">
-                    <th className="text-left py-2 px-3">Batch</th>
-                    <th className="text-left py-2 px-3">Product</th>
-                    <th className="text-right py-2 px-3">Rejected Qty</th>
-                    <th className="text-right py-2 px-3">Rework Qty</th>
-                    <th className="text-left py-2 px-3">Reason</th>
-                    <th className="text-left py-2 px-3">Status</th>
-                    <th className="text-left py-2 px-3">Rejected At</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rejectedStock.map((rs: any) => (
-                    <tr key={rs.id} className="border-b last:border-0 hover:bg-red-500/5">
-                      <td className="py-2.5 px-3 text-xs font-mono text-muted-foreground">
-                        {rs.batch_number ?? "—"}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span className="font-medium">{rs.product_name}</span>
-                        {rs.sub_product_name && (
-                          <span className="text-xs text-muted-foreground ml-1">
-                            ({rs.sub_product_name})
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-red-600">
-                        {rs.quantity}
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums text-amber-600">
-                        {rs.rework_qty > 0 ? rs.rework_qty : "—"}
-                      </td>
-                      <td className="py-2.5 px-3 text-xs max-w-[200px] truncate">
-                        {rs.rejection_reason ?? "—"}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <span
-                          className={`text-xs px-2 py-1 rounded-full font-medium ${
-                            rs.status === "pending"
-                              ? "bg-red-500/10 text-red-700"
-                              : rs.status === "reviewed"
-                                ? "bg-green-500/10 text-green-700"
-                                : "bg-gray-500/10 text-gray-700"
-                          }`}
-                        >
-                          {rs.status === "pending"
-                            ? "Pending Review"
-                            : rs.status === "reviewed"
-                              ? rs.manager_decision === "approved_for_rework"
-                                ? "Approved for Rework"
-                                : rs.manager_decision === "disposed"
-                                  ? "Disposed"
-                                  : "Returned to Stock"
-                              : "Disposed"}
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-xs text-muted-foreground">
-                        {new Date(rs.created_at).toLocaleString("en-IN", {
-                          day: "2-digit",
-                          month: "short",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
         </Card>
       )}
     </AppShell>

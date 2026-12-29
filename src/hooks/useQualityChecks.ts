@@ -304,16 +304,18 @@ export const useRecordQualityCheck = () => {
         }
       }
 
-      // 2. PASSED → notify manager for approval (approval notifications to
-      //    user + accounts are sent once the manager approves via process_qa_result)
+      // 2. PASSED → notify manager for approval and user that the QC passed.
+      //    Accounts receives the billing notification once the manager
+      //    approves via process_qa_result / the QC approvals flow.
       if (input.rejected_qty === 0 && input.passed_qty > 0) {
         const passMsg = wasRejected
           ? `Product has PASSED quality check after previous rejection:\n\nProduct: ${productName}\nPassed Qty: ${input.passed_qty}\n\nThe product is now approved.`
           : `Product has PASSED quality check:\n\nProduct: ${productName}\nPassed Qty: ${input.passed_qty}\n\nThe product is now approved.`;
 
-        // Manager is notified for approval; user + accounts receive the
-        // approval notification once the manager approves (process_qa_result).
+        // Manager is notified for approval; user is also notified that the
+        // quality check passed.
         await notify("quality_passed", `Passed: ${productName}`, passMsg, "manager");
+        await notify("quality_passed", `Passed: ${productName}`, passMsg, "user");
 
         // Quality team is told when a previously rejected product passes
         if (wasRejected) {

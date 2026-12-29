@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "@/lib/router-shim";
 import { gsap } from "gsap";
 import { z } from "zod";
+import { passwordLogin } from "@/lib/account-access";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
@@ -94,11 +95,7 @@ export default function QualityLogin() {
 
     setLoading(true);
     try {
-      const { error: authError } = await supabase.auth.signInWithPassword({
-        email,
-        password,
-      });
-      if (authError) throw authError;
+      await passwordLogin(supabase, parsed.data.email, parsed.data.password);
 
       if (rememberMe) {
         localStorage.setItem("quality_remember", "true");
@@ -106,12 +103,13 @@ export default function QualityLogin() {
         localStorage.removeItem("quality_remember");
       }
 
-      toast.success("Welcome to Quality Control");
+      toast.success("Welcome back");
       navigate("/", { replace: true });
-    } catch (err: any) {
-      const msg = err.message?.includes("Invalid login")
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      const msg = message.includes("Invalid login")
         ? "Invalid credentials. Please check your Employee ID and password."
-        : err.message || "Authentication failed";
+        : message || "Authentication failed";
       setError(msg);
       toast.error(msg);
     } finally {

@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
   DialogContent,
@@ -25,6 +24,7 @@ import {
   useUpdateBigfoxSalesOrder,
   useRegisterBigfoxSoDocument,
   useSetBigfoxSalesOrderPoReference,
+  uploadBigfoxSoPdf,
 } from "@/hooks/useBigfoxSalesOrders";
 import {
   extractAndParseBigfoxSalesOrder,
@@ -61,7 +61,9 @@ import {
 //          uppercase alphanumeric string otherwise.
 const normalizePoNumber = (value: string | null | undefined): string | null => {
   if (!value) return null;
-  const cleaned = String(value).replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
+  const cleaned = String(value)
+    .replace(/[^a-zA-Z0-9]/g, "")
+    .toUpperCase();
   return cleaned ? cleaned : null;
 };
 
@@ -71,7 +73,8 @@ const validateCustomerPoNumber = (
 ): { valid: boolean; normalized: string | null; message: string | null } => {
   if (!raw) return { valid: true, normalized: null, message: null };
   const trimmed = String(raw).trim();
-  if (!trimmed) return { valid: false, normalized: null, message: "Customer PO reference cannot be blank." };
+  if (!trimmed)
+    return { valid: false, normalized: null, message: "Customer PO reference cannot be blank." };
   const normalized = normalizePoNumber(trimmed);
   if (!normalized) {
     return {
@@ -134,6 +137,14 @@ const formatInr = (value: number | string | null | undefined) => {
   });
 };
 
+const parseOrderValue = (raw: string): number | null => {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const value = Number(trimmed);
+  if (!Number.isFinite(value) || value < 0) return null;
+  return Math.round(value * 100) / 100;
+};
+
 const timeOnly = (value: string | null | undefined) => {
   if (!value) return "—";
   const date = new Date(value);
@@ -148,7 +159,8 @@ export default function BigfoxSalesOrdersPage() {
   const { role, loading: roleLoading } = useRole();
   const { authoritativeBranchId, authoritativeLoading } = useBranch();
   const branchId = authoritativeBranchId;
-  const canManage = role?.role === "accounts" || role?.role === "manager";
+  // Managers have view-only access to Sales Orders.
+  const canManage = role?.role === "accounts";
 
   const { data: orders = [], isLoading, refetch, isFetching } = useBigfoxSalesOrders(branchId);
   const { data: customers = [] } = useIncomingCustomers(branchId);
@@ -166,7 +178,7 @@ export default function BigfoxSalesOrdersPage() {
   const [customerPoNumberError, setCustomerPoNumberError] = useState<string | null>(null);
   const [customerPoNumberValid, setCustomerPoNumberValid] = useState(true);
   const [orderDate, setOrderDate] = useState(new Date().toISOString().slice(0, 10));
-  const [notes, setNotes] = useState("");
+  const [orderValue, setOrderValue] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const [search, setSearch] = useState("");
@@ -182,7 +194,7 @@ export default function BigfoxSalesOrdersPage() {
     setCustomerPoNumberError(null);
     setCustomerPoNumberValid(true);
     setOrderDate(new Date().toISOString().slice(0, 10));
-    setNotes("");
+    setOrderValue("");
     setFile(null);
     if (fileRef.current) fileRef.current.value = "";
   };
@@ -206,10 +218,16 @@ export default function BigfoxSalesOrdersPage() {
       setCustomerPoNumberValid(false);
       return;
     }
+    const manualOrderValue = parseOrderValue(orderValue);
+    if (orderValue.trim() && manualOrderValue === null) {
+      toast.error("Order Value must be a valid non-negative amount");
+      return;
+    }
     setBusy(true);
     try {
       let extracted: Record<string, unknown> | null = null;
       let rpcLines: ReturnType<typeof parsedLinesToRpcLines> = [];
+      let pdfOrderValue: number | null = null;
       if (file) {
         try {
           const result = await extractAndParseBigfoxSalesOrder(file);
@@ -224,6 +242,13 @@ export default function BigfoxSalesOrdersPage() {
           // this mapping the draft was always saved with zero lines and ₹0
           // totals even though the PDF had been parsed.
           rpcLines = parsedLinesToRpcLines(result.parsed.lines);
+          const parsedGrandTotal =
+            result.parsed.grand_total != null && Number.isFinite(Number(result.parsed.grand_total))
+              ? Math.round(Math.max(Number(result.parsed.grand_total), 0) * 100) / 100
+              : null;
+          pdfOrderValue =
+            parsedGrandTotal ??
+            (rpcLines.length > 0 ? totalsFromRpcLines(rpcLines).grand_total : null);
           // Prefill header fields from extracted data when available (editable).
           if (!customerName && result.parsed.customer_name)
             setCustomerName(result.parsed.customer_name);
@@ -231,6 +256,7 @@ export default function BigfoxSalesOrdersPage() {
             setCustomerGstin(result.parsed.customer_gstin);
           if (!soNumber && result.parsed.so_number) setSoNumber(result.parsed.so_number);
           if (result.parsed.order_date) setOrderDate(result.parsed.order_date);
+          if (!orderValue.trim() && pdfOrderValue != null) setOrderValue(String(pdfOrderValue));
         } catch (e) {
           extracted = { extraction_error: e instanceof Error ? e.message : "unknown" };
         }
@@ -243,7 +269,7 @@ export default function BigfoxSalesOrdersPage() {
         soNumber: soNumber.trim(),
         customerPoNumber: customerPoNumber.trim() || null,
         orderDate,
-        notes: notes.trim() || null,
+        notes: null,
         extractedPayload: extracted,
         lines: rpcLines,
       });
@@ -253,18 +279,27 @@ export default function BigfoxSalesOrdersPage() {
         );
       }
       const orderId = result?.sales_order_id;
-      if (orderId && rpcLines.length > 0) {
+      const lineTotals = rpcLines.length > 0 ? totalsFromRpcLines(rpcLines) : null;
+      const effectiveOrderValue = manualOrderValue ?? pdfOrderValue;
+      const headerTotals =
+        manualOrderValue != null
+          ? { subtotal: manualOrderValue, tax_total: 0, grand_total: manualOrderValue }
+          : (lineTotals ??
+            (effectiveOrderValue != null
+              ? { subtotal: effectiveOrderValue, tax_total: 0, grand_total: effectiveOrderValue }
+              : null));
+      if (orderId && headerTotals) {
         // create_bigfox_sales_order() does not write header totals, so apply
         // them through the update RPC (draft-only, accounts/manager).
         try {
           await updateMutation.mutateAsync({
             orderId,
-            header: totalsFromRpcLines(rpcLines),
+            header: headerTotals,
             lines: rpcLines,
           });
         } catch (e) {
           toast.warning(
-            `Draft saved, but line totals were not applied: ${
+            `Draft saved, but order totals were not applied: ${
               e instanceof Error ? e.message : "unknown"
             }`,
           );
@@ -473,10 +508,10 @@ export default function BigfoxSalesOrdersPage() {
                           Customer
                         </th>
                         <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-                          Customer PO No.
+                          PO ref#
                         </th>
                         <th className="whitespace-nowrap px-4 py-3 text-left font-medium">
-                          PO Date
+                          ORDER DATE
                         </th>
                         <th className="whitespace-nowrap px-4 py-3 text-right font-medium">
                           Order Value (₹)
@@ -500,15 +535,20 @@ export default function BigfoxSalesOrdersPage() {
                         >
                           <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-primary">
                             {order.so_number}
-                            {order.customer_po_number && (
-                              <div className="mt-0.5 font-sans text-[10px] font-normal text-muted-foreground">
-                                PO {order.customer_po_number}
-                              </div>
-                            )}
                           </td>
                           <td className="px-4 py-3">{order.customer_name || "—"}</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">—</td>
-                          <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">—</td>
+                          <td className="px-4 py-3">
+                            {order.customer_po_number ? (
+                              <span className="font-mono text-xs text-foreground">
+                                {order.customer_po_number}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground">—</span>
+                            )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-xs">
+                            {dateOnly(order.order_date)}
+                          </td>
                           <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                             {formatInr(order.grand_total)}
                           </td>
@@ -594,7 +634,7 @@ export default function BigfoxSalesOrdersPage() {
             if (!next) reset();
           }}
         >
-          <DialogContent className="max-w-lg">
+          <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
             <DialogHeader>
               <DialogTitle>New Sales Order</DialogTitle>
               <DialogDescription>
@@ -603,8 +643,8 @@ export default function BigfoxSalesOrdersPage() {
               </DialogDescription>
             </DialogHeader>
 
-            <div className="space-y-4">
-              <div className="space-y-1.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="bfso-customer">Customer name</Label>
                 <div className="relative">
                   <Input
@@ -637,7 +677,7 @@ export default function BigfoxSalesOrdersPage() {
                 </div>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-3 sm:col-span-2 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="bfso-gstin">Customer GSTIN</Label>
                   <Input
@@ -669,7 +709,7 @@ export default function BigfoxSalesOrdersPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="bfso-po-number">Customer PO reference</Label>
+                <Label htmlFor="bfso-po-number">PO REF#</Label>
                 <Input
                   id="bfso-po-number"
                   value={customerPoNumber}
@@ -686,23 +726,23 @@ export default function BigfoxSalesOrdersPage() {
                   placeholder="Customer's PO number, e.g. PO/2026/014"
                   autoComplete="off"
                 />
-                <p className="text-xs text-muted-foreground">
-                  Links this sales order to the matching Incoming Production Order. Its status
-                  becomes
-                  <span className="font-medium text-foreground"> Sent</span> automatically once
-                  every triplicate is received.
-                </p>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="bfso-notes">Notes</Label>
-                <Textarea
-                  id="bfso-notes"
-                  value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
-                  placeholder="Optional"
-                  rows={3}
+                <Label htmlFor="bfso-order-value">Order Value (₹)</Label>
+                <Input
+                  id="bfso-order-value"
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={orderValue}
+                  onChange={(e) => setOrderValue(e.target.value)}
+                  placeholder="e.g. 125000"
                 />
+                <p className="text-xs text-muted-foreground">
+                  Optional. Auto-filled from the PDF when available.
+                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -740,9 +780,7 @@ export default function BigfoxSalesOrdersPage() {
             </div>
 
             {customerPoNumberError && (
-              <p className="text-xs text-danger mt-1">
-                {customerPoNumberError}
-              </p>
+              <p className="text-xs text-danger mt-2">{customerPoNumberError}</p>
             )}
 
             <DialogFooter>

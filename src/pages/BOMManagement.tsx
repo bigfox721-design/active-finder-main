@@ -27,6 +27,10 @@ import {
   ChevronDown,
   ChevronRight,
   Boxes,
+  Layers,
+  FlaskConical,
+  Calculator,
+  ClipboardList,
 } from "lucide-react";
 
 type SubProduct = { id: string; product_id: string; name: string; code: string | null };
@@ -235,20 +239,58 @@ export default function BOMManagement() {
     setExpandedSubs((prev) => ({ ...prev, [subId]: !prev[subId] }));
 
   const isLoading = pmLoading || spmLoading;
+  const totalProductQty =
+    Math.round(productMaterials.reduce((sum, m) => sum + (Number(m.quantity) || 0), 0) * 1000) /
+    1000;
+
+  const statCards = [
+    {
+      label: "Raw Materials",
+      value: productMaterials.length,
+      hint: "Product level",
+      icon: FlaskConical,
+    },
+    {
+      label: "Qty per Unit",
+      value: totalProductQty,
+      hint: "Total material quantity",
+      icon: Calculator,
+    },
+    {
+      label: "Sub-Products",
+      value: productSubs.length,
+      hint: "Linked components",
+      icon: Layers,
+    },
+    {
+      label: "Sub BOM Items",
+      value: subProductMaterials.length,
+      hint: "Across all sub-products",
+      icon: ClipboardList,
+    },
+  ];
 
   return (
     <AppShell>
-      <PageTitle>
-        Bill of <span className="text-gradient">Materials</span>
-      </PageTitle>
+      <div className="mb-6">
+        <PageTitle>
+          Bill of <span className="text-gradient">Materials</span>
+        </PageTitle>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Configure raw material requirements for products and their sub-products.
+        </p>
+      </div>
 
       {/* Product Selector */}
-      <Card className="p-5 mb-6">
-        <div className="flex flex-wrap items-end gap-4">
-          <div className="flex-1 min-w-[250px]">
-            <Label className="text-sm font-medium mb-1.5 block">Select Product</Label>
+      <Card className="glass rounded-2xl p-5 mb-6">
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+          <div className="w-full max-w-xl">
+            <Label className="mb-1.5 flex items-center gap-2 text-sm font-medium">
+              <Package className="h-4 w-4 text-primary" />
+              Select Product
+            </Label>
             <Select value={selectedProductId} onValueChange={setSelectedProductId}>
-              <SelectTrigger>
+              <SelectTrigger className="h-10 bg-background/50">
                 <SelectValue placeholder="Choose a product to view/edit its BOM" />
               </SelectTrigger>
               <SelectContent>
@@ -261,13 +303,16 @@ export default function BOMManagement() {
             </Select>
           </div>
           {selectedProduct && (
-            <div className="text-sm text-muted-foreground">
-              <span className="font-medium">{productMaterials.length}</span> materials
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/20 bg-primary/10 px-3 py-1 font-medium text-primary">
+                <FlaskConical className="h-3.5 w-3.5" />
+                {productMaterials.length} materials
+              </span>
               {productSubs.length > 0 && (
-                <>
-                  {" "}
-                  · <span className="font-medium">{productSubs.length}</span> sub-products
-                </>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-border/60 bg-secondary/60 px-3 py-1 font-medium text-muted-foreground">
+                  <Layers className="h-3.5 w-3.5" />
+                  {productSubs.length} sub-products
+                </span>
               )}
             </div>
           )}
@@ -275,31 +320,77 @@ export default function BOMManagement() {
       </Card>
 
       {!selectedProductId && (
-        <Card className="p-10 text-center text-muted-foreground">
-          <Boxes className="h-10 w-10 mx-auto mb-3 opacity-40" />
-          <p className="text-sm">Select a product above to manage its Bill of Materials</p>
+        <Card className="glass rounded-2xl p-10 text-center">
+          <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <Boxes className="h-8 w-8" />
+          </div>
+          <h2 className="font-display text-lg font-semibold">No product selected</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Select a product above to manage its Bill of Materials.
+          </p>
         </Card>
       )}
 
       {selectedProductId && isLoading && (
-        <div className="flex justify-center py-10">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        </div>
+        <Card className="glass rounded-2xl p-10">
+          <div className="flex flex-col items-center justify-center gap-3">
+            <Loader2 className="h-7 w-7 animate-spin text-primary" />
+            <p className="text-sm text-muted-foreground">Loading Bill of Materials…</p>
+          </div>
+        </Card>
       )}
 
       {selectedProductId && !isLoading && (
         <div className="space-y-6">
+          {/* Summary stats */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {statCards.map((stat) => (
+              <Card key={stat.label} className="glass rounded-2xl p-4">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                      {stat.label}
+                    </p>
+                    <p className="mt-1 font-display text-2xl font-bold tabular-nums leading-none">
+                      {stat.value}
+                    </p>
+                    <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{stat.hint}</p>
+                  </div>
+                  <span className="shrink-0 rounded-xl bg-primary/10 p-2.5 text-primary">
+                    <stat.icon className="h-5 w-5" />
+                  </span>
+                </div>
+              </Card>
+            ))}
+          </div>
+
           {/* ── Product-Level BOM ── */}
-          <Card className="p-5">
-            <h2 className="text-base font-semibold mb-4 flex items-center gap-2">
-              <Package className="h-4.5 w-4.5 text-primary" />
-              {selectedProduct?.name} — Raw Materials
-            </h2>
+          <Card className="glass rounded-2xl p-5 md:p-6">
+            <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
+                  <Package className="h-5 w-5" />
+                </span>
+                <div>
+                  <h2 className="text-base font-semibold">
+                    {selectedProduct?.name} — Raw Materials
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Materials needed to manufacture one unit
+                  </p>
+                </div>
+              </div>
+              {selectedProduct?.code && (
+                <span className="rounded-md bg-primary/10 px-2.5 py-1 font-mono text-xs text-primary">
+                  {selectedProduct.code}
+                </span>
+              )}
+            </div>
 
             {/* Add Material Form */}
-            <div className="flex flex-col sm:flex-row gap-2 mb-4">
+            <div className="mb-4 flex flex-col gap-2 rounded-xl border border-border/50 bg-secondary/30 p-3 sm:flex-row sm:items-center">
               <Select value={newMatId} onValueChange={setNewMatId}>
-                <SelectTrigger className="sm:w-[220px]">
+                <SelectTrigger className="bg-background/60 sm:w-[240px]">
                   <SelectValue placeholder="Select raw material" />
                 </SelectTrigger>
                 <SelectContent>
@@ -316,46 +407,55 @@ export default function BOMManagement() {
                 placeholder="Qty per unit"
                 value={newMatQty}
                 onChange={(e) => setNewMatQty(e.target.value)}
-                className="sm:w-[120px]"
+                className="bg-background/60 sm:w-[130px]"
               />
-              <Button onClick={addProductMaterial} className="gap-1">
-                <Plus className="h-4 w-4" /> Add
+              <Button onClick={addProductMaterial} className="gap-1.5 bg-gradient-primary">
+                <Plus className="h-4 w-4" /> Add Material
               </Button>
             </div>
 
             {/* Materials Table */}
             {productMaterials.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-4 text-center">
-                No raw materials defined for this product. Add one above.
-              </p>
+              <div className="rounded-xl border border-dashed border-border/60 py-10 text-center">
+                <FlaskConical className="mx-auto mb-2 h-7 w-7 text-muted-foreground/50" />
+                <p className="text-sm font-medium">No raw materials yet</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Add the first material using the form above.
+                </p>
+              </div>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto rounded-xl border border-border/50">
                 <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="text-left py-2 px-3">#</th>
-                      <th className="text-left py-2 px-3">Raw Material</th>
-                      <th className="text-left py-2 px-3">Unit</th>
-                      <th className="text-right py-2 px-3">Qty per Unit</th>
-                      <th className="w-24 text-right py-2 px-3">Actions</th>
+                  <thead className="bg-secondary/50">
+                    <tr className="border-b border-border/50 text-xs uppercase tracking-wider text-muted-foreground">
+                      <th className="px-4 py-2.5 text-left font-medium">S.No</th>
+                      <th className="px-4 py-2.5 text-left font-medium">Raw Material</th>
+                      <th className="px-4 py-2.5 text-left font-medium">Unit</th>
+                      <th className="px-4 py-2.5 text-right font-medium">Qty per Unit</th>
+                      <th className="w-24 px-4 py-2.5 text-right font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {productMaterials.map((m, idx) => (
-                      <tr key={m.id} className="border-b last:border-0 hover:bg-secondary/30">
-                        <td className="py-2.5 px-3 text-muted-foreground">{idx + 1}</td>
-                        <td className="py-2.5 px-3 font-medium">{m.raw_material?.name ?? "—"}</td>
-                        <td className="py-2.5 px-3 text-muted-foreground">
-                          {m.raw_material?.unit ?? "pcs"}
+                      <tr
+                        key={m.id}
+                        className="border-b border-border/40 transition-colors last:border-0 hover:bg-secondary/30"
+                      >
+                        <td className="px-4 py-3 text-xs text-muted-foreground">{idx + 1}</td>
+                        <td className="px-4 py-3 font-medium">{m.raw_material?.name ?? "—"}</td>
+                        <td className="px-4 py-3">
+                          <span className="rounded-md bg-muted/70 px-2 py-0.5 text-xs text-muted-foreground">
+                            {m.raw_material?.unit ?? "pcs"}
+                          </span>
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="px-4 py-3 text-right">
                           {editingId === m.id ? (
                             <Input
                               type="number"
                               min={0}
                               value={editQty}
                               onChange={(e) => setEditQty(e.target.value)}
-                              className="h-8 w-20 text-right inline-block"
+                              className="inline-block h-8 w-20 text-right"
                               autoFocus
                               onKeyDown={(e) => {
                                 if (e.key === "Enter") saveProductMaterialQty(m.id);
@@ -364,7 +464,7 @@ export default function BOMManagement() {
                             />
                           ) : (
                             <span
-                              className="tabular-nums font-semibold cursor-pointer hover:text-primary"
+                              className="cursor-pointer font-semibold tabular-nums hover:text-primary"
                               onClick={() => {
                                 setEditingId(m.id);
                                 setEditQty(String(m.quantity));
@@ -374,7 +474,7 @@ export default function BOMManagement() {
                             </span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right">
+                        <td className="px-4 py-3 text-right">
                           {editingId === m.id ? (
                             <div className="flex items-center justify-end gap-1">
                               <Button
@@ -428,44 +528,65 @@ export default function BOMManagement() {
 
           {/* ── Sub-Product BOMs ── */}
           {productSubs.length > 0 && (
-            <Card className="p-5">
-              <h2 className="text-base font-semibold mb-4 flex items-center gap-2">
-                <Package className="h-4.5 w-4.5 text-primary" />
-                Sub-Products ({productSubs.length})
-              </h2>
+            <Card className="glass rounded-2xl p-5 md:p-6">
+              <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <span className="rounded-xl bg-primary/10 p-2.5 text-primary">
+                    <Layers className="h-5 w-5" />
+                  </span>
+                  <div>
+                    <h2 className="text-base font-semibold">Sub-Product BOMs</h2>
+                    <p className="text-xs text-muted-foreground">
+                      Material requirements for each component
+                    </p>
+                  </div>
+                </div>
+                <span className="rounded-full bg-secondary/70 px-3 py-1 text-xs font-medium text-muted-foreground">
+                  {productSubs.length} sub-products
+                </span>
+              </div>
               <div className="space-y-3">
                 {productSubs.map((sub) => {
                   const subMats = subProductMaterials.filter((sm) => sm.sub_product_id === sub.id);
                   const isExpanded = !!expandedSubs[sub.id];
                   return (
-                    <div key={sub.id} className="border rounded-lg overflow-hidden">
+                    <div
+                      key={sub.id}
+                      className="overflow-hidden rounded-xl border border-border/50 bg-secondary/20"
+                    >
                       <button
                         type="button"
                         onClick={() => toggleSub(sub.id)}
-                        className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium hover:bg-secondary/50 transition-colors"
+                        className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm font-medium transition-colors hover:bg-secondary/50"
                       >
-                        {isExpanded ? (
-                          <ChevronDown className="h-4 w-4" />
-                        ) : (
-                          <ChevronRight className="h-4 w-4" />
+                        <span className="rounded-lg bg-background/60 p-1.5 text-primary">
+                          {isExpanded ? (
+                            <ChevronDown className="h-4 w-4" />
+                          ) : (
+                            <ChevronRight className="h-4 w-4" />
+                          )}
+                        </span>
+                        <span className="truncate">{sub.name}</span>
+                        {sub.code && (
+                          <span className="rounded-md bg-primary/10 px-2 py-0.5 font-mono text-xs text-primary">
+                            {sub.code}
+                          </span>
                         )}
-                        <span>{sub.name}</span>
-                        {sub.code && <span className="text-muted-foreground">({sub.code})</span>}
-                        <span className="ml-auto text-xs text-muted-foreground">
-                          {subMats.length} materials
+                        <span className="ml-auto shrink-0 rounded-full bg-background/60 px-2.5 py-1 text-xs font-normal text-muted-foreground">
+                          {subMats.length} {subMats.length === 1 ? "material" : "materials"}
                         </span>
                       </button>
                       {isExpanded && (
-                        <div className="px-4 pb-4 border-t">
+                        <div className="border-t border-border/40 bg-background/20 px-4 pb-4">
                           {/* Add sub-product material */}
-                          <div className="flex flex-col sm:flex-row gap-2 my-3">
+                          <div className="my-3 flex flex-col gap-2 rounded-lg border border-border/50 bg-secondary/30 p-2.5 sm:flex-row sm:items-center">
                             <Select
                               value={newSubMatId[sub.id] || ""}
                               onValueChange={(v) =>
                                 setNewSubMatId((prev) => ({ ...prev, [sub.id]: v }))
                               }
                             >
-                              <SelectTrigger className="sm:w-[200px]">
+                              <SelectTrigger className="bg-background/60 sm:w-[220px]">
                                 <SelectValue placeholder="Select raw material" />
                               </SelectTrigger>
                               <SelectContent>
@@ -484,114 +605,129 @@ export default function BOMManagement() {
                               onChange={(e) =>
                                 setNewSubMatQty((prev) => ({ ...prev, [sub.id]: e.target.value }))
                               }
-                              className="sm:w-[100px]"
+                              className="bg-background/60 sm:w-[110px]"
                             />
                             <Button
                               size="sm"
                               onClick={() => addSubProductMaterial(sub.id)}
-                              className="gap-1"
+                              className="gap-1.5 bg-gradient-primary"
                             >
-                              <Plus className="h-3.5 w-3.5" /> Add
+                              <Plus className="h-3.5 w-3.5" /> Add Material
                             </Button>
                           </div>
 
                           {subMats.length === 0 ? (
-                            <p className="text-xs text-muted-foreground py-2 text-center">
-                              No materials defined
-                            </p>
+                            <div className="rounded-lg border border-dashed border-border/60 py-6 text-center">
+                              <FlaskConical className="mx-auto mb-1.5 h-5 w-5 text-muted-foreground/50" />
+                              <p className="text-xs text-muted-foreground">
+                                No materials defined for this sub-product.
+                              </p>
+                            </div>
                           ) : (
-                            <table className="w-full text-sm">
-                              <thead>
-                                <tr className="border-b text-muted-foreground">
-                                  <th className="text-left py-1.5 px-2">Raw Material</th>
-                                  <th className="text-left py-1.5 px-2">Unit</th>
-                                  <th className="text-right py-1.5 px-2">Qty</th>
-                                  <th className="w-20 text-right py-1.5 px-2">Actions</th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {subMats.map((m) => (
-                                  <tr key={m.id} className="border-b last:border-0">
-                                    <td className="py-1.5 px-2 font-medium">
-                                      {m.raw_material?.name ?? "—"}
-                                    </td>
-                                    <td className="py-1.5 px-2 text-muted-foreground">
-                                      {m.raw_material?.unit ?? "pcs"}
-                                    </td>
-                                    <td className="py-1.5 px-2 text-right">
-                                      {editingSubMatId === m.id ? (
-                                        <Input
-                                          type="number"
-                                          min={0}
-                                          value={editSubMatQty}
-                                          onChange={(e) => setEditSubMatQty(e.target.value)}
-                                          className="h-7 w-16 text-right inline-block"
-                                          autoFocus
-                                          onKeyDown={(e) => {
-                                            if (e.key === "Enter") saveSubProductMaterialQty(m.id);
-                                            if (e.key === "Escape") setEditingSubMatId(null);
-                                          }}
-                                        />
-                                      ) : (
-                                        <span
-                                          className="tabular-nums font-semibold cursor-pointer hover:text-primary"
-                                          onClick={() => {
-                                            setEditingSubMatId(m.id);
-                                            setEditSubMatQty(String(m.quantity));
-                                          }}
-                                        >
-                                          {m.quantity}
+                            <div className="overflow-x-auto rounded-lg border border-border/50">
+                              <table className="w-full text-sm">
+                                <thead className="bg-secondary/50">
+                                  <tr className="border-b border-border/50 text-xs uppercase tracking-wider text-muted-foreground">
+                                    <th className="px-3 py-2 text-left font-medium">
+                                      Raw Material
+                                    </th>
+                                    <th className="px-3 py-2 text-left font-medium">Unit</th>
+                                    <th className="px-3 py-2 text-right font-medium">Qty</th>
+                                    <th className="w-20 px-3 py-2 text-right font-medium">
+                                      Actions
+                                    </th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {subMats.map((m) => (
+                                    <tr
+                                      key={m.id}
+                                      className="border-b border-border/40 transition-colors last:border-0 hover:bg-secondary/30"
+                                    >
+                                      <td className="px-3 py-2.5 font-medium">
+                                        {m.raw_material?.name ?? "—"}
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <span className="rounded-md bg-muted/70 px-2 py-0.5 text-xs text-muted-foreground">
+                                          {m.raw_material?.unit ?? "pcs"}
                                         </span>
-                                      )}
-                                    </td>
-                                    <td className="py-1.5 px-2 text-right">
-                                      {editingSubMatId === m.id ? (
-                                        <div className="flex items-center justify-end gap-1">
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-6 w-6 text-emerald-600"
-                                            onClick={() => saveSubProductMaterialQty(m.id)}
-                                          >
-                                            <Check className="h-3 w-3" />
-                                          </Button>
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-6 w-6"
-                                            onClick={() => setEditingSubMatId(null)}
-                                          >
-                                            <X className="h-3 w-3" />
-                                          </Button>
-                                        </div>
-                                      ) : (
-                                        <div className="flex items-center justify-end gap-1">
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-6 w-6 text-primary hover:text-primary"
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right">
+                                        {editingSubMatId === m.id ? (
+                                          <Input
+                                            type="number"
+                                            min={0}
+                                            value={editSubMatQty}
+                                            onChange={(e) => setEditSubMatQty(e.target.value)}
+                                            className="inline-block h-7 w-16 text-right"
+                                            autoFocus
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter")
+                                                saveSubProductMaterialQty(m.id);
+                                              if (e.key === "Escape") setEditingSubMatId(null);
+                                            }}
+                                          />
+                                        ) : (
+                                          <span
+                                            className="cursor-pointer font-semibold tabular-nums hover:text-primary"
                                             onClick={() => {
                                               setEditingSubMatId(m.id);
                                               setEditSubMatQty(String(m.quantity));
                                             }}
                                           >
-                                            <Pencil className="h-3 w-3" />
-                                          </Button>
-                                          <Button
-                                            size="icon"
-                                            variant="ghost"
-                                            className="h-6 w-6 text-destructive hover:text-destructive"
-                                            onClick={() => removeSubProductMaterial(m.id)}
-                                          >
-                                            <Trash2 className="h-3 w-3" />
-                                          </Button>
-                                        </div>
-                                      )}
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
+                                            {m.quantity}
+                                          </span>
+                                        )}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right">
+                                        {editingSubMatId === m.id ? (
+                                          <div className="flex items-center justify-end gap-1">
+                                            <Button
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-6 w-6 text-emerald-600"
+                                              onClick={() => saveSubProductMaterialQty(m.id)}
+                                            >
+                                              <Check className="h-3 w-3" />
+                                            </Button>
+                                            <Button
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-6 w-6"
+                                              onClick={() => setEditingSubMatId(null)}
+                                            >
+                                              <X className="h-3 w-3" />
+                                            </Button>
+                                          </div>
+                                        ) : (
+                                          <div className="flex items-center justify-end gap-1">
+                                            <Button
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-6 w-6 text-primary hover:text-primary"
+                                              onClick={() => {
+                                                setEditingSubMatId(m.id);
+                                                setEditSubMatQty(String(m.quantity));
+                                              }}
+                                            >
+                                              <Pencil className="h-3 w-3" />
+                                            </Button>
+                                            <Button
+                                              size="icon"
+                                              variant="ghost"
+                                              className="h-6 w-6 text-destructive hover:text-destructive"
+                                              onClick={() => removeSubProductMaterial(m.id)}
+                                            >
+                                              <Trash2 className="h-3 w-3" />
+                                            </Button>
+                                          </div>
+                                        )}
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
                           )}
                         </div>
                       )}

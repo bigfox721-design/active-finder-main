@@ -73,7 +73,7 @@ export default function BigfoxPartialDeliveryPage() {
       query={orderQuery}
       icon={<PackageOpen className="h-7 w-7 text-primary" />}
       title="Partial Delivery"
-      description="Where each invoice stands between invoiced and confirmed-received. When the customer confirms fewer units than were invoiced, the delivery is recorded as partial and only the confirmed quantity leaves stock."
+      description="Where each invoice stands between invoiced and confirmed-received. When the customer confirms fewer units than were invoiced, the delivery is recorded as partial and stock stays unchanged."
       actions={
         <Button
           size="sm"
@@ -219,10 +219,8 @@ export default function BigfoxPartialDeliveryPage() {
           </Card>
 
           <p className="text-xs text-muted-foreground">
-            Each invoice records one receipt. If the customer returns the sealed triplicate for
-            fewer units than were invoiced, confirm the quantity actually received: stock is
-            deducted only for that quantity and the invoice stays marked Partially Delivered, with
-            the outstanding quantity shown above.
+            Confirm each returned sealed copy for the quantity received. Outstanding units remain
+            pending. Record physical returns separately through an authorized stock adjustment.
           </p>
         </div>
       )}

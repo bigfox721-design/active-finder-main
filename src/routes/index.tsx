@@ -3,6 +3,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useNavigate } from "@/lib/router-shim";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { useRole } from "@/hooks/useRole";
+import { dashboards } from "@/lib/account-access";
 import { Loader2 } from "lucide-react";
 
 function IndexRedirect() {
@@ -12,14 +13,7 @@ function IndexRedirect() {
   useEffect(() => {
     if (loading) return;
     if (!role) return;
-    const dashboardMap: Record<string, string> = {
-      manager: "/manager-dashboard",
-      user: "/user-dashboard",
-      purchase: "/purchase-dashboard",
-      quality: "/quality-dashboard",
-      accounts: "/accounts-dashboard",
-    };
-    navigate(dashboardMap[role.role] ?? "/user-dashboard", { replace: true });
+    navigate(dashboards[role.role], { replace: true });
   }, [role, loading, navigate]);
 
   return (

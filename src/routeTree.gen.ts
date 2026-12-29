@@ -18,7 +18,6 @@ import { Route as TvRouteImport } from './routes/tv'
 import { Route as SuppliersRouteImport } from './routes/suppliers'
 import { Route as StockRouteImport } from './routes/stock'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SalesRouteImport } from './routes/sales'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as RawMaterialsRouteImport } from './routes/raw-materials'
 import { Route as QualityStatusRouteImport } from './routes/quality-status'
@@ -52,6 +51,7 @@ import { Route as ActivityStatusRouteImport } from './routes/activity-status'
 import { Route as AccountsDashboardRouteImport } from './routes/accounts-dashboard'
 import { Route as AccessoriesRouteImport } from './routes/accessories'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as PurchaseOrdersPoIdRouteImport } from './routes/purchase-orders_.$poId'
 import { Route as IncomingProductionOrdersOrderIdRouteImport } from './routes/incoming-production-orders_.$orderId'
 import { Route as BigfoxSalesOrdersOrderIdRouteImport } from './routes/bigfox-sales-orders_.$orderId'
 import { Route as IncomingProductionOrdersOrderIdPdfRouteImport } from './routes/incoming-production-orders_.$orderId_.pdf'
@@ -61,7 +61,6 @@ import { Route as BigfoxSalesOrdersOrderIdPartialDeliveryRouteImport } from './r
 import { Route as BigfoxSalesOrdersOrderIdInvoicesRouteImport } from './routes/bigfox-sales-orders_.$orderId_.invoices'
 import { Route as BigfoxSalesOrdersOrderIdDocumentsRouteImport } from './routes/bigfox-sales-orders_.$orderId_.documents'
 import { Route as BigfoxSalesOrdersOrderIdDeliveryRouteImport } from './routes/bigfox-sales-orders_.$orderId_.delivery'
-import { Route as BigfoxSalesOrdersOrderIdAuditRouteImport } from './routes/bigfox-sales-orders_.$orderId_.audit'
 import { Route as BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRouteImport } from './routes/bigfox-sales-orders_.$orderId_.invoices_.$invoiceId'
 
 const ZohoIntegrationRoute = ZohoIntegrationRouteImport.update({
@@ -107,11 +106,6 @@ const StockRoute = StockRouteImport.update({
 const SettingsRoute = SettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const SalesRoute = SalesRouteImport.update({
-  id: '/sales',
-  path: '/sales',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
@@ -280,6 +274,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PurchaseOrdersPoIdRoute = PurchaseOrdersPoIdRouteImport.update({
+  id: '/purchase-orders_/$poId',
+  path: '/purchase-orders/$poId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IncomingProductionOrdersOrderIdRoute =
   IncomingProductionOrdersOrderIdRouteImport.update({
     id: '/incoming-production-orders_/$orderId',
@@ -334,12 +333,6 @@ const BigfoxSalesOrdersOrderIdDeliveryRoute =
     path: '/bigfox-sales-orders/$orderId/delivery',
     getParentRoute: () => rootRouteImport,
   } as any)
-const BigfoxSalesOrdersOrderIdAuditRoute =
-  BigfoxSalesOrdersOrderIdAuditRouteImport.update({
-    id: '/bigfox-sales-orders_/$orderId_/audit',
-    path: '/bigfox-sales-orders/$orderId/audit',
-    getParentRoute: () => rootRouteImport,
-  } as any)
 const BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRoute =
   BigfoxSalesOrdersOrderIdInvoicesInvoiceIdRouteImport.update({
     id: '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId',
@@ -381,7 +374,6 @@ export interface FileRoutesByFullPath {
   '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/suppliers': typeof SuppliersRoute
@@ -393,7 +385,7 @@ export interface FileRoutesByFullPath {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
-  '/bigfox-sales-orders/$orderId/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/purchase-orders/$poId': typeof PurchaseOrdersPoIdRoute
   '/bigfox-sales-orders/$orderId/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
   '/bigfox-sales-orders/$orderId/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
   '/bigfox-sales-orders/$orderId/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
@@ -437,7 +429,6 @@ export interface FileRoutesByTo {
   '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/suppliers': typeof SuppliersRoute
@@ -449,7 +440,7 @@ export interface FileRoutesByTo {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders/$orderId': typeof IncomingProductionOrdersOrderIdRoute
-  '/bigfox-sales-orders/$orderId/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/purchase-orders/$poId': typeof PurchaseOrdersPoIdRoute
   '/bigfox-sales-orders/$orderId/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
   '/bigfox-sales-orders/$orderId/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
   '/bigfox-sales-orders/$orderId/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
@@ -494,7 +485,6 @@ export interface FileRoutesById {
   '/quality-status': typeof QualityStatusRoute
   '/raw-materials': typeof RawMaterialsRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/sales': typeof SalesRoute
   '/settings': typeof SettingsRoute
   '/stock': typeof StockRoute
   '/suppliers': typeof SuppliersRoute
@@ -506,7 +496,7 @@ export interface FileRoutesById {
   '/zoho-integration': typeof ZohoIntegrationRoute
   '/bigfox-sales-orders_/$orderId': typeof BigfoxSalesOrdersOrderIdRoute
   '/incoming-production-orders_/$orderId': typeof IncomingProductionOrdersOrderIdRoute
-  '/bigfox-sales-orders_/$orderId_/audit': typeof BigfoxSalesOrdersOrderIdAuditRoute
+  '/purchase-orders_/$poId': typeof PurchaseOrdersPoIdRoute
   '/bigfox-sales-orders_/$orderId_/delivery': typeof BigfoxSalesOrdersOrderIdDeliveryRoute
   '/bigfox-sales-orders_/$orderId_/documents': typeof BigfoxSalesOrdersOrderIdDocumentsRoute
   '/bigfox-sales-orders_/$orderId_/invoices': typeof BigfoxSalesOrdersOrderIdInvoicesRoute
@@ -552,7 +542,6 @@ export interface FileRouteTypes {
     | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
-    | '/sales'
     | '/settings'
     | '/stock'
     | '/suppliers'
@@ -564,7 +553,7 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders/$orderId'
     | '/incoming-production-orders/$orderId'
-    | '/bigfox-sales-orders/$orderId/audit'
+    | '/purchase-orders/$poId'
     | '/bigfox-sales-orders/$orderId/delivery'
     | '/bigfox-sales-orders/$orderId/documents'
     | '/bigfox-sales-orders/$orderId/invoices'
@@ -608,7 +597,6 @@ export interface FileRouteTypes {
     | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
-    | '/sales'
     | '/settings'
     | '/stock'
     | '/suppliers'
@@ -620,7 +608,7 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders/$orderId'
     | '/incoming-production-orders/$orderId'
-    | '/bigfox-sales-orders/$orderId/audit'
+    | '/purchase-orders/$poId'
     | '/bigfox-sales-orders/$orderId/delivery'
     | '/bigfox-sales-orders/$orderId/documents'
     | '/bigfox-sales-orders/$orderId/invoices'
@@ -664,7 +652,6 @@ export interface FileRouteTypes {
     | '/quality-status'
     | '/raw-materials'
     | '/reset-password'
-    | '/sales'
     | '/settings'
     | '/stock'
     | '/suppliers'
@@ -676,7 +663,7 @@ export interface FileRouteTypes {
     | '/zoho-integration'
     | '/bigfox-sales-orders_/$orderId'
     | '/incoming-production-orders_/$orderId'
-    | '/bigfox-sales-orders_/$orderId_/audit'
+    | '/purchase-orders_/$poId'
     | '/bigfox-sales-orders_/$orderId_/delivery'
     | '/bigfox-sales-orders_/$orderId_/documents'
     | '/bigfox-sales-orders_/$orderId_/invoices'
@@ -721,7 +708,6 @@ export interface RootRouteChildren {
   QualityStatusRoute: typeof QualityStatusRoute
   RawMaterialsRoute: typeof RawMaterialsRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
-  SalesRoute: typeof SalesRoute
   SettingsRoute: typeof SettingsRoute
   StockRoute: typeof StockRoute
   SuppliersRoute: typeof SuppliersRoute
@@ -733,7 +719,7 @@ export interface RootRouteChildren {
   ZohoIntegrationRoute: typeof ZohoIntegrationRoute
   BigfoxSalesOrdersOrderIdRoute: typeof BigfoxSalesOrdersOrderIdRoute
   IncomingProductionOrdersOrderIdRoute: typeof IncomingProductionOrdersOrderIdRoute
-  BigfoxSalesOrdersOrderIdAuditRoute: typeof BigfoxSalesOrdersOrderIdAuditRoute
+  PurchaseOrdersPoIdRoute: typeof PurchaseOrdersPoIdRoute
   BigfoxSalesOrdersOrderIdDeliveryRoute: typeof BigfoxSalesOrdersOrderIdDeliveryRoute
   BigfoxSalesOrdersOrderIdDocumentsRoute: typeof BigfoxSalesOrdersOrderIdDocumentsRoute
   BigfoxSalesOrdersOrderIdInvoicesRoute: typeof BigfoxSalesOrdersOrderIdInvoicesRoute
@@ -807,13 +793,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/sales': {
-      id: '/sales'
-      path: '/sales'
-      fullPath: '/sales'
-      preLoaderRoute: typeof SalesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/reset-password': {
@@ -1047,6 +1026,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/purchase-orders_/$poId': {
+      id: '/purchase-orders_/$poId'
+      path: '/purchase-orders/$poId'
+      fullPath: '/purchase-orders/$poId'
+      preLoaderRoute: typeof PurchaseOrdersPoIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/incoming-production-orders_/$orderId': {
       id: '/incoming-production-orders_/$orderId'
       path: '/incoming-production-orders/$orderId'
@@ -1110,13 +1096,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof BigfoxSalesOrdersOrderIdDeliveryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/bigfox-sales-orders_/$orderId_/audit': {
-      id: '/bigfox-sales-orders_/$orderId_/audit'
-      path: '/bigfox-sales-orders/$orderId/audit'
-      fullPath: '/bigfox-sales-orders/$orderId/audit'
-      preLoaderRoute: typeof BigfoxSalesOrdersOrderIdAuditRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId': {
       id: '/bigfox-sales-orders_/$orderId_/invoices_/$invoiceId'
       path: '/bigfox-sales-orders/$orderId/invoices/$invoiceId'
@@ -1161,7 +1140,6 @@ const rootRouteChildren: RootRouteChildren = {
   QualityStatusRoute: QualityStatusRoute,
   RawMaterialsRoute: RawMaterialsRoute,
   ResetPasswordRoute: ResetPasswordRoute,
-  SalesRoute: SalesRoute,
   SettingsRoute: SettingsRoute,
   StockRoute: StockRoute,
   SuppliersRoute: SuppliersRoute,
@@ -1173,7 +1151,7 @@ const rootRouteChildren: RootRouteChildren = {
   ZohoIntegrationRoute: ZohoIntegrationRoute,
   BigfoxSalesOrdersOrderIdRoute: BigfoxSalesOrdersOrderIdRoute,
   IncomingProductionOrdersOrderIdRoute: IncomingProductionOrdersOrderIdRoute,
-  BigfoxSalesOrdersOrderIdAuditRoute: BigfoxSalesOrdersOrderIdAuditRoute,
+  PurchaseOrdersPoIdRoute: PurchaseOrdersPoIdRoute,
   BigfoxSalesOrdersOrderIdDeliveryRoute: BigfoxSalesOrdersOrderIdDeliveryRoute,
   BigfoxSalesOrdersOrderIdDocumentsRoute:
     BigfoxSalesOrdersOrderIdDocumentsRoute,

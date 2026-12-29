@@ -18,7 +18,9 @@ export default function ForgotPassword() {
     if (!email.includes("@")) return toast.error("Enter a valid email");
     setLoading(true);
     try {
-      const publicUrl = import.meta.env.VITE_PUBLIC_URL || window.location.origin;
+      const publicUrl = import.meta.env.PROD
+        ? window.location.origin
+        : import.meta.env.VITE_PUBLIC_URL || window.location.origin;
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${publicUrl}/reset-password`,
       });

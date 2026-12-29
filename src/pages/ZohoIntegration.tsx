@@ -718,7 +718,7 @@ function WebhookTab() {
       </Card>
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
         <Card className="p-3 text-center">
           <p className="text-2xl font-bold">{stats.data?.total ?? 0}</p>
           <p className="text-[10px] text-muted-foreground">Total Webhooks</p>

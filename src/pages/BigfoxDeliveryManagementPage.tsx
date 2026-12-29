@@ -140,7 +140,7 @@ export default function BigfoxDeliveryManagementPage() {
               <Step
                 number={3}
                 title="Confirm the receipt"
-                detail="Record the confirmed quantity. Stock is deducted only at this point."
+                detail="Record the confirmed quantity. Stock was deducted when the invoice was saved."
               />
             </CardContent>
           </Card>

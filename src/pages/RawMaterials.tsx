@@ -64,8 +64,22 @@ export default function RawMaterialsPage() {
   };
 
   const remove = async (id: string, name: string) => {
-    const { error } = await (supabase as any).from("raw_materials").delete().eq("id", id);
-    if (error) return toast.error(error.message);
+    const { data, error } = await (supabase as any)
+      .from("raw_materials")
+      .delete()
+      .eq("id", id)
+      .select("id");
+    if (error) {
+      if (error.code === "23503") {
+        return toast.error(
+          `Cannot delete ${name} because it is referenced by purchase orders or purchase bills`,
+        );
+      }
+      return toast.error(error.message);
+    }
+    if (!data || data.length === 0) {
+      return toast.error("No rows deleted — check RLS policies");
+    }
     toast.success(`Deleted ${name}`);
     refresh();
   };

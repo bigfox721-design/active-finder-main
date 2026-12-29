@@ -485,7 +485,7 @@ export default function CustomerRequirements() {
                     </Select>
                   </div>
                 )}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <Label>Required Qty *</Label>
                     <Input
@@ -842,7 +842,7 @@ export default function CustomerRequirements() {
                   )}
                 </div>
               </div>
-              <div className="grid grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div className="bg-blue-50 rounded-lg p-3 text-center">
                   <div className="text-2xl font-bold text-blue-600">
                     {selectedRequirement.required_qty}

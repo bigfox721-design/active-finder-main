@@ -162,7 +162,7 @@ export function IncomingPoPdfPanel({
             <p className="text-sm font-medium">{emptyMessage}</p>
             <p className="max-w-md text-xs text-muted-foreground">
               {isAccounts
-                ? "Accounts can view and download the original PDF once it has been attached and the order is confirmed."
+                ? "Accounts can view and download the original PDF once it has been attached to the order."
                 : "Attach the original customer PDF from the order screen. Nothing is displayed here until a document is registered."}
             </p>
             {!isAccounts && onEdit && (

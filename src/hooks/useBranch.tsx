@@ -1,11 +1,15 @@
-import { createContext, useContext, useEffect, useRef, ReactNode } from "react";
+import { createContext, useContext, useRef, ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { useRole } from "./useRole";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { toast } from "sonner";
 import { useAuth } from "./useAuth";
 
 export type Branch = { id: string; name: string };
 
 type Ctx = {
+  error: string | null;
   /**
    * The single active branch used by every branch-based page.
    *
@@ -26,6 +30,7 @@ type Ctx = {
 };
 
 const BranchCtx = createContext<Ctx>({
+  error: null,
   branchId: null,
   authoritativeBranchId: null,
   authoritativeLoading: true,
@@ -41,14 +46,7 @@ const STORAGE_KEY = "selected_branch_id";
  * invalidated when the active branch changes, otherwise the selector would
  * briefly lose its own source of truth.
  */
-const CONTEXT_QUERY_KEYS = new Set([
-  "branches",
-  "user-role",
-  "user-branch-id",
-  "user-branch-selection",
-  "app-user",
-  "profile",
-]);
+const CONTEXT_QUERY_KEYS = new Set(["branches", "user-branch-selection", "app-user", "profile"]);
 
 export const BranchProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
@@ -62,165 +60,91 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
     if (typeof window !== "undefined") window.localStorage.setItem(storageKey, id);
   };
 
-  const autoSelectedRef = useRef<string | null>(null);
-
-  const { data: branches = [], isLoading: branchesLoading } = useQuery({
-    queryKey: ["branches"],
+  const { role: account, loading: roleLoading } = useRole();
+  const manager = account?.role === "manager";
+  const switching = useRef(false);
+  // Selection RPC and table predate the generated database types.
+  const db = supabase as unknown as SupabaseClient;
+  const {
+    data: branches = [],
+    isLoading: branchesLoading,
+    error: branchError,
+  } = useQuery({
+    queryKey: ["branches", user?.id, account?.role, account?.branch_id],
+    enabled: !!account,
     queryFn: async () => {
-      const { data, error } = await supabase.from("branches").select("*").order("name");
+      // Transfers need destination names, even for a fixed-branch account.
+      const { data, error } = await supabase.from("branches").select("id,name").order("name");
       if (error) throw error;
       return data as Branch[];
     },
   });
 
-  // A new signed-in user, or a changed set of visible branches (for example
-  // after the selected branch was deleted), must get a fresh default selection.
-  const branchSignature = branches.map((branch) => branch.id).join("|");
-  useEffect(() => {
-    autoSelectedRef.current = null;
-  }, [user?.id, branchSignature]);
-
-  const { data: userRole, isLoading: roleLoading } = useQuery({
-    queryKey: ["user-role", user?.id],
-    enabled: !!user?.id,
+  const selectionKey = ["user-branch-selection", user?.id, branches.map((b) => b.id).join("|")];
+  const selection = useQuery({
+    queryKey: selectionKey,
+    enabled: manager && branches.length > 0 && !branchError,
+    retry: false,
     queryFn: async () => {
-      const { data } = await supabase.from("users").select("role").eq("id", user!.id).single();
-      return (data?.role as string | null) ?? null;
-    },
-  });
-
-  const { data: dbBranchId, isLoading: dbBranchLoading } = useQuery({
-    queryKey: ["user-branch-id", user?.id],
-    enabled: !!user?.id && !!userRole && userRole !== "manager",
-    queryFn: async () => {
-      const { data } = await supabase.from("users").select("branch_id").eq("id", user!.id).single();
-      return (data?.branch_id as string | null) ?? null;
-    },
-  });
-
-  const { data: serverSelection, isLoading: selectionLoading } = useQuery({
-    queryKey: ["user-branch-selection", user?.id],
-    enabled: !!user?.id && userRole === "manager",
-    queryFn: async (): Promise<string | null> => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await db
         .from("user_branch_selection")
         .select("selected_branch_id")
         .eq("user_id", user!.id)
         .maybeSingle();
       if (error) throw error;
-      return (data?.selected_branch_id as string | null) ?? null;
+      const current = branches.find((b) => b.id === data?.selected_branch_id);
+      if (current) return current.id;
+      const candidate = branches.find((b) => b.id === readStored()) ?? branches[0];
+      const result = await db.rpc("set_selected_branch", { p_branch_id: candidate.id });
+      if (result.error) throw result.error;
+      safeSet(candidate.id);
+      return candidate.id;
     },
   });
-
-  // Managers must always have a server-side selection. If none exists (or the
-  // stored selection is no longer visible/authorised), mirror the existing UI
-  // preference or the first visible branch into the server table.
-  //
-  // The optimistic cache write keeps every page on the same branch while the
-  // RPC is in flight; a failure drops the optimistic value so the real server
-  // row wins and the app fails closed.
-  useEffect(() => {
-    if (userRole !== "manager" || selectionLoading || !user?.id || !branches.length) return;
-    if (autoSelectedRef.current === user.id) return;
-    autoSelectedRef.current = user.id;
-
-    const visibleSelection =
-      serverSelection && branches.some((branch) => branch.id === serverSelection)
-        ? serverSelection
-        : null;
-
-    if (visibleSelection) {
-      safeSet(visibleSelection);
-      return;
-    }
-
-    const stored = readStored();
-    const candidate = branches.find((branch) => branch.id === stored)?.id ?? branches[0].id;
-
-    safeSet(candidate);
-    queryClient.setQueryData(["user-branch-selection", user.id], candidate);
-
-    (supabase as any)
-      .rpc("set_selected_branch", { p_branch_id: candidate })
-      .then(({ error }: { error: any }) => {
-        if (error) {
-          console.warn(
-            "[branch] Could not persist the server-side branch selection:",
-            error.message,
-          );
-          queryClient.invalidateQueries({ queryKey: ["user-branch-selection", user.id] });
-          return;
-        }
-        queryClient.setQueryData(["user-branch-selection", user.id], candidate);
-      })
-      .catch((error: any) => {
-        console.warn("[branch] Branch selection RPC failed:", error?.message);
-        queryClient.invalidateQueries({ queryKey: ["user-branch-selection", user.id] });
+  const setBranchId = async (id: string) => {
+    if (!manager || !user || switching.current || !branches.some((b) => b.id === id)) return;
+    switching.current = true;
+    try {
+      await queryClient.cancelQueries({ queryKey: selectionKey });
+      const { error } = await db.rpc("set_selected_branch", { p_branch_id: id });
+      if (error) throw error;
+      if ((await supabase.auth.getSession()).data.session?.user.id !== user.id) return;
+      queryClient.setQueryData(selectionKey, id);
+      safeSet(id);
+      await queryClient.invalidateQueries({
+        predicate: (q) => !CONTEXT_QUERY_KEYS.has(String(q.queryKey[0] ?? "")),
       });
-  }, [userRole, selectionLoading, serverSelection, user?.id, branches, queryClient]);
-
-  const setBranchId = (id: string) => {
-    // Never allow a branch the current user cannot see/select.
-    if (!branches.some((branch) => branch.id === id)) return;
-
-    safeSet(id);
-
-    if (userRole === "manager" && user?.id) {
-      // Optimistic: the selector must not snap back while the RPC is in flight.
-      queryClient.setQueryData(["user-branch-selection", user.id], id);
-
-      (supabase as any)
-        .rpc("set_selected_branch", { p_branch_id: id })
-        .then(({ error }: { error: any }) => {
-          if (error) {
-            console.warn("[branch] Could not persist the branch selection:", error.message);
-            // Drop the optimistic value; the real server row wins.
-            queryClient.invalidateQueries({ queryKey: ["user-branch-selection", user.id] });
-          }
-        })
-        .catch((error: any) => {
-          console.warn("[branch] Branch selection RPC failed:", error?.message);
-          queryClient.invalidateQueries({ queryKey: ["user-branch-selection", user.id] });
-        });
+    } catch {
+      toast.error("Could not switch branch. Please retry.");
+      await queryClient.invalidateQueries({ queryKey: selectionKey });
+    } finally {
+      switching.current = false;
     }
-
-    // Every branch-scoped query is now stale. Context queries are excluded so
-    // the branch selector and role/profile lookups keep their own source of
-    // truth and do not flicker.
-    queryClient.invalidateQueries({
-      predicate: (query) => !CONTEXT_QUERY_KEYS.has(String(query.queryKey[0] ?? "")),
-    });
   };
 
-  // Server-authoritative active branch. No localStorage fallback.
-  const authoritativeBranchId =
-    userRole === "manager" ? (serverSelection ?? null) : (dbBranchId ?? null);
-
-  // A manager with branches but no server selection is about to be given the
-  // default branch by the effect above. Treat that moment as loading so pages
-  // never flash a "no branch" state before the selection is established.
-  const managerSelectionPending =
-    userRole === "manager" &&
-    !serverSelection &&
-    branches.length > 0 &&
-    autoSelectedRef.current !== user?.id;
-
-  const authoritativeLoading =
-    branchesLoading ||
-    roleLoading ||
-    (userRole === "manager"
-      ? selectionLoading || managerSelectionPending
-      : !!userRole && dbBranchLoading);
+  const authoritativeLoading = roleLoading || branchesLoading || (manager && selection.isLoading);
+  const candidate = manager ? selection.data : account?.branch_id;
+  const authoritativeBranchId = branches.find((b) => b.id === candidate)?.id ?? null;
+  const error =
+    branchError || (manager && selection.error)
+      ? "Could not verify your branch. Please retry."
+      : account &&
+          !authoritativeLoading &&
+          !authoritativeBranchId &&
+          (!manager || branches.length > 0)
+        ? "Your assigned branch is unavailable. Ask a manager to review your access."
+        : null;
 
   return (
     <BranchCtx.Provider
       value={{
+        error,
         branchId: authoritativeBranchId,
         authoritativeBranchId,
         authoritativeLoading,
         setBranchId,
         branches,
-        loading: branchesLoading,
+        loading: authoritativeLoading,
       }}
     >
       {children}

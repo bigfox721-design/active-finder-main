@@ -14,6 +14,20 @@ import { BIGFOX_SO_BUCKET } from "@/lib/bigfox-sales-order";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
 
+// During a rolling deploy the old confirmation RPC would still deduct stock.
+async function requireInvoicePosting() {
+  const { error } = await db
+    .from("bigfox_sales_order_stock_movements")
+    .select("movement_kind")
+    .limit(0);
+  if (error?.code === "42703" || error?.code === "PGRST204") {
+    throw new Error(
+      "Invoice stock migration pending. Ask the administrator to apply 20261229000003 before saving.",
+    );
+  }
+  if (error) throw error;
+}
+
 function invalidateInvoiceWorkflow(
   qc: ReturnType<typeof useQueryClient>,
   ids: { orderId?: string | null; invoiceId?: string | null },
@@ -33,6 +47,7 @@ function invalidateInvoiceWorkflow(
   qc.invalidateQueries({ queryKey: ["incoming-po-orders"] });
   qc.invalidateQueries({ queryKey: ["incoming-po-order"] });
   qc.invalidateQueries({ queryKey: ["inventory"] });
+  qc.invalidateQueries({ queryKey: ["inventory_logs"] });
   if (ids.orderId) {
     qc.invalidateQueries({ queryKey: ["bfso-invoices", ids.orderId] });
     qc.invalidateQueries({ queryKey: ["bfso-order", ids.orderId] });
@@ -115,6 +130,19 @@ export function useBigfoxOrderInvoiceDocuments(orderId: string | null) {
   });
 }
 
+// Queries are newest first. Preserve individual receipts for the audit trail.
+function summarizeReceipts(rows: BigfoxInvoiceReceipt[]) {
+  const byInvoice = new Map<string, BigfoxInvoiceReceipt>();
+  for (const row of rows) {
+    const summary = byInvoice.get(row.invoice_id);
+    if (summary) {
+      summary.confirmed_qty += row.confirmed_qty;
+      summary.history?.push(row);
+    } else byInvoice.set(row.invoice_id, { ...row, history: [row] });
+  }
+  return Array.from(byInvoice.values());
+}
+
 export function useBigfoxOrderReceipts(orderId: string | null) {
   return useQuery({
     queryKey: ["bfso-receipts", orderId],
@@ -126,7 +154,7 @@ export function useBigfoxOrderReceipts(orderId: string | null) {
         .eq("sales_order_id", orderId)
         .order("confirmed_at", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as BigfoxInvoiceReceipt[];
+      return summarizeReceipts(data ?? []);
     },
   });
 }
@@ -140,9 +168,9 @@ export function useBigfoxInvoiceReceipt(invoiceId: string | null) {
         .from("bigfox_sales_order_invoice_receipts")
         .select("*")
         .eq("invoice_id", invoiceId)
-        .maybeSingle();
+        .order("confirmed_at", { ascending: false });
       if (error) throw error;
-      return (data ?? null) as BigfoxInvoiceReceipt | null;
+      return summarizeReceipts(data ?? [])[0] ?? null;
     },
   });
 }
@@ -210,6 +238,7 @@ export function useCreateBigfoxInvoice() {
       notes: string | null;
       idempotencyKey: string;
     }) => {
+      await requireInvoicePosting();
       const { data, error } = await db.rpc("create_bigfox_so_invoice", {
         p_order_id: input.orderId,
         p_line_id: input.lineId,
@@ -248,6 +277,7 @@ export function useUpdateBigfoxInvoice() {
       taxRate: number;
       notes: string | null;
     }) => {
+      await requireInvoicePosting();
       const { data, error } = await db.rpc("update_bigfox_so_invoice", {
         p_invoice_id: input.invoiceId,
         p_invoice_number: input.invoiceNumber,
@@ -270,6 +300,7 @@ export function useCancelBigfoxInvoice() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (input: { invoiceId: string; orderId: string; reason: string }) => {
+      await requireInvoicePosting();
       const { data, error } = await db.rpc("cancel_bigfox_so_invoice_v2", {
         p_invoice_id: input.invoiceId,
         p_reason: input.reason,
@@ -358,6 +389,7 @@ export function useConfirmBigfoxTriplicateReceipt() {
       notes: string | null;
       idempotencyKey: string;
     }) => {
+      await requireInvoicePosting();
       const { data, error } = await db.rpc("confirm_bigfox_invoice_triplicate_receipt", {
         p_invoice_id: input.invoiceId,
         p_document_id: input.documentId,
@@ -374,9 +406,6 @@ export function useConfirmBigfoxTriplicateReceipt() {
         receipt_id: string;
         receipt_reference: string;
         confirmed_qty: number;
-        previous_stock?: number;
-        deducted_qty?: number;
-        new_stock?: number;
         received_date?: string;
         received_by_name?: string;
       };

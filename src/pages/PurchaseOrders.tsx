@@ -1,5 +1,20 @@
-import { useMemo, useState, useRef } from "react";
+import {
+  usePurchaseOrders,
+  getOrderItems,
+  type PurchaseOrderRow,
+  type PurchaseBillRow,
+} from "@/hooks/usePurchaseOrders";
+import {
+  availableToOrder,
+  quantitySummary,
+  receiptLines,
+  stockPostingParams,
+  purchaseStage,
+  stageLabels,
+} from "@/lib/purchase-workflow";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui/card";
@@ -7,7 +22,6 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Table,
   TableBody,
@@ -26,371 +40,540 @@ import {
 import {
   Dialog,
   DialogContent,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogFooter,
 } from "@/components/ui/dialog";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "@/hooks/useBranch";
 import { useRole } from "@/hooks/useRole";
-import { toast } from "sonner";
-import type {
-  PurchaseOrder,
-  PaymentStatus,
-  PaymentMethod,
-  PurchaseBill,
-  PurchaseBillStatus,
-} from "@/lib/types";
-import type { Supplier } from "@/lib/types";
+import { useRawMaterials } from "@/hooks/useRawMaterials";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useLocation, useNavigate } from "@/lib/router-shim";
+import { todayISO } from "@/lib/format";
 import {
+  getSupplierBillDocumentUrlServer,
+  uploadPurchaseOrderBillServer,
+} from "@/lib/purchase.functions";
+import { toast } from "sonner";
+import type { Supplier } from "@/lib/types";
+import type { ElementType } from "react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  CalendarDays,
+  CheckCircle2,
+  Clock,
+  Eye,
   FileText,
   Loader2,
-  Send,
-  CheckCircle2,
-  XCircle,
   Package,
-  AlertTriangle,
-  Filter,
+  PackageCheck,
   Plus,
-  Eye,
-  Truck,
+  Search,
+  ShoppingCart,
+  Trash2,
   Upload,
-  Download,
-  CreditCard,
-  FileCheck,
-  Clock,
-  CircleDollarSign,
-  Check,
-  Ban,
-  Receipt,
-  Landmark,
+  XCircle,
 } from "lucide-react";
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
-  draft: { label: "Draft", color: "bg-gray-500/10 text-gray-500 border-gray-200", icon: FileText },
-  sent: { label: "Sent", color: "bg-blue-500/10 text-blue-500 border-blue-200", icon: Send },
-  proforma_uploaded: {
-    label: "PI Uploaded",
-    color: "bg-indigo-500/10 text-indigo-500 border-indigo-200",
-    icon: FileCheck,
-  },
-  confirmed: {
-    label: "Confirmed",
-    color: "bg-purple-500/10 text-purple-500 border-purple-200",
-    icon: CheckCircle2,
-  },
-  partially_received: {
-    label: "Partially Received",
-    color: "bg-orange-500/10 text-orange-500 border-orange-200",
-    icon: AlertTriangle,
-  },
-  fully_received: {
-    label: "Fully Received",
-    color: "bg-green-500/10 text-green-600 border-green-200",
-    icon: Package,
-  },
-  cancelled: {
-    label: "Cancelled",
-    color: "bg-red-500/10 text-red-500 border-red-200",
-    icon: XCircle,
-  },
+type StockRow = {
+  raw_material_id: string;
+  quantity: number | string | null;
 };
 
-const PAYMENT_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
-  pending: {
-    label: "Payment Pending",
-    color: "bg-gray-500/10 text-gray-500 border-gray-200",
-    icon: Clock,
-  },
-  submitted: {
-    label: "Payment Submitted",
-    color: "bg-yellow-500/10 text-yellow-600 border-yellow-200",
-    icon: CreditCard,
-  },
-  approved: {
-    label: "Payment Approved",
-    color: "bg-green-500/10 text-green-600 border-green-200",
-    icon: CheckCircle2,
-  },
-  rejected: {
-    label: "Payment Rejected",
-    color: "bg-red-500/10 text-red-500 border-red-200",
-    icon: XCircle,
-  },
-  completed: {
-    label: "Payment Completed",
-    color: "bg-emerald-500/10 text-emerald-600 border-emerald-200",
-    icon: CheckCircle2,
-  },
+type MaterialRowDraft = {
+  key: string;
+  rawMaterialId: string;
+  quantity: string;
 };
 
-type PurchaseOrderRow = PurchaseOrder & {
-  supplier?: { name: string; phone: string | null } | null;
-  raw_material?: { name: string; unit: string | null } | null;
-  purchase_request?: { quantity: number; status: string } | null;
+type CreateOrderResult = {
+  success?: boolean;
+  po_id?: string;
+  po_number?: string;
+  item_count?: number;
+  total_quantity?: number;
 };
 
-type EligiblePR = {
+type StockUpdateResult = {
+  complete?: boolean;
+  success?: boolean;
+  already_posted?: boolean;
+  po_id?: string;
+  po_number?: string;
+  item_count?: number;
+  message?: string;
+};
+
+type PrefillRequestRow = {
+  received_qty: number;
+  committed_qty: number;
   id: string;
+  branch_id: string;
+  raw_material_id: string;
   quantity: number;
   unit: string;
-  received_qty: number;
   status: string;
-  raw_material_id: string;
-  product_id: string | null;
-  branch_id: string;
-  raw_material?: { name: string; unit: string | null } | null;
-  product?: { name: string } | null;
 };
 
-export default function PurchaseOrdersPage() {
+type DerivedStatusKey = keyof typeof stageLabels;
+type StatusDisplay = {
+  key: DerivedStatusKey;
+  label: string;
+  color: string;
+  icon: ElementType;
+};
+
+const db = supabase as unknown as SupabaseClient;
+
+const ALLOWED_BILL_MIME = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const MAX_BILL_BYTES = 8 * 1024 * 1024;
+
+const STOCK_RELATED_QUERY_KEYS = [
+  "purchase_orders",
+  "purchase_bills",
+  "purchase_requests",
+  "purchase_requests_all",
+  "low_stock_materials",
+  "raw_material_stock_bom",
+  "pending_receipts",
+  "raw_material_stock",
+  "raw_material_stock_summary",
+  "raw_inventory",
+  "inventory_logs",
+  "stock_history",
+  "raw_material_receipts",
+  "stock_entries",
+  "activity_logs",
+  "whatsapp_queue",
+];
+
+const deriveOrderStatus = (po: PurchaseOrderRow, bill?: PurchaseBillRow): StatusDisplay => {
+  const key = purchaseStage(po, !!bill);
+  const icon = {
+    cancelled: XCircle,
+    stock_updated: PackageCheck,
+    draft: FileText,
+    in_progress: Clock,
+    partial: Clock,
+    ready_for_stock: Package,
+    awaiting_bill: FileText,
+  }[key];
+  const color =
+    key === "cancelled"
+      ? "bg-red-500/10 text-red-500"
+      : key === "stock_updated"
+        ? "bg-green-500/10 text-green-600"
+        : key === "awaiting_bill" || key === "draft"
+          ? "bg-amber-500/10 text-amber-600"
+          : "bg-blue-500/10 text-blue-500";
+  return { key, label: stageLabels[key], icon, color };
+};
+const formatCurrency = (value: number) =>
+  new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(value) ? value : 0);
+
+const formatDate = (value: string | null | undefined) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleDateString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+};
+
+const formatDateTime = (value: string | null | undefined) => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return date.toLocaleString("en-IN", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
+
+const errorMessage = (error: unknown, fallback: string) =>
+  error instanceof Error && error.message ? error.message : fallback;
+
+const readFileAsDataUrl = (file: File) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === "string") resolve(reader.result);
+      else reject(new Error("Could not read the selected file."));
+    };
+    reader.onerror = () => reject(new Error("Could not read the selected file."));
+    reader.readAsDataURL(file);
+  });
+
+const resolveBrowserMime = (file: File): string => {
+  if (file.type) return file.type;
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  if (ext === "pdf") return "application/pdf";
+  if (ext === "jpg" || ext === "jpeg") return "image/jpeg";
+  if (ext === "png") return "image/png";
+  if (ext === "webp") return "image/webp";
+  return "";
+};
+
+export default function PurchaseOrders() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { branchId } = useBranch();
   const { role } = useRole();
   const isPurchaseOrManager = role?.role === "purchase" || role?.role === "manager";
-  const isPurchase = role?.role === "purchase";
-  const isAccounts = role?.role === "accounts";
-  const isManager = role?.role === "manager";
 
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const uploadOrderBillFn = useServerFn(uploadPurchaseOrderBillServer);
+  const getBillUrlFn = useServerFn(getSupplierBillDocumentUrlServer);
 
-  // Create PO dialog
   const [createOpen, setCreateOpen] = useState(false);
-  const [selectedPrId, setSelectedPrId] = useState("");
-  const [selectedSupplierId, setSelectedSupplierId] = useState("");
-  const [poQty, setPoQty] = useState("");
-  const [poNotes, setPoNotes] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [searchText, setSearchText] = useState<string>("");
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
-  // View PO dialog
-  const [viewOpen, setViewOpen] = useState(false);
-  const [viewingOrder, setViewingOrder] = useState<PurchaseOrderRow | null>(null);
+  // Create form
+  const [selectedSupplierId, setSelectedSupplierId] = useState<string>("");
+  const [poNumber, setPoNumber] = useState<string>("");
+  const [expectedDeliveryDate, setExpectedDeliveryDate] = useState<string>("");
+  const [materialRows, setMaterialRows] = useState<MaterialRowDraft[]>([
+    { key: "row-initial", rawMaterialId: "", quantity: "" },
+  ]);
+  const rowKeyRef = useRef(0);
 
-  // Receive goods dialog
-  const [receiveOpen, setReceiveOpen] = useState(false);
-  const [receivingOrder, setReceivingOrder] = useState<PurchaseOrderRow | null>(null);
-  const [receiveQty, setReceiveQty] = useState("");
-  const [receiveNotes, setReceiveNotes] = useState("");
-
-  // Upload PI dialog
-  const [piUploadOpen, setPiUploadOpen] = useState(false);
-  const [piPoId, setPiPoId] = useState("");
-  const [piNumber, setPiNumber] = useState("");
-  const [piDate, setPiDate] = useState("");
-  const [piUnitPrice, setPiUnitPrice] = useState("");
-  const [piTax, setPiTax] = useState("0");
-  const [piDeliveryDate, setPiDeliveryDate] = useState("");
-  const [piNotes, setPiNotes] = useState("");
-  const [piFile, setPiFile] = useState<File | null>(null);
-  const piFileRef = useRef<HTMLInputElement>(null);
-
-  // Payment approval dialog
-  const [paymentDialogOpen, setPaymentDialogOpen] = useState(false);
-  const [paymentAction, setPaymentAction] = useState<"approve" | "reject">("approve");
-  const [paymentPoId, setPaymentPoId] = useState("");
-  const [paymentNotes, setPaymentNotes] = useState("");
-
-  // Record payment dialog
-  const [recordPaymentOpen, setRecordPaymentOpen] = useState(false);
-  const [recordPoId, setRecordPoId] = useState("");
-  const [recordAmount, setRecordAmount] = useState("");
-  const [recordDate, setRecordDate] = useState("");
-  const [recordMethod, setRecordMethod] = useState<PaymentMethod>("bank_transfer");
-  const [recordReference, setRecordReference] = useState("");
-  const [recordPaymentNotes, setRecordPaymentNotes] = useState("");
-
-  // Purchase Bill dialog
-  const [billDialogOpen, setBillDialogOpen] = useState(false);
-  const [billPoId, setBillPoId] = useState("");
-  const [billGrId, setBillGrId] = useState("");
-  const [billInvoiceNumber, setBillInvoiceNumber] = useState("");
-  const [billInvoiceDate, setBillInvoiceDate] = useState("");
-  const [billInvoiceAmount, setBillInvoiceAmount] = useState("");
-  const [billTaxPercent, setBillTaxPercent] = useState("0");
-  const [billTotalAmount, setBillTotalAmount] = useState("");
-  const [billDueDate, setBillDueDate] = useState("");
-  const [billInvoicedQty, setBillInvoicedQty] = useState("");
-  const [billPaymentReference, setBillPaymentReference] = useState("");
-  const [billPaymentNotes, setBillPaymentNotes] = useState("");
-  const [billNotes, setBillNotes] = useState("");
+  // Detail bill form
+  const [billNumber, setBillNumber] = useState<string>("");
+  const [billDate, setBillDate] = useState<string>(todayISO());
+  const [billAmount, setBillAmount] = useState<string>("");
   const [billFile, setBillFile] = useState<File | null>(null);
-  const billFileRef = useRef<HTMLInputElement>(null);
+  const billFileRef = useRef<HTMLInputElement | null>(null);
+  const [openingBillId, setOpeningBillId] = useState<string | null>(null);
+  const [linked, setLinked] = useState<PrefillRequestRow | null>(null);
+  const [received, setReceived] = useState<Record<string, string>>({});
+  const [posting, setPosting] = useState<ReturnType<typeof receiptLines>>([]);
+  const confirmStock = posting.length > 0;
+  const resetReceipt = () => {
+    setPosting([]);
+    setReceived({});
+  };
+  const [confirmCancel, setConfirmCancel] = useState(false);
+  const stockPostingRef = useRef(false);
 
-  // ── Queries ──────────────────────────────────────────────
+  const newMaterialRow = useCallback((rawMaterialId = "", quantity = ""): MaterialRowDraft => {
+    rowKeyRef.current += 1;
+    return {
+      key: `row-${Date.now()}-${rowKeyRef.current}`,
+      rawMaterialId,
+      quantity,
+    };
+  }, []);
 
-  const { data: orders = [], isLoading } = useQuery({
-    queryKey: ["purchase_orders", branchId, statusFilter],
+  const resetBillForm = () => {
+    setBillNumber("");
+    setBillDate(todayISO());
+    setBillAmount("");
+    setBillFile(null);
+    if (billFileRef.current) billFileRef.current.value = "";
+  };
+
+  const resetCreateForm = useCallback(() => {
+    setLinked(null);
+    setSelectedSupplierId("");
+    setPoNumber("");
+    setExpectedDeliveryDate("");
+    setMaterialRows([newMaterialRow()]);
+  }, [newMaterialRow]);
+
+  useEffect(() => {
+    setCreateOpen(false);
+    setSelectedOrderId(null);
+    resetCreateForm();
+    resetReceipt();
+    resetBillForm();
+  }, [branchId, resetCreateForm]);
+
+  const invalidateQueries = (keys: string[]) => {
+    keys.forEach((key) => {
+      qc.invalidateQueries({ queryKey: [key] });
+    });
+  };
+
+  const { ordersQuery, orders, billsQuery, orderBillByPo } = usePurchaseOrders(branchId);
+  const stockQuery = useQuery({
+    queryKey: ["raw_material_stock", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
-        .from("purchase_orders")
-        .select(
-          "*, supplier:suppliers(name, phone), raw_material:raw_materials(name, unit), purchase_request:purchase_requests(quantity, status)",
-        )
-        .order("created_at", { ascending: false });
-      if (branchId) q = q.eq("branch_id", branchId);
-      if (statusFilter !== "all") q = q.eq("status", statusFilter);
-      const { data, error } = await q;
+      const { data, error } = await db
+        .from("raw_material_stock")
+        .select("raw_material_id, quantity")
+        .eq("branch_id", branchId!);
       if (error) throw error;
-      return data as PurchaseOrderRow[];
+      return (data ?? []) as StockRow[];
     },
   });
 
-  const { data: eligiblePRs = [] } = useQuery({
-    queryKey: ["eligible_prs_for_po", branchId],
+  const stockByMaterial = useMemo(() => {
+    const map = new Map<string, number>();
+    (stockQuery.data ?? []).forEach((row) => {
+      map.set(row.raw_material_id, (map.get(row.raw_material_id) ?? 0) + Number(row.quantity ?? 0));
+    });
+    return map;
+  }, [stockQuery.data]);
+
+  const { data: rawMaterialsData = [] } = useRawMaterials();
+  const rawMaterials = useMemo(() => rawMaterialsData ?? [], [rawMaterialsData]);
+
+  const suppliersQuery = useQuery({
+    queryKey: ["suppliers", "active"],
     enabled: createOpen && !!branchId,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("purchase_requests")
-        .select(
-          "id, quantity, unit, received_qty, status, raw_material_id, product_id, branch_id, raw_material:raw_material_id(name, unit), product:product_id(name)",
-        )
-        .eq("branch_id", branchId!)
-        .in("status", ["approved", "purchased"])
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      const rows = (data ?? []) as EligiblePR[];
-
-      // Fetch active PO counts for each PR to calculate remaining to order
-      const prIds = rows.map((r) => r.id);
-      if (prIds.length === 0) return [];
-
-      const { data: poData } = await (supabase as any)
-        .from("purchase_orders")
-        .select("purchase_request_id, quantity")
-        .in("purchase_request_id", prIds)
-        .not("status", "eq", "cancelled");
-
-      const poQtyByPr: Record<string, number> = {};
-      (poData ?? []).forEach((po: any) => {
-        poQtyByPr[po.purchase_request_id] = (poQtyByPr[po.purchase_request_id] ?? 0) + po.quantity;
-      });
-
-      return rows.filter((r) => {
-        const totalOrdered = poQtyByPr[r.id] ?? 0;
-        return r.quantity - totalOrdered > 0;
-      });
-    },
-  });
-
-  const { data: suppliers = [] } = useQuery({
-    queryKey: ["suppliers"],
-    enabled: createOpen,
-    queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from("suppliers")
         .select("*")
         .eq("status", "active")
         .order("name");
       if (error) throw error;
-      return data as Supplier[];
+      return (data ?? []) as Supplier[];
     },
   });
 
-  // ── Mutations ────────────────────────────────────────────
+  const suppliers = suppliersQuery.data ?? [];
 
-  const updateStatusMutation = useMutation({
-    mutationFn: async ({ id, status }: { id: string; status: string }) => {
-      const { data, error } = await (supabase as any).rpc("update_po_status", {
-        p_po_id: id,
-        p_new_status: status,
-      });
+  // Preserve the Purchase Request -> Create PO deep link (`?pr=<id>`).
+  const prefillPrId = new URLSearchParams(location.search.replace(/^\?/, "")).get("pr");
+  const prefillPrQuery = useQuery({
+    queryKey: ["purchase_requests", "po-prefill", prefillPrId, branchId],
+    enabled: !!prefillPrId && !!branchId,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("purchase_requests")
+        .select("*,orders:purchase_orders(status,quantity,received_qty)")
+        .eq("id", prefillPrId!)
+        .eq("branch_id", branchId!)
+        .maybeSingle();
       if (error) throw error;
-      return data;
+      return (data ?? null) as PrefillRequestRow | null;
     },
-    onSuccess: () => {
-      toast.success("PO status updated");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      qc.invalidateQueries({ queryKey: ["purchase_requests"] });
-    },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to update status"),
   });
+  const prefillAppliedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!prefillPrId) {
+      prefillAppliedRef.current = null;
+      return;
+    }
+    if (!isPurchaseOrManager || prefillAppliedRef.current === prefillPrId) return;
+    if (!branchId || prefillPrQuery.isLoading) return;
+
+    prefillAppliedRef.current = prefillPrId;
+    const pr = prefillPrQuery.data;
+    if (!pr) {
+      toast.error("Purchase request could not be found in the active branch.");
+      navigate("/purchase-orders", { replace: true });
+      return;
+    }
+
+    if (pr.committed_qty == null) {
+      toast.error("Linking a purchase request requires the purchase database update.");
+      navigate("/purchase-orders", { replace: true });
+      return;
+    }
+    const remaining = availableToOrder(pr);
+    if (!remaining || !["pending", "approved", "purchased"].includes(pr.status)) {
+      toast.error("No uncommitted quantity remains for this request.");
+      navigate("/purchase-orders", { replace: true });
+      return;
+    }
+    resetCreateForm();
+    setLinked(pr);
+    setMaterialRows([newMaterialRow(pr.raw_material_id, String(remaining))]);
+    setCreateOpen(true);
+    navigate("/purchase-orders", { replace: true });
+  }, [
+    isPurchaseOrManager,
+    newMaterialRow,
+    resetCreateForm,
+    prefillPrId,
+    branchId,
+    prefillPrQuery.isLoading,
+    prefillPrQuery.data,
+    navigate,
+  ]);
+
+  const selectedOrder = useMemo(
+    () => orders.find((po) => po.id === selectedOrderId) ?? null,
+    [orders, selectedOrderId],
+  );
+  const selectedOrderBill = selectedOrder ? orderBillByPo.get(selectedOrder.id) : undefined;
+
+  const openDetailDialog = (po: PurchaseOrderRow) => {
+    if (po.raw_material_id) {
+      navigate(`/purchase-orders/${po.id}`);
+      return;
+    }
+    resetBillForm();
+    resetReceipt();
+    setConfirmCancel(false);
+    setSelectedOrderId(po.id);
+  };
+
+  const focusId = new URLSearchParams(location.search).get("po");
+  useEffect(() => {
+    if (!focusId || !ordersQuery.isSuccess || !billsQuery.isSuccess) return;
+    const order = orders.find((row) => row.id === focusId);
+    if (order?.raw_material_id) {
+      navigate("/purchase-orders/" + order.id, { replace: true });
+      return;
+    }
+    if (order) {
+      resetReceipt();
+      resetBillForm();
+      setConfirmCancel(false);
+      setSelectedOrderId(order.id);
+    } else toast.error("Order unavailable in this branch.");
+    navigate("/purchase-orders", { replace: true });
+  }, [focusId, orders, ordersQuery.isSuccess, billsQuery.isSuccess, navigate]);
+  const handleDetailOpenChange = (open: boolean) => {
+    if (!open) {
+      setSelectedOrderId(null);
+      resetBillForm();
+      resetReceipt();
+      setConfirmCancel(false);
+    }
+  };
+
+  const openCreateDialog = () => {
+    if (!branchId) {
+      toast.error("Select a branch before creating a purchase order.");
+      return;
+    }
+    resetCreateForm();
+    setCreateOpen(true);
+  };
 
   const createPoMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedPrId) throw new Error("Select a purchase request");
-      if (!selectedSupplierId) throw new Error("Select a supplier");
-      const qty = Number(poQty);
-      if (!qty || qty <= 0) throw new Error("Quantity must be greater than 0");
-
-      const pr = eligiblePRs.find((r) => r.id === selectedPrId);
-      if (!pr) throw new Error("Purchase request not found");
-
-      // Calculate remaining to order (quantity - total ordered across active POs)
-      const { data: activePOs } = await (supabase as any)
-        .from("purchase_orders")
-        .select("quantity")
-        .eq("purchase_request_id", selectedPrId)
-        .not("status", "eq", "cancelled");
-      const totalOrdered = (activePOs ?? []).reduce(
-        (sum: number, po: any) => sum + (po.quantity ?? 0),
-        0,
-      );
-      const remaining = pr.quantity - totalOrdered;
-
-      if (qty > remaining) {
-        throw new Error(`Quantity ${qty} exceeds remaining ${remaining} ${pr.unit}`);
+      if (!branchId) throw new Error("No active branch selected.");
+      if (!selectedSupplierId) throw new Error("Select one supplier for this purchase order.");
+      if (materialRows.length === 0) {
+        throw new Error("Add at least one raw material to the purchase order.");
       }
 
-      const { data, error } = await (supabase as any).rpc("create_purchase_order", {
-        p_purchase_request_id: selectedPrId,
-        p_supplier_id: selectedSupplierId,
-        p_quantity: qty,
-        p_notes: poNotes || null,
+      const seen = new Set<string>();
+      const items = materialRows.map((row) => {
+        if (!row.rawMaterialId) {
+          throw new Error("Select a raw material for every row.");
+        }
+        if (seen.has(row.rawMaterialId)) {
+          throw new Error("The same raw material cannot be added twice.");
+        }
+        seen.add(row.rawMaterialId);
+        const quantityText = row.quantity.trim();
+        if (!/^[0-9]+$/.test(quantityText)) {
+          throw new Error("Quantity must be a whole number greater than 0 for every material.");
+        }
+        const quantity = Number(quantityText);
+        if (!Number.isSafeInteger(quantity) || quantity <= 0) {
+          throw new Error("Quantity must be a whole number greater than 0 for every material.");
+        }
+        return { raw_material_id: row.rawMaterialId, quantity };
       });
+
+      if (expectedDeliveryDate && expectedDeliveryDate < todayISO()) {
+        throw new Error("Expected delivery date cannot be in the past.");
+      }
+
+      if (
+        linked &&
+        (branchId !== linked.branch_id ||
+          items[0].raw_material_id !== linked.raw_material_id ||
+          items[0].quantity > availableToOrder(linked))
+      )
+        throw new Error("Check the requested material and outstanding balance.");
+      const params = {
+        p_supplier_id: selectedSupplierId,
+        p_items: items,
+        p_expected_delivery_date: expectedDeliveryDate || null,
+        p_po_number: poNumber.trim() || null,
+      };
+      const { data, error } = linked
+        ? await db.rpc("create_requested_purchase_order", {
+            ...params,
+            p_request_id: linked.id,
+            p_branch_id: branchId,
+          })
+        : await db.rpc("create_purchase_order_with_items", params);
       if (error) throw error;
-      return data;
+
+      const result = (data ?? {}) as CreateOrderResult;
+      const supplier = suppliers.find((item) => item.id === selectedSupplierId);
+      const itemsForMessage = items.map((item) => {
+        const material = rawMaterials.find((rm) => rm.id === item.raw_material_id);
+        return {
+          name: material?.name ?? "Unknown Material",
+          quantity: item.quantity,
+          unit: material?.unit ?? "pcs",
+        };
+      });
+      return {
+        result,
+        supplier,
+        itemsForMessage,
+      };
     },
-    onSuccess: async (data: any) => {
-      const poId = typeof data === "string" ? data : data?.po_id;
-      const poNumber = data?.po_number ?? "Unknown";
+    onSuccess: async ({ result, supplier, itemsForMessage }) => {
+      const poId = result.po_id;
+      const createdPoNumber = result.po_number ?? "Unknown";
+      const supplierName = supplier?.name ?? "Unknown Supplier";
 
       try {
-        const pr = eligiblePRs.find((r) => r.id === selectedPrId);
-        const materialName = pr?.raw_material?.name ?? "Unknown Material";
-        const productName = pr?.product?.name ?? "N/A";
-        const supplier = suppliers.find((s) => s.id === selectedSupplierId);
-        const supplierName = supplier?.name ?? "Unknown Supplier";
-        const prUnit = pr?.unit ?? "units";
-        const poBranchId = pr?.branch_id ?? branchId;
-
-        await (supabase as any).rpc("create_notification", {
-          p_branch_id: poBranchId,
+        await db.rpc("create_notification", {
+          p_branch_id: branchId,
           p_type: "purchase_order",
           p_title: "New Purchase Order",
-          p_message: `PO ${poNumber} created for ${materialName} — ${poQty} ${prUnit} — Supplier: ${supplierName}`,
-          p_reference_id: poId,
+          p_message: `PO ${createdPoNumber} created with ${itemsForMessage.length} material(s) - Supplier: ${supplierName}`,
+          p_reference_id: poId ?? null,
           p_target_role: "purchase",
           p_priority: "INFO",
           p_module: "purchase",
         });
 
-        await (supabase as any).rpc("create_notification", {
-          p_branch_id: poBranchId,
+        await db.rpc("create_notification", {
+          p_branch_id: branchId,
           p_type: "purchase_order",
           p_title: "New Purchase Order Created",
-          p_message: `PO ${poNumber} created for ${materialName} — ${poQty} ${prUnit} — Supplier: ${supplierName}. Proforma Invoice required for payment processing.`,
-          p_reference_id: poId,
+          p_message: `PO ${createdPoNumber} created with ${itemsForMessage.length} material(s) - Supplier: ${supplierName}.`,
+          p_reference_id: poId ?? null,
           p_target_role: "accounts",
           p_priority: "INFO",
           p_module: "purchase",
         });
 
-        if (supplier?.phone) {
+        if (supplier?.phone && poId) {
+          const materialLines = itemsForMessage
+            .map((item) => `- ${item.name}: ${item.quantity} ${item.unit}`)
+            .join("\n");
           const waMessage = [
-            `📦 *New Purchase Order*`,
-            ``,
-            `PO Number: ${poNumber}`,
-            `Material: ${materialName}${productName !== "N/A" ? ` (${productName})` : ""}`,
-            `Quantity: ${poQty} ${prUnit}`,
-            supplierName ? `Supplier: ${supplierName}` : "",
-            poNotes ? `Notes: ${poNotes}` : "",
-            ``,
-            `Please share your Proforma Invoice at the earliest.`,
+            "*New Purchase Order*",
+            "",
+            `PO Number: ${createdPoNumber}`,
+            `Supplier: ${supplierName}`,
+            "Materials:",
+            materialLines,
           ]
             .filter(Boolean)
             .join("\n");
 
-          const { error: queueError } = await (supabase as any).from("whatsapp_queue").insert({
+          const { error: queueError } = await db.from("whatsapp_queue").insert({
             recipient_phone: supplier.phone,
             recipient_name: supplierName,
             message_type: "purchase_order",
@@ -398,484 +581,279 @@ export default function PurchaseOrdersPage() {
             template_name: "purchase_order_to_supplier",
             template_params: {
               po_id: poId,
-              po_number: poNumber,
-              material: materialName,
-              quantity: poQty,
+              po_number: createdPoNumber,
+              items: itemsForMessage,
             },
-            branch_id: poBranchId,
+            branch_id: branchId,
             reference_id: poId,
             status: "pending",
           });
-
           if (queueError) {
             console.error("Supplier WhatsApp queue insert failed:", queueError);
-            toast.warning(
-              "Purchase Order created, but supplier WhatsApp notification could not be queued.",
-            );
           }
-        } else {
-          toast.warning(
-            "Purchase Order created, but this supplier has no WhatsApp number configured.",
-          );
         }
-      } catch (err) {
-        console.error("PO post-creation notification error:", err);
+      } catch (error) {
+        console.error("PO post-creation notification error:", error);
       }
 
-      toast.success(`Purchase Order ${poNumber} created successfully`);
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      qc.invalidateQueries({ queryKey: ["purchase_requests"] });
-      qc.invalidateQueries({ queryKey: ["eligible_prs_for_po"] });
-      qc.invalidateQueries({ queryKey: ["whatsapp_queue"] });
+      toast.success(
+        `Purchase Order ${createdPoNumber} created with ${itemsForMessage.length} material(s). Upload the supplier bill to update stock.`,
+      );
+      invalidateQueries([
+        "purchase_orders",
+        "purchase_requests",
+        "purchase_requests_all",
+        "whatsapp_queue",
+      ]);
       setCreateOpen(false);
       resetCreateForm();
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to create purchase order"),
+    onError: (error: unknown) =>
+      toast.error(errorMessage(error, "Failed to create purchase order")),
   });
 
-  const receiveGoodsMutation = useMutation({
-    mutationFn: async () => {
-      if (!receivingOrder) throw new Error("No order selected");
-      const qty = Number(receiveQty);
-      if (!qty || qty <= 0) throw new Error("Quantity must be greater than 0");
-      const remaining = receivingOrder.quantity - receivingOrder.received_qty;
-      if (qty > remaining) {
-        throw new Error(`Quantity ${qty} exceeds remaining ${remaining} ${receivingOrder.unit}`);
+  const billUploadMutation = useMutation({
+    mutationFn: async (poId: string) => {
+      const supplierBillNumber = billNumber.trim();
+      if (!supplierBillNumber) throw new Error("Supplier bill number is required.");
+      if (!billDate) throw new Error("Bill date is required.");
+      const amount = Number(billAmount);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error("Bill amount must be greater than 0.");
+      }
+      if (!billFile) throw new Error("Select a bill document (PDF or image).");
+      if (billFile.size <= 0) throw new Error("The selected file is empty.");
+      if (billFile.size > MAX_BILL_BYTES) {
+        throw new Error("Bill document must be 8 MB or smaller.");
+      }
+      const mime = resolveBrowserMime(billFile);
+      if (!ALLOWED_BILL_MIME.includes(mime)) {
+        throw new Error("Only PDF, JPG, PNG and WEBP bill documents are accepted.");
       }
 
-      let receiptId: string | null = null;
-      const { data, error } = await (supabase as any).rpc("receive_po_goods", {
-        p_po_id: receivingOrder.id,
-        p_quantity: qty,
-        p_notes: receiveNotes || null,
+      const contentBase64 = await readFileAsDataUrl(billFile);
+      return uploadOrderBillFn({
+        data: {
+          poId,
+          supplierBillNumber,
+          billDate,
+          billAmount: amount,
+          fileName: billFile.name,
+          mimeType: mime,
+          contentBase64,
+        },
       });
-      if (error) throw error;
-      receiptId = typeof data === "string" ? data : data?.receipt_id;
-
-      if (!receiptId) throw new Error("Failed to create receipt");
-
-      const { error: confirmErr } = await (supabase as any).rpc("confirm_receipt", {
-        p_receipt_id: receiptId,
-      });
-      if (confirmErr) throw confirmErr;
-
-      return { receiptId };
     },
     onSuccess: () => {
-      toast.success("Goods received — stock updated");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      qc.invalidateQueries({ queryKey: ["purchase_requests"] });
-      qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
-      setReceiveOpen(false);
-      setReceivingOrder(null);
-      setReceiveQty("");
-      setReceiveNotes("");
+      toast.success("Supplier bill uploaded. Enter the quantities physically received.");
+      resetBillForm();
+      invalidateQueries(["purchase_orders", "purchase_bills", "activity_logs"]);
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to receive goods"),
+    onError: (error: unknown) =>
+      toast.error(errorMessage(error, "Failed to upload the supplier bill.")),
   });
 
-  // ── Proforma Invoice Upload Mutation ──────────────────────
-
-  const uploadPiMutation = useMutation({
-    mutationFn: async () => {
-      if (!piPoId) throw new Error("No Purchase Order selected");
-      if (!piNumber.trim()) throw new Error("Proforma Invoice number is required");
-      if (!piDate) throw new Error("Proforma Invoice date is required");
-      const up = Number(piUnitPrice);
-      if (!up || up <= 0) throw new Error("Unit Price must be greater than 0");
-      const tax = Number(piTax) || 0;
-
-      let piUrl: string | null = null;
-
-      // Upload file if provided
-      if (piFile) {
-        const ext = piFile.name.split(".").pop() ?? "pdf";
-        const filePath = `proforma-invoices/${piPoId}/pi-${Date.now()}.${ext}`;
-        const { error: uploadErr } = await supabase.storage
-          .from("proforma-invoices")
-          .upload(filePath, piFile, { contentType: piFile.type });
-        if (uploadErr) throw new Error(`File upload failed: ${uploadErr.message}`);
-
-        const { data: urlData } = supabase.storage.from("proforma-invoices").getPublicUrl(filePath);
-        piUrl = urlData?.publicUrl ?? null;
-      }
-
-      const { data, error } = await (supabase as any).rpc("upload_proforma_invoice", {
-        p_po_id: piPoId,
-        p_proforma_number: piNumber.trim(),
-        p_proforma_date: piDate,
-        p_unit_price: up,
-        p_tax_percent: tax,
-        p_expected_delivery_date: piDeliveryDate || null,
-        p_proforma_url: piUrl,
-        p_notes: piNotes || null,
-      });
+  const stockMutation = useMutation({
+    mutationFn: async ({ poId }: { poId: string }) => {
+      const params = stockPostingParams(poId, selectedOrderItems, posting);
+      const { data, error } = await db.rpc("update_multi_item_purchase_order_stock", params);
       if (error) throw error;
-      return data;
+      return { ...(data as StockUpdateResult), complete: !("p_lines" in params) || data?.complete };
     },
-    onSuccess: (data: any) => {
-      const isReplacement = data?.is_replacement;
-      toast.success(isReplacement ? "Proforma Invoice updated" : "Proforma Invoice uploaded");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      setPiUploadOpen(false);
-      resetPiForm();
+    onMutate: () => {
+      stockPostingRef.current = true;
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to upload Proforma Invoice"),
-  });
-
-  // ── Payment Submit Mutation ───────────────────────────────
-
-  const submitPaymentMutation = useMutation({
-    mutationFn: async ({ poId, notes }: { poId: string; notes?: string }) => {
-      const { data, error } = await (supabase as any).rpc("submit_payment_request", {
-        p_po_id: poId,
-        p_notes: notes || null,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      toast.success("Payment request submitted to Manager");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-    },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to submit payment request"),
-  });
-
-  // ── Payment Approve/Reject Mutation ───────────────────────
-
-  const approvePaymentMutation = useMutation({
-    mutationFn: async ({
-      poId,
-      approve,
-      notes,
-    }: {
-      poId: string;
-      approve: boolean;
-      notes?: string;
-    }) => {
-      const { data, error } = await (supabase as any).rpc("approve_payment", {
-        p_po_id: poId,
-        p_approve: approve,
-        p_notes: notes || null,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: (data: any) => {
-      const status = data?.payment_status;
-      toast.success(status === "approved" ? "Payment approved" : "Payment rejected");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      setPaymentDialogOpen(false);
-      setPaymentNotes("");
-    },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to process payment"),
-  });
-
-  // ── Record Payment Mutation ────────────────────────────────
-
-  const recordPaymentMutation = useMutation({
-    mutationFn: async () => {
-      if (!recordPoId) throw new Error("No Purchase Order selected");
-      const amount = Number(recordAmount);
-      if (!amount || amount <= 0) throw new Error("Payment amount must be greater than 0");
-      if (!recordDate) throw new Error("Payment date is required");
-
-      const { data, error } = await (supabase as any).rpc("record_payment", {
-        p_po_id: recordPoId,
-        p_payment_amount: amount,
-        p_payment_date: recordDate,
-        p_payment_method: recordMethod,
-        p_payment_reference: recordReference || null,
-        p_payment_notes: recordPaymentNotes || null,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: () => {
-      toast.success("Payment recorded successfully");
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      setRecordPaymentOpen(false);
-      resetRecordPaymentForm();
-    },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to record payment"),
-  });
-
-  // ── Purchase Bills Query ──────────────────────────────────
-
-  const { data: purchaseBills = [] } = useQuery({
-    queryKey: ["purchase_bills", viewingOrder?.id],
-    enabled: !!viewingOrder?.id,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("purchase_bills")
-        .select("*")
-        .eq("purchase_order_id", viewingOrder!.id)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as PurchaseBill[];
-    },
-  });
-
-  // ── Goods Receipts for PO (for bill creation) ─────────────
-
-  const { data: poReceipts = [] } = useQuery({
-    queryKey: ["raw_material_receipts", "for_bill", viewingOrder?.id],
-    enabled: !!viewingOrder?.id && billDialogOpen,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("raw_material_receipts")
-        .select("id, receipt_number, quantity_received, created_at, status")
-        .eq("purchase_order_id", viewingOrder!.id)
-        .eq("status", "confirmed")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data as {
-        id: string;
-        receipt_number: string | null;
-        quantity_received: number;
-        created_at: string;
-        status: string;
-      }[];
-    },
-  });
-
-  // ── Create Purchase Bill Mutation ─────────────────────────
-
-  const createBillMutation = useMutation({
-    mutationFn: async () => {
-      if (!billPoId) throw new Error("No Purchase Order selected");
-      if (!billInvoiceNumber.trim()) throw new Error("Supplier invoice number is required");
-      if (!billInvoiceDate) throw new Error("Invoice date is required");
-      const invoiceAmt = Number(billInvoiceAmount);
-      if (!invoiceAmt || invoiceAmt < 0)
-        throw new Error("Invoice amount must be a valid positive number");
-      const totalAmt = Number(billTotalAmount);
-      if (!totalAmt || totalAmt < 0)
-        throw new Error("Total amount must be a valid positive number");
-
-      // Upload document if provided
-      let docUrl = null;
-      if (billFile) {
-        const ext = billFile.name.split(".").pop() ?? "pdf";
-        const path = `supplier-invoices/${billPoId}/${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from("supplier-invoices")
-          .upload(path, billFile, { contentType: billFile.type, upsert: false });
-        if (uploadError) throw new Error(`Document upload failed: ${uploadError.message}`);
-        const { data: urlData } = supabase.storage.from("supplier-invoices").getPublicUrl(path);
-        docUrl = urlData?.publicUrl ?? path;
-      }
-
-      const { data, error } = await (supabase as any).rpc("create_purchase_bill", {
-        p_purchase_order_id: billPoId,
-        p_goods_receipt_id: billGrId || null,
-        p_supplier_invoice_number: billInvoiceNumber.trim(),
-        p_supplier_invoice_date: billInvoiceDate,
-        p_invoice_amount: invoiceAmt,
-        p_tax_percent: Number(billTaxPercent) || 0,
-        p_total_amount: totalAmt,
-        p_due_date: billDueDate || null,
-        p_invoiced_qty: billInvoicedQty ? Number(billInvoicedQty) : null,
-        p_payment_reference: billPaymentReference || null,
-        p_payment_notes: billPaymentNotes || null,
-        p_invoice_document_url: docUrl,
-        p_notes: billNotes || null,
-      });
-      if (error) throw error;
-      return data;
-    },
-    onSuccess: (data: any) => {
-      if (data?.quantity_mismatch) {
-        toast.warning(
-          `Bill created with quantity mismatch! Invoiced qty differs from received qty.`,
+    onSuccess: (data) => {
+      if (data.already_posted) {
+        toast.info(
+          "Stock was already updated for this purchase order. No duplicate stock was added.",
         );
       } else {
-        toast.success(`Purchase Bill ${data?.bill_number} created as draft.`);
+        toast.success(
+          data.complete
+            ? "All materials received. Stock updated."
+            : "Partial receipt posted. Remaining quantities are still open.",
+        );
       }
-      qc.invalidateQueries({ queryKey: ["purchase_bills"] });
-      qc.invalidateQueries({ queryKey: ["purchase_orders"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
-      setBillDialogOpen(false);
-      resetBillForm();
+      resetReceipt();
+      invalidateQueries(STOCK_RELATED_QUERY_KEYS);
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to create purchase bill"),
+    onError: (error: unknown) => {
+      resetReceipt();
+      invalidateQueries(STOCK_RELATED_QUERY_KEYS);
+      toast.error(errorMessage(error, "Check posted quantities before retrying."));
+    },
+    onSettled: () => {
+      stockPostingRef.current = false;
+    },
   });
 
-  // ── Finalize Purchase Bill Mutation ───────────────────────
-
-  const finalizeBillMutation = useMutation({
-    mutationFn: async (billId: string) => {
-      const { data, error } = await (supabase as any).rpc("finalize_purchase_bill", {
-        p_bill_id: billId,
+  const voidBill = useMutation({
+    mutationFn: async (poId: string) => {
+      const { error } = await db.rpc("void_cancelled_purchase_bill", { p_po_id: poId });
+      if (error) throw error;
+    },
+    onSuccess: () => {
+      invalidateQueries(["purchase_bills", "activity_logs"]);
+      toast.success("Draft bill voided. Its document remains available.");
+    },
+    onError: (e: unknown) => toast.error(errorMessage(e, "Unable to void bill")),
+  });
+  const cancelMutation = useMutation({
+    mutationFn: async ({ poId }: { poId: string }) => {
+      const { data, error } = await db.rpc("cancel_multi_item_purchase_order", {
+        p_po_id: poId,
       });
       if (error) throw error;
       return data;
     },
-    onSuccess: (data: any) => {
-      toast.success(`Purchase Bill ${data?.bill_number} finalized.`);
-      qc.invalidateQueries({ queryKey: ["purchase_bills"] });
-      qc.invalidateQueries({ queryKey: ["notifications"] });
+    onSuccess: () => {
+      toast.success("Purchase order cancelled.");
+      setConfirmCancel(false);
+      resetReceipt();
+      invalidateQueries(STOCK_RELATED_QUERY_KEYS);
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to finalize purchase bill"),
+    onError: (error: unknown) =>
+      toast.error(errorMessage(error, "Failed to cancel purchase order.")),
   });
 
-  // ── Helpers ──────────────────────────────────────────────
-
-  const resetCreateForm = () => {
-    setSelectedPrId("");
-    setSelectedSupplierId("");
-    setPoQty("");
-    setPoNotes("");
-  };
-
-  const resetPiForm = () => {
-    setPiPoId("");
-    setPiNumber("");
-    setPiDate("");
-    setPiUnitPrice("");
-    setPiTax("0");
-    setPiDeliveryDate("");
-    setPiNotes("");
-    setPiFile(null);
-    if (piFileRef.current) piFileRef.current.value = "";
-  };
-
-  const openCreateDialog = () => {
-    resetCreateForm();
-    setCreateOpen(true);
-  };
-
-  const openReceiveDialog = (order: PurchaseOrderRow) => {
-    setReceivingOrder(order);
-    setReceiveQty(String(order.quantity - order.received_qty));
-    setReceiveNotes("");
-    setReceiveOpen(true);
-  };
-
-  const openPiUploadDialog = (order: PurchaseOrderRow) => {
-    setPiPoId(order.id);
-    // Pre-fill from existing PI if replacing
-    setPiNumber(order.proforma_invoice_number ?? "");
-    setPiDate(order.proforma_invoice_date ?? "");
-    setPiUnitPrice(order.unit_price > 0 ? String(order.unit_price) : "");
-    setPiTax(order.tax_percent > 0 ? String(order.tax_percent) : "0");
-    setPiDeliveryDate(order.expected_delivery_date ?? "");
-    setPiNotes("");
-    setPiFile(null);
-    if (piFileRef.current) piFileRef.current.value = "";
-    setPiUploadOpen(true);
-  };
-
-  const openPaymentDialog = (poId: string, action: "approve" | "reject") => {
-    setPaymentPoId(poId);
-    setPaymentAction(action);
-    setPaymentNotes("");
-    setPaymentDialogOpen(true);
-  };
-
-  const resetRecordPaymentForm = () => {
-    setRecordPoId("");
-    setRecordAmount("");
-    setRecordDate("");
-    setRecordMethod("bank_transfer");
-    setRecordReference("");
-    setRecordPaymentNotes("");
-  };
-
-  const openRecordPaymentDialog = (order: PurchaseOrderRow) => {
-    setRecordPoId(order.id);
-    setRecordAmount(order.total_amount > 0 ? String(order.total_amount) : "");
-    setRecordDate(new Date().toISOString().split("T")[0]);
-    setRecordMethod("bank_transfer");
-    setRecordReference("");
-    setRecordPaymentNotes("");
-    setRecordPaymentOpen(true);
-  };
-
-  const handlePaymentSubmit = () => {
-    if (paymentAction === "approve") {
-      approvePaymentMutation.mutate({
-        poId: paymentPoId,
-        approve: true,
-        notes: paymentNotes || undefined,
-      });
-    } else {
-      approvePaymentMutation.mutate({
-        poId: paymentPoId,
-        approve: false,
-        notes: paymentNotes || undefined,
-      });
+  const openBillDocument = async (billId: string) => {
+    if (openingBillId) return;
+    setOpeningBillId(billId);
+    const popup = window.open("about:blank", "_blank");
+    try {
+      const result = await getBillUrlFn({ data: { billId } });
+      if (!result?.signedUrl) {
+        throw new Error("Could not create a secure document link.");
+      }
+      if (popup) {
+        popup.opener = null;
+        popup.location.href = result.signedUrl;
+      } else {
+        const fallback = window.open(result.signedUrl, "_blank", "noopener,noreferrer");
+        if (!fallback) {
+          throw new Error("Please allow pop-ups to view the bill document.");
+        }
+      }
+    } catch (error) {
+      if (popup && !popup.closed) popup.close();
+      toast.error(errorMessage(error, "Could not open the bill document."));
+    } finally {
+      setOpeningBillId(null);
     }
   };
 
-  const resetBillForm = () => {
-    setBillPoId("");
-    setBillGrId("");
-    setBillInvoiceNumber("");
-    setBillInvoiceDate("");
-    setBillInvoiceAmount("");
-    setBillTaxPercent("0");
-    setBillTotalAmount("");
-    setBillDueDate("");
-    setBillInvoicedQty("");
-    setBillPaymentReference("");
-    setBillPaymentNotes("");
-    setBillNotes("");
-    setBillFile(null);
-    if (billFileRef.current) billFileRef.current.value = "";
-  };
-
-  const openBillDialog = (order: PurchaseOrderRow) => {
-    setBillPoId(order.id);
-    setBillGrId("");
-    setBillInvoiceNumber("");
-    setBillInvoiceDate(new Date().toISOString().split("T")[0]);
-    setBillInvoiceAmount(order.total_amount > 0 ? String(order.total_amount) : "");
-    setBillTaxPercent(order.tax_percent > 0 ? String(order.tax_percent) : "0");
-    setBillTotalAmount(order.total_amount > 0 ? String(order.total_amount) : "");
-    setBillDueDate("");
-    setBillInvoicedQty(String(order.received_qty ?? order.quantity));
-    setBillPaymentReference("");
-    setBillPaymentNotes("");
-    setBillNotes("");
-    setBillFile(null);
-    if (billFileRef.current) billFileRef.current.value = "";
-    setBillDialogOpen(true);
-  };
-
-  const selectedPR = eligiblePRs.find((r) => r.id === selectedPrId);
-  const prRemaining = selectedPR ? selectedPR.quantity - (selectedPR.received_qty ?? 0) : 0;
+  const orderStatusMap = useMemo(() => {
+    const map = new Map<string, StatusDisplay>();
+    orders.forEach((po) => {
+      map.set(po.id, deriveOrderStatus(po, orderBillByPo.get(po.id)));
+    });
+    return map;
+  }, [orders, orderBillByPo]);
 
   const stats = useMemo(() => {
-    const draft = orders.filter((o) => o.status === "draft").length;
-    const sent = orders.filter((o) => o.status === "sent").length;
-    const piUploaded = orders.filter((o) => o.status === "proforma_uploaded").length;
-    const confirmed = orders.filter((o) => o.status === "confirmed").length;
-    const partial = orders.filter((o) => o.status === "partially_received").length;
-    const fully = orders.filter((o) => o.status === "fully_received").length;
-    const cancelled = orders.filter((o) => o.status === "cancelled").length;
-    return { draft, sent, piUploaded, confirmed, partial, fully, cancelled, total: orders.length };
-  }, [orders]);
+    const counts = {
+      total: orders.length,
+      awaiting_bill: 0,
+      ready_for_stock: 0,
+      partial: 0,
+      stock_updated: 0,
+      cancelled: 0,
+    };
+    orders.forEach((po) => {
+      const key = orderStatusMap.get(po.id)?.key;
+      if (key === "awaiting_bill") counts.awaiting_bill += 1;
+      else if (key === "partial") counts.partial += 1;
+      else if (key === "ready_for_stock") counts.ready_for_stock += 1;
+      else if (key === "stock_updated") counts.stock_updated += 1;
+      else if (key === "cancelled") counts.cancelled += 1;
+    });
+    return counts;
+  }, [orders, orderStatusMap]);
 
-  // ── Render ───────────────────────────────────────────────
+  const filteredOrders = useMemo(() => {
+    const needle = searchText.trim().toLowerCase();
+    return orders.filter((po) => {
+      const statusKey = orderStatusMap.get(po.id)?.key;
+      if (statusFilter !== "all" && statusKey !== statusFilter) return false;
+      if (!needle) return true;
+      const items = getOrderItems(po);
+      const haystack = [
+        po.po_number,
+        po.supplier?.name,
+        po.raw_material?.name,
+        po.notes,
+        ...items.map((item) => item.raw_material?.name),
+        orderBillByPo.get(po.id)?.supplier_invoice_number,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return haystack.includes(needle);
+    });
+  }, [orders, statusFilter, searchText, orderStatusMap, orderBillByPo]);
+
+  const addMaterialRow = () => {
+    setMaterialRows((rows) => [...rows, newMaterialRow()]);
+  };
+
+  const updateMaterialRow = (key: string, patch: Partial<MaterialRowDraft>) => {
+    setMaterialRows((rows) => rows.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  };
+
+  const removeMaterialRow = (key: string) => {
+    setMaterialRows((rows) => (rows.length <= 1 ? rows : rows.filter((row) => row.key !== key)));
+  };
+
+  const selectedOrderItems = selectedOrder ? getOrderItems(selectedOrder) : [];
+  const history = useQuery({
+    queryKey: ["inventory_logs", "item-receipts", branchId, selectedOrderId],
+    enabled: !!selectedOrderId && !!branchId,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from("inventory_logs")
+        .select("id,created_at,purchase_order_item_id,quantity_change")
+        .eq("branch_id", branchId!)
+        .eq("purchase_order_id", selectedOrderId!)
+        .eq("change_type", "PURCHASE_RECEIPT")
+        .order("created_at", { ascending: false });
+      if (error) throw error;
+      return data ?? [];
+    },
+  });
+  const selectedOrderStatus = selectedOrder
+    ? (orderStatusMap.get(selectedOrder.id) ?? deriveOrderStatus(selectedOrder, selectedOrderBill))
+    : null;
+  const OrderStatusIcon = selectedOrderStatus?.icon ?? FileText;
+  const detailIsLegacy = Boolean(selectedOrder?.raw_material_id);
+  const detailIsPosted =
+    Boolean(selectedOrder?.stock_posted_at) || selectedOrder?.status === "fully_received";
+  const detailIsCancelled = selectedOrder?.status === "cancelled";
+  const detailCanManage =
+    Boolean(selectedOrder) &&
+    !detailIsLegacy &&
+    isPurchaseOrManager &&
+    !detailIsCancelled &&
+    !detailIsPosted;
 
   return (
     <AppShell>
-      {/* Header */}
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-            <FileText className="h-5 w-5" />
+            <ShoppingCart className="h-5 w-5" />
           </div>
           <div>
             <PageTitle>
               Purchase <span className="text-gradient">Orders</span>
             </PageTitle>
-            <p className="text-sm text-muted-foreground">Manage purchase orders lifecycle</p>
+            <p className="text-sm text-muted-foreground">
+              One supplier and one bill per order. Record each delivery as it arrives.
+            </p>
           </div>
         </div>
-        {isPurchase && (
-          <Button onClick={openCreateDialog} className="gap-2">
+        {isPurchaseOrManager && (
+          <Button onClick={openCreateDialog} disabled={!branchId}>
             <Plus className="h-4 w-4" />
             Create Purchase Order
           </Button>
@@ -883,67 +861,117 @@ export default function PurchaseOrdersPage() {
       </div>
 
       {/* Stats */}
-      <div className="grid grid-cols-4 md:grid-cols-7 gap-3 mb-6">
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold">{stats.draft}</p>
-          <p className="text-xs text-muted-foreground">Draft</p>
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 mb-6">
+        <Card className="p-4 glass">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-primary/10 grid place-items-center">
+              <Package className="h-4 w-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{stats.total}</p>
+              <p className="text-xs text-muted-foreground">Total POs</p>
+            </div>
+          </div>
         </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-blue-600">{stats.sent}</p>
-          <p className="text-xs text-muted-foreground">Sent</p>
+        <Card className="p-4 glass">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-yellow-500/10 grid place-items-center">
+              <FileText className="h-4 w-4 text-yellow-700" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{stats.awaiting_bill}</p>
+              <p className="text-xs text-muted-foreground">Draft / Awaiting Bill</p>
+            </div>
+          </div>
         </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-indigo-600">{stats.piUploaded}</p>
-          <p className="text-xs text-muted-foreground">PI Uploaded</p>
+        <Card className="p-4 glass">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-blue-500/10 grid place-items-center">
+              <Clock className="h-4 w-4 text-blue-600" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{stats.ready_for_stock}</p>
+              <p className="text-xs text-muted-foreground">Ready for Stock</p>
+            </div>
+          </div>
         </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-purple-600">{stats.confirmed}</p>
-          <p className="text-xs text-muted-foreground">Confirmed</p>
+        <Card className="p-4 glass flex items-center gap-3">
+          <Package className="size-5 text-amber-500" />
+          <div>
+            <p className="text-2xl font-bold">{stats.partial}</p>
+            <p className="text-xs text-muted-foreground">Partially Received</p>
+          </div>
         </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-orange-600">{stats.partial}</p>
-          <p className="text-xs text-muted-foreground">Partial</p>
+        <Card className="p-4 glass">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-green-500/10 grid place-items-center">
+              <PackageCheck className="h-4 w-4 text-green-600" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{stats.stock_updated}</p>
+              <p className="text-xs text-muted-foreground">Stock Updated</p>
+            </div>
+          </div>
         </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-green-600">{stats.fully}</p>
-          <p className="text-xs text-muted-foreground">Fully Received</p>
-        </Card>
-        <Card className="p-3 text-center">
-          <p className="text-xl font-bold text-red-600">{stats.cancelled}</p>
-          <p className="text-xs text-muted-foreground">Cancelled</p>
+        <Card className="p-4 glass">
+          <div className="flex items-center gap-3">
+            <div className="h-9 w-9 rounded-lg bg-red-500/10 grid place-items-center">
+              <XCircle className="h-4 w-4 text-red-600" />
+            </div>
+            <div>
+              <p className="text-2xl font-bold">{stats.cancelled}</p>
+              <p className="text-xs text-muted-foreground">Cancelled</p>
+            </div>
+          </div>
         </Card>
       </div>
 
-      {/* Filter */}
-      <Card className="p-5 mb-6">
-        <div className="flex items-center gap-4">
-          <Filter className="h-4 w-4 text-muted-foreground" />
-          <div className="w-48">
+      {/* Filters */}
+      <Card className="p-4 mb-6">
+        <div className="flex flex-col md:flex-row md:items-center gap-3">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+            <Input
+              value={searchText}
+              onChange={(event) => setSearchText(event.target.value)}
+              placeholder="Search PO number, material, supplier or bill no."
+              className="pl-9"
+            />
+          </div>
+          <div className="w-full md:w-64">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger>
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="draft">Draft</SelectItem>
-                <SelectItem value="sent">Sent</SelectItem>
-                <SelectItem value="proforma_uploaded">PI Uploaded</SelectItem>
-                <SelectItem value="confirmed">Confirmed</SelectItem>
-                <SelectItem value="partially_received">Partially Received</SelectItem>
-                <SelectItem value="fully_received">Fully Received</SelectItem>
+                <SelectItem value="awaiting_bill">Draft / Awaiting Bill</SelectItem>
+                <SelectItem value="ready_for_stock">Ready for Stock</SelectItem>
+                <SelectItem value="stock_updated">Stock Updated</SelectItem>
                 <SelectItem value="cancelled">Cancelled</SelectItem>
+                <SelectItem value="draft">Draft (Legacy)</SelectItem>
+                <SelectItem value="in_progress">In Progress (Legacy)</SelectItem>
+                <SelectItem value="partial">Partially Received</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <div className="text-sm text-muted-foreground">{orders.length} order(s)</div>
+          <div className="text-sm text-muted-foreground md:ml-auto">
+            {filteredOrders.length} order(s)
+          </div>
         </div>
       </Card>
 
       {/* Orders Table */}
       <Card className="p-5">
-        {isLoading ? (
+        {ordersQuery.isLoading || billsQuery.isLoading ? (
           <div className="flex justify-center py-10">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
+          </div>
+        ) : ordersQuery.error || billsQuery.error ? (
+          <div className="flex items-center gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            Could not load purchase orders.{" "}
+            {errorMessage(ordersQuery.error ?? billsQuery.error, "Please try again.")}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -951,241 +979,115 @@ export default function PurchaseOrdersPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead>PO Number</TableHead>
-                  <TableHead>Material</TableHead>
+                  <TableHead>Materials</TableHead>
                   <TableHead>Supplier</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="text-right">Received</TableHead>
-                  <TableHead className="text-right">Remaining</TableHead>
-                  <TableHead>PO Status</TableHead>
-                  <TableHead>Payment</TableHead>
-                  {isPurchaseOrManager && <TableHead className="text-right">Actions</TableHead>}
+                  <TableHead className="text-right">Total Qty</TableHead>
+                  <TableHead>Supplier Bill</TableHead>
+                  <TableHead className="text-right">Total Amount</TableHead>
+                  <TableHead>Expected Delivery</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.map((order) => {
-                  const st = STATUS_CONFIG[order.status] ?? STATUS_CONFIG.draft;
-                  const StatusIcon = st.icon;
-                  const pst =
-                    PAYMENT_CONFIG[order.payment_status ?? "pending"] ?? PAYMENT_CONFIG.pending;
-                  const PaymentIcon = pst.icon;
-                  const rem = order.quantity - order.received_qty;
+                {filteredOrders.map((po) => {
+                  const statusDisplay =
+                    orderStatusMap.get(po.id) ?? deriveOrderStatus(po, orderBillByPo.get(po.id));
+                  const StatusIcon = statusDisplay.icon;
+                  const items = getOrderItems(po);
+                  const bill = orderBillByPo.get(po.id);
+                  const isLegacy = Boolean(po.raw_material_id);
+                  const materialNames = items
+                    .map((item) => item.raw_material?.name ?? "Unknown")
+                    .filter(Boolean);
+                  const materialsLabel =
+                    materialNames.length <= 2
+                      ? materialNames.join(", ") || "No materials"
+                      : `${materialNames.slice(0, 2).join(", ")} +${materialNames.length - 2} more`;
+
                   return (
-                    <TableRow key={order.id}>
-                      <TableCell className="font-mono font-semibold">{order.po_number}</TableCell>
-                      <TableCell className="font-medium">
-                        {order.raw_material?.name ?? "Unknown"}
-                      </TableCell>
-                      <TableCell>{order.supplier?.name ?? "—"}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {order.quantity} {order.unit}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {order.received_qty} {order.unit}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        <span
-                          className={rem > 0 ? "font-semibold text-orange-600" : "text-emerald-600"}
+                    <TableRow
+                      key={po.id}
+                      className="cursor-pointer"
+                      onClick={() => openDetailDialog(po)}
+                    >
+                      <TableCell className="font-mono text-sm font-semibold">
+                        <button
+                          type="button"
+                          className="text-primary hover:underline"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDetailDialog(po);
+                          }}
                         >
-                          {rem} {order.unit}
+                          {po.po_number}
+                        </button>
+                      </TableCell>
+                      <TableCell>
+                        <div className="font-medium text-sm">{materialsLabel}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {items.length} material{items.length === 1 ? "" : "s"}
+                        </div>
+                      </TableCell>
+                      <TableCell>{po.supplier?.name ?? "-"}</TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {quantitySummary(items)}
+                      </TableCell>
+                      <TableCell>
+                        {isLegacy ? (
+                          <span className="text-xs text-muted-foreground">Legacy PO</span>
+                        ) : bill ? (
+                          <div>
+                            <div className="text-sm font-medium">
+                              {bill.voided_at ? "Voided · " : ""}
+                              {bill.supplier_invoice_number ?? "Bill recorded"}
+                            </div>
+                            <div className="text-xs text-muted-foreground">
+                              {formatDate(bill.supplier_invoice_date)}
+                            </div>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-yellow-700">Not uploaded</span>
+                        )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums">
+                        {formatCurrency(Number(bill?.invoice_amount ?? po.total_amount ?? 0))}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                          <CalendarDays className="h-3.5 w-3.5" />
+                          {formatDate(po.expected_delivery_date)}
                         </span>
                       </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={st.color}>
+                        <Badge variant="outline" className={statusDisplay.color}>
                           <StatusIcon className="h-3 w-3 mr-1" />
-                          {st.label}
+                          {statusDisplay.label}
                         </Badge>
                       </TableCell>
-                      <TableCell>
-                        {order.status !== "draft" && order.status !== "cancelled" ? (
-                          <Badge variant="outline" className={pst.color}>
-                            <PaymentIcon className="h-3 w-3 mr-1" />
-                            {pst.label}
-                          </Badge>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
+                      <TableCell className="text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 text-xs"
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            openDetailDialog(po);
+                          }}
+                        >
+                          <Eye className="h-3 w-3" />
+                          {isLegacy || !isPurchaseOrManager ? "View" : "Manage"}
+                        </Button>
                       </TableCell>
-                      {isPurchaseOrManager && (
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-1 flex-wrap">
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 text-xs"
-                              onClick={() => {
-                                setViewingOrder(order);
-                                setViewOpen(true);
-                              }}
-                            >
-                              <Eye className="h-3 w-3 mr-1" />
-                              View
-                            </Button>
-
-                            {order.status === "draft" && (
-                              <>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs"
-                                  disabled={updateStatusMutation.isPending}
-                                  onClick={() =>
-                                    updateStatusMutation.mutate({
-                                      id: order.id,
-                                      status: "sent",
-                                    })
-                                  }
-                                >
-                                  <Send className="h-3 w-3 mr-1" />
-                                  Send
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs text-red-500"
-                                  disabled={updateStatusMutation.isPending}
-                                  onClick={() =>
-                                    updateStatusMutation.mutate({
-                                      id: order.id,
-                                      status: "cancelled",
-                                    })
-                                  }
-                                >
-                                  Cancel
-                                </Button>
-                              </>
-                            )}
-
-                            {order.status === "sent" && (
-                              <>
-                                {(role?.role === "purchase" || role?.role === "manager") && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    onClick={() => openPiUploadDialog(order)}
-                                  >
-                                    <Upload className="h-3 w-3 mr-1" />
-                                    Upload PI
-                                  </Button>
-                                )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs text-red-500"
-                                  disabled={updateStatusMutation.isPending}
-                                  onClick={() =>
-                                    updateStatusMutation.mutate({
-                                      id: order.id,
-                                      status: "cancelled",
-                                    })
-                                  }
-                                >
-                                  Cancel
-                                </Button>
-                              </>
-                            )}
-
-                            {order.status === "proforma_uploaded" && (
-                              <>
-                                {(role?.role === "purchase" || role?.role === "manager") && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    onClick={() => openPiUploadDialog(order)}
-                                  >
-                                    <Upload className="h-3 w-3 mr-1" />
-                                    Replace PI
-                                  </Button>
-                                )}
-                                {role?.role === "manager" && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    disabled={updateStatusMutation.isPending}
-                                    onClick={() =>
-                                      updateStatusMutation.mutate({
-                                        id: order.id,
-                                        status: "confirmed",
-                                      })
-                                    }
-                                  >
-                                    <CheckCircle2 className="h-3 w-3 mr-1" />
-                                    Confirm
-                                  </Button>
-                                )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs text-red-500"
-                                  disabled={updateStatusMutation.isPending}
-                                  onClick={() =>
-                                    updateStatusMutation.mutate({
-                                      id: order.id,
-                                      status: "cancelled",
-                                    })
-                                  }
-                                >
-                                  Cancel
-                                </Button>
-                              </>
-                            )}
-
-                            {order.status === "confirmed" &&
-                              order.payment_status === "completed" && (
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-7 text-xs"
-                                  onClick={() => openReceiveDialog(order)}
-                                >
-                                  <Truck className="h-3 w-3 mr-1" />
-                                  Receive
-                                </Button>
-                              )}
-
-                            {order.status === "partially_received" &&
-                              order.payment_status === "completed" && (
-                                <>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs"
-                                    onClick={() => openReceiveDialog(order)}
-                                  >
-                                    <Truck className="h-3 w-3 mr-1" />
-                                    Receive
-                                  </Button>
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    className="h-7 text-xs text-red-500"
-                                    disabled={updateStatusMutation.isPending}
-                                    onClick={() =>
-                                      updateStatusMutation.mutate({
-                                        id: order.id,
-                                        status: "cancelled",
-                                      })
-                                    }
-                                  >
-                                    Cancel
-                                  </Button>
-                                </>
-                              )}
-                          </div>
-                        </TableCell>
-                      )}
                     </TableRow>
                   );
                 })}
-                {orders.length === 0 && (
+                {filteredOrders.length === 0 && (
                   <TableRow>
-                    <TableCell
-                      colSpan={isPurchaseOrManager ? 9 : 8}
-                      className="text-center py-8 text-muted-foreground"
-                    >
-                      No purchase orders found.
+                    <TableCell colSpan={9} className="text-center py-10 text-muted-foreground">
+                      {orders.length === 0
+                        ? "No purchase orders yet. Create one with one or more raw materials."
+                        : "No purchase orders match the selected filters."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -1195,7 +1097,7 @@ export default function PurchaseOrdersPage() {
         )}
       </Card>
 
-      {/* ─── Create PO Dialog ──────────────────────────── */}
+      {/* Create PO Dialog */}
       <Dialog
         open={createOpen}
         onOpenChange={(open) => {
@@ -1203,1181 +1105,703 @@ export default function PurchaseOrdersPage() {
           if (!open) resetCreateForm();
         }}
       >
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Create Purchase Order</DialogTitle>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Purchase Request *</Label>
-              <Select
-                value={selectedPrId}
-                onValueChange={async (val) => {
-                  setSelectedPrId(val);
-                  const pr = eligiblePRs.find((r) => r.id === val);
-                  if (pr) {
-                    // Calculate remaining to order
-                    const { data: activePOs } = await (supabase as any)
-                      .from("purchase_orders")
-                      .select("quantity")
-                      .eq("purchase_request_id", val)
-                      .not("status", "eq", "cancelled");
-                    const totalOrdered = (activePOs ?? []).reduce(
-                      (sum: number, po: any) => sum + (po.quantity ?? 0),
-                      0,
-                    );
-                    setPoQty(String(pr.quantity - totalOrdered));
-                  }
-                }}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select an approved purchase request" />
-                </SelectTrigger>
-                <SelectContent>
-                  {eligiblePRs.length === 0 && (
-                    <SelectItem value="__none" disabled>
-                      No eligible requests
-                    </SelectItem>
-                  )}
-                  {eligiblePRs.map((pr) => {
-                    const rem = pr.quantity - (pr.received_qty ?? 0);
-                    return (
-                      <SelectItem key={pr.id} value={pr.id}>
-                        {pr.raw_material?.name ?? "Unknown"} — {rem} {pr.unit} remaining
-                        {pr.product?.name ? ` (${pr.product.name})` : ""}
-                      </SelectItem>
-                    );
-                  })}
-                </SelectContent>
-              </Select>
-              {eligiblePRs.length === 0 && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  No eligible purchase requests.{" "}
-                  <a href="/purchase-requests" className="text-primary underline">
-                    Go to Purchase Requests
-                  </a>
-                </p>
-              )}
-            </div>
-
-            {selectedPR && (
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Material</Label>
-                <Input
-                  value={`${selectedPR.raw_material?.name ?? "Unknown"}${selectedPR.product?.name ? ` (${selectedPR.product.name})` : ""}`}
-                  disabled
-                  className="bg-muted"
-                />
-              </div>
+            {linked && (
+              <p className="text-sm text-muted-foreground">
+                First material linked to request {linked.id.slice(0, 8)} · Up to{" "}
+                {availableToOrder(linked)} {linked.unit} available to order.
+              </p>
             )}
-
-            <div className="col-span-2">
+          </DialogHeader>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 py-2">
+            <div className="md:col-span-2">
               <Label className="mb-1.5 block">Supplier *</Label>
               <Select value={selectedSupplierId} onValueChange={setSelectedSupplierId}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Select a supplier" />
+                  <SelectValue placeholder="Select one supplier for this order" />
                 </SelectTrigger>
                 <SelectContent>
-                  {suppliers.map((s) => (
-                    <SelectItem key={s.id} value={s.id}>
-                      {s.name} {s.contact_person ? `(${s.contact_person})` : ""}
+                  {suppliers.map((supplier) => (
+                    <SelectItem key={supplier.id} value={supplier.id}>
+                      {supplier.name}
+                      {supplier.contact_person ? ` (${supplier.contact_person})` : ""}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-              {suppliers.length === 0 && (
+              {suppliersQuery.isLoading ? (
+                <p className="text-xs text-muted-foreground mt-1">Loading suppliers...</p>
+              ) : suppliers.length === 0 ? (
                 <p className="text-xs text-muted-foreground mt-1">
                   No active suppliers.{" "}
-                  <a href="/suppliers" className="text-primary underline">
-                    Create one
-                  </a>
+                  {role?.role === "purchase" ? (
+                    <a href="/suppliers" className="text-primary underline">
+                      Create one
+                    </a>
+                  ) : (
+                    "Ask Purchase to add a supplier."
+                  )}
                 </p>
-              )}
+              ) : null}
             </div>
 
             <div>
-              <Label className="mb-1.5 block">Order Quantity *</Label>
+              <Label className="mb-1.5 block">PO Number (optional)</Label>
               <Input
-                type="number"
-                min={1}
-                value={poQty}
-                onChange={(e) => setPoQty(e.target.value)}
-                placeholder={
-                  prRemaining ? `1 – ${prRemaining} ${selectedPR?.unit ?? ""}` : "Enter quantity"
-                }
+                value={poNumber}
+                onChange={(event) => setPoNumber(event.target.value)}
+                placeholder="Auto-generated if left blank"
+                maxLength={64}
               />
-              {selectedPR && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  Remaining: {prRemaining} {selectedPR.unit}
-                </p>
-              )}
             </div>
 
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Notes</Label>
+            <div>
+              <Label className="mb-1.5 block">Expected Delivery Date (optional)</Label>
               <Input
-                value={poNotes}
-                onChange={(e) => setPoNotes(e.target.value)}
-                placeholder="Additional notes"
+                type="date"
+                min={todayISO()}
+                value={expectedDeliveryDate}
+                onChange={(event) => setExpectedDeliveryDate(event.target.value)}
               />
+            </div>
+
+            <div className="md:col-span-2">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <Label>Raw Materials *</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={addMaterialRow}
+                  disabled={rawMaterials.length === 0 || materialRows.length >= rawMaterials.length}
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Material
+                </Button>
+              </div>
+              {rawMaterials.length === 0 ? (
+                <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                  No raw materials found. Add raw materials before creating a purchase order.
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  <div className="hidden sm:grid grid-cols-12 gap-2 px-1 text-xs font-medium text-muted-foreground">
+                    <div className="col-span-6">Raw Material</div>
+                    <div className="col-span-3">Quantity</div>
+                    <div className="col-span-2">Unit</div>
+                    <div className="col-span-1" />
+                  </div>
+                  {materialRows.map((row) => {
+                    const selectedElsewhere = new Set(
+                      materialRows
+                        .filter((other) => other.key !== row.key && other.rawMaterialId)
+                        .map((other) => other.rawMaterialId),
+                    );
+                    const selectedMaterial = rawMaterials.find(
+                      (material) => material.id === row.rawMaterialId,
+                    );
+                    const availableMaterials = rawMaterials.filter(
+                      (material) => !selectedElsewhere.has(material.id),
+                    );
+                    return (
+                      <div key={row.key} className="grid grid-cols-12 gap-2 items-start">
+                        <div className="col-span-12 sm:col-span-6">
+                          <Select
+                            disabled={!!linked && row === materialRows[0]}
+                            value={row.rawMaterialId}
+                            onValueChange={(value) =>
+                              updateMaterialRow(row.key, { rawMaterialId: value })
+                            }
+                          >
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select raw material" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {availableMaterials.map((material) => (
+                                <SelectItem key={material.id} value={material.id}>
+                                  {material.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="col-span-7 sm:col-span-3">
+                          <Input
+                            type="number"
+                            min={1}
+                            step={1}
+                            max={
+                              linked && row === materialRows[0]
+                                ? availableToOrder(linked)
+                                : undefined
+                            }
+                            value={row.quantity}
+                            onChange={(event) =>
+                              updateMaterialRow(row.key, { quantity: event.target.value })
+                            }
+                            placeholder="Qty"
+                          />
+                        </div>
+                        <div className="col-span-3 sm:col-span-2 flex h-10 items-center text-sm text-muted-foreground">
+                          {selectedMaterial?.unit ?? "-"}
+                        </div>
+                        <div className="col-span-2 sm:col-span-1 flex justify-end">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            onClick={() => removeMaterialRow(row.key)}
+                            disabled={
+                              materialRows.length <= 1 || (!!linked && row === materialRows[0])
+                            }
+                            aria-label="Remove material"
+                          >
+                            <Trash2 className="h-4 w-4 text-destructive" />
+                          </Button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              <p className="text-xs text-muted-foreground mt-2">
+                {materialRows.length} material row(s). One supplier bill will cover all materials in
+                this order.
+              </p>
+            </div>
+
+            <div className="md:col-span-2 rounded-lg bg-secondary/40 p-3 text-xs text-muted-foreground">
+              The order starts as <span className="font-medium">Draft / Awaiting Bill</span>. Open
+              it after creation to upload the supplier bill, enter delivered quantities and select{" "}
+              <span className="font-medium">Review receipt</span>.
             </div>
           </div>
           <DialogFooter>
-            <Button variant="outline" onClick={() => setCreateOpen(false)}>
+            <Button
+              variant="outline"
+              onClick={() => {
+                setCreateOpen(false);
+                resetCreateForm();
+              }}
+            >
               Cancel
             </Button>
             <Button
               onClick={() => createPoMutation.mutate()}
               disabled={
-                !selectedPrId || !selectedSupplierId || !poQty || createPoMutation.isPending
+                !selectedSupplierId ||
+                materialRows.length === 0 ||
+                materialRows.some(
+                  (row) =>
+                    !row.rawMaterialId ||
+                    !/^[0-9]+$/.test(row.quantity.trim()) ||
+                    Number(row.quantity) <= 0,
+                ) ||
+                createPoMutation.isPending
               }
             >
-              {createPoMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
+              {createPoMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
               Create Purchase Order
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ─── View PO Dialog ────────────────────────────── */}
-      <Dialog open={viewOpen} onOpenChange={setViewOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Purchase Order Details</DialogTitle>
-          </DialogHeader>
-          {viewingOrder && (
-            <div className="space-y-4 text-sm">
-              {/* PO Info */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <p className="text-muted-foreground">PO Number</p>
-                  <p className="font-mono font-semibold">{viewingOrder.po_number}</p>
+      {/* Multi-item Order Detail Dialog */}
+      <Dialog open={!!selectedOrderId && !!selectedOrder} onOpenChange={handleDetailOpenChange}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          {selectedOrder && selectedOrderStatus && (
+            <>
+              <DialogHeader>
+                <div className="flex flex-wrap items-center justify-between gap-2 pr-6">
+                  <DialogTitle className="flex items-center gap-2">
+                    <span className="font-mono">{selectedOrder.po_number}</span>
+                    <Badge variant="outline" className={selectedOrderStatus.color}>
+                      <OrderStatusIcon className="h-3 w-3 mr-1" />
+                      {selectedOrderStatus.label}
+                    </Badge>
+                  </DialogTitle>
                 </div>
-                <div>
-                  <p className="text-muted-foreground">Status</p>
-                  <Badge
-                    variant="outline"
-                    className={(STATUS_CONFIG[viewingOrder.status] ?? STATUS_CONFIG.draft).color}
-                  >
-                    {(() => {
-                      const Icon = (STATUS_CONFIG[viewingOrder.status] ?? STATUS_CONFIG.draft).icon;
-                      return <Icon className="h-3 w-3 mr-1" />;
-                    })()}
-                    {(STATUS_CONFIG[viewingOrder.status] ?? STATUS_CONFIG.draft).label}
-                  </Badge>
+              </DialogHeader>
+
+              <div className="space-y-5 py-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-lg border bg-secondary/20 p-3 text-sm">
+                  <div>
+                    <p className="text-xs text-muted-foreground">Supplier</p>
+                    <p className="font-medium">{selectedOrder.supplier?.name ?? "-"}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Expected Delivery</p>
+                    <p className="font-medium">
+                      {formatDate(selectedOrder.expected_delivery_date)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Created</p>
+                    <p className="font-medium">{formatDate(selectedOrder.created_at)}</p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-muted-foreground">Total Quantity</p>
+                    <p className="font-medium">
+                      {quantitySummary(selectedOrderItems)} across {selectedOrderItems.length}{" "}
+                      material(s)
+                    </p>
+                  </div>
+                  {selectedOrder.notes && (
+                    <div className="sm:col-span-2 lg:col-span-4">
+                      <p className="text-xs text-muted-foreground">Notes</p>
+                      <p className="text-sm">{selectedOrder.notes}</p>
+                    </div>
+                  )}
                 </div>
+
                 <div>
-                  <p className="text-muted-foreground">Material</p>
-                  <p className="font-medium">{viewingOrder.raw_material?.name ?? "Unknown"}</p>
+                  <h3 className="text-sm font-semibold mb-2">Materials</h3>
+                  <div className="overflow-x-auto rounded-lg border">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Raw Material</TableHead>
+                          <TableHead className="text-right">Ordered Quantity</TableHead>
+                          <TableHead>Unit</TableHead>
+                          <TableHead className="text-right">Current Stock</TableHead>
+                          <TableHead>Received</TableHead>
+                          <TableHead>Stock Status</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {selectedOrderItems.map((item) => {
+                          const material = rawMaterials.find(
+                            (rm) => rm.id === item.raw_material_id,
+                          );
+                          const unit =
+                            item.unit ?? material?.unit ?? item.raw_material?.unit ?? "pcs";
+                          const currentStock = stockByMaterial.get(item.raw_material_id) ?? 0;
+                          return (
+                            <TableRow key={item.id}>
+                              <TableCell className="font-medium">
+                                {item.raw_material?.name ?? material?.name ?? "Unknown Material"}
+                              </TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {item.quantity}
+                              </TableCell>
+                              <TableCell>{unit}</TableCell>
+                              <TableCell className="text-right tabular-nums">
+                                {currentStock} {unit}
+                              </TableCell>
+                              <TableCell>
+                                {item.received_qty ?? 0} / {item.quantity}
+                                {item.purchase_request_id && (
+                                  <div className="text-xs text-muted-foreground">
+                                    PR {item.purchase_request_id.slice(0, 8)}
+                                  </div>
+                                )}
+                              </TableCell>
+                              <TableCell>
+                                {item.stock_posted_at || detailIsPosted ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-green-500/10 text-green-700 border-green-300/40"
+                                  >
+                                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                                    Posted
+                                  </Badge>
+                                ) : (
+                                  <Badge
+                                    variant="outline"
+                                    className="bg-yellow-500/10 text-yellow-700 border-yellow-300/40"
+                                  >
+                                    {item.received_qty ? "Partial" : "Pending"}
+                                  </Badge>
+                                )}
+                              </TableCell>
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
+                  </div>
                 </div>
+
                 <div>
-                  <p className="text-muted-foreground">Supplier</p>
-                  <p>{viewingOrder.supplier?.name ?? "—"}</p>
+                  <h3 className="text-sm font-semibold mb-2">
+                    Supplier Bill (one bill for this order)
+                  </h3>
+                  {selectedOrderBill?.voided_at ? (
+                    <p className="text-sm text-muted-foreground">
+                      Voided {formatDateTime(selectedOrderBill.voided_at)}
+                    </p>
+                  ) : (
+                    detailIsCancelled &&
+                    isPurchaseOrManager &&
+                    selectedOrderBill?.voided_at !== undefined &&
+                    selectedOrderBill?.status === "draft" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={voidBill.isPending}
+                        onClick={() => {
+                          if (
+                            window.confirm(
+                              "Void this draft supplier bill? This releases its invoice number and retains the original document.",
+                            )
+                          )
+                            voidBill.mutate(selectedOrder.id);
+                        }}
+                      >
+                        Void draft bill
+                      </Button>
+                    )
+                  )}
+                  {selectedOrderBill ? (
+                    <div className="rounded-lg border p-3 space-y-2 text-sm">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <p className="text-xs text-muted-foreground">Supplier Bill Number</p>
+                          <p className="font-medium">
+                            {selectedOrderBill.supplier_invoice_number ?? "-"}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Bill Date</p>
+                          <p className="font-medium">
+                            {formatDate(selectedOrderBill.supplier_invoice_date)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-muted-foreground">Bill Amount</p>
+                          <p className="font-medium">
+                            {formatCurrency(
+                              Number(
+                                selectedOrderBill.invoice_amount ??
+                                  selectedOrderBill.total_amount ??
+                                  0,
+                              ),
+                            )}
+                          </p>
+                        </div>
+                      </div>
+                      {selectedOrderBill.notes && (
+                        <p className="text-xs text-muted-foreground">
+                          Remarks: {selectedOrderBill.notes}
+                        </p>
+                      )}
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        <span className="text-xs text-muted-foreground">
+                          Uploaded {formatDateTime(selectedOrderBill.created_at)}
+                        </span>
+                        {(selectedOrderBill.invoice_document_url ?? "").trim() ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 text-xs"
+                            onClick={() => openBillDocument(selectedOrderBill.id)}
+                            disabled={openingBillId === selectedOrderBill.id}
+                          >
+                            {openingBillId === selectedOrderBill.id ? (
+                              <Loader2 className="h-3 w-3 animate-spin" />
+                            ) : (
+                              <Eye className="h-3 w-3" />
+                            )}
+                            View Document
+                          </Button>
+                        ) : null}
+                      </div>
+                    </div>
+                  ) : detailIsCancelled ? (
+                    <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                      This purchase order was cancelled. No bill is required.
+                    </div>
+                  ) : detailCanManage ? (
+                    <div className="rounded-lg border p-3 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <Label className="mb-1.5 block">Supplier Bill Number *</Label>
+                          <Input
+                            value={billNumber}
+                            onChange={(event) => setBillNumber(event.target.value)}
+                            placeholder="Bill / invoice number"
+                            maxLength={120}
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-1.5 block">Bill Date *</Label>
+                          <Input
+                            type="date"
+                            value={billDate}
+                            onChange={(event) => setBillDate(event.target.value)}
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-1.5 block">Bill Amount *</Label>
+                          <Input
+                            type="number"
+                            min={0}
+                            step="0.01"
+                            value={billAmount}
+                            onChange={(event) => setBillAmount(event.target.value)}
+                            placeholder="0.00"
+                          />
+                        </div>
+                        <div>
+                          <Label className="mb-1.5 block">Bill Document *</Label>
+                          <Input
+                            ref={billFileRef}
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp"
+                            onChange={(event) => setBillFile(event.target.files?.[0] ?? null)}
+                          />
+                          <p className="text-xs text-muted-foreground mt-1">
+                            PDF, JPG, PNG or WEBP, max 8 MB.
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          Uploading a bill does not change stock. You can update stock after the
+                          bill is saved.
+                        </p>
+                        <Button
+                          size="sm"
+                          onClick={() => billUploadMutation.mutate(selectedOrder.id)}
+                          disabled={
+                            billUploadMutation.isPending ||
+                            !billNumber.trim() ||
+                            !billDate ||
+                            !billAmount ||
+                            !billFile
+                          }
+                        >
+                          {billUploadMutation.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            <Upload className="h-4 w-4" />
+                          )}
+                          Upload Bill
+                        </Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-dashed p-3 text-sm text-muted-foreground">
+                      No supplier bill uploaded for this order.
+                    </div>
+                  )}
                 </div>
-                <div>
-                  <p className="text-muted-foreground">Ordered</p>
-                  <p>
-                    {viewingOrder.quantity} {viewingOrder.unit}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Received</p>
-                  <p>
-                    {viewingOrder.received_qty} {viewingOrder.unit}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-muted-foreground">Remaining</p>
-                  <p
-                    className={
-                      viewingOrder.quantity - viewingOrder.received_qty > 0
-                        ? "text-orange-600 font-semibold"
-                        : "text-emerald-600"
-                    }
-                  >
-                    {viewingOrder.quantity - viewingOrder.received_qty} {viewingOrder.unit}
-                  </p>
-                </div>
-                {viewingOrder.notes && (
-                  <div className="col-span-2">
-                    <p className="text-muted-foreground">Notes</p>
-                    <p>{viewingOrder.notes}</p>
+
+                {!detailIsLegacy && (
+                  <div className="space-y-3">
+                    <h3 className="text-sm font-semibold">Stock Update</h3>
+                    {history.isError && <p role="alert">Receipt history could not load.</p>}
+                    {!!history.data?.length && (
+                      <details className="rounded-lg border p-3 text-sm">
+                        <summary className="cursor-pointer font-medium">
+                          Posted quantities ({history.data.length})
+                        </summary>
+                        {history.data.map((row) => {
+                          const item = selectedOrderItems.find(
+                            (i) => i.id === row.purchase_order_item_id,
+                          );
+                          return (
+                            <div
+                              className="flex flex-wrap justify-between gap-2 border-t py-2"
+                              key={row.id}
+                            >
+                              <span>
+                                {item?.raw_material?.name} · +{row.quantity_change} {item?.unit}
+                              </span>
+                              <span>{formatDateTime(row.created_at)}</span>
+                            </div>
+                          );
+                        })}
+                      </details>
+                    )}
+                    {detailIsPosted ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-green-300/50 bg-green-500/5 p-3 text-sm text-green-800">
+                        <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" />
+                        <div>
+                          <p className="font-medium">
+                            Stock updated for all {selectedOrderItems.length} material(s).
+                          </p>
+                          <p className="text-xs text-muted-foreground">
+                            Posted {formatDateTime(selectedOrder.stock_posted_at)}. Repeating this
+                            action will not add stock again.
+                          </p>
+                        </div>
+                      </div>
+                    ) : detailIsCancelled ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-red-300/40 bg-red-500/5 p-3 text-sm text-red-700">
+                        <XCircle className="h-4 w-4 mt-0.5 shrink-0" />
+                        <p>This purchase order is cancelled and cannot update stock.</p>
+                      </div>
+                    ) : !isPurchaseOrManager ? (
+                      <div className="text-sm text-muted-foreground">
+                        Only Purchase or Manager users can update stock.
+                      </div>
+                    ) : !selectedOrderBill ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-yellow-300/50 bg-yellow-500/5 p-3 text-sm text-yellow-800">
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                        <p>Upload the supplier bill for this order to unlock Update Stock.</p>
+                      </div>
+                    ) : confirmStock ? (
+                      <div className="space-y-3 rounded-lg border border-amber-500/40 p-4">
+                        <p className="font-medium">
+                          Confirm delivery for {selectedOrder.po_number}
+                        </p>
+                        {posting.map((line) => {
+                          const item = selectedOrderItems.find((i) => i.id === line.item_id);
+                          return (
+                            <p key={line.item_id} className="text-sm">
+                              {item?.raw_material?.name} · +{line.quantity} {item?.unit}
+                            </p>
+                          );
+                        })}
+                        <p className="text-xs text-muted-foreground">
+                          Only these quantities will be added. Posted stock cannot be cancelled.
+                        </p>
+                        <div className="flex gap-2">
+                          <Button
+                            variant="outline"
+                            disabled={stockMutation.isPending}
+                            onClick={() => setPosting([])}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            disabled={stockMutation.isPending}
+                            onClick={() => {
+                              if (!stockPostingRef.current)
+                                stockMutation.mutate({ poId: selectedOrder.id });
+                            }}
+                          >
+                            Confirm Update Stock
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          {selectedOrderItems.some((item) => item.received_qty == null)
+                            ? "Only full deliveries are supported until the database update. Enter the actual quantity for every material."
+                            : "Enter only what arrived in this delivery. Leave undelivered lines blank."}
+                        </p>
+                        {selectedOrderItems
+                          .filter((i) => i.quantity > (i.received_qty ?? 0))
+                          .map((item) => {
+                            const remaining = item.quantity - (item.received_qty ?? 0);
+                            return (
+                              <label
+                                key={item.id}
+                                className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                              >
+                                <span className="text-sm">
+                                  {item.raw_material?.name}
+                                  <span className="block text-xs text-muted-foreground">
+                                    {remaining} {item.unit} remaining
+                                  </span>
+                                </span>
+                                <Input
+                                  className="w-28"
+                                  type="number"
+                                  min="0"
+                                  max={remaining}
+                                  step="1"
+                                  placeholder="0"
+                                  value={received[item.id] ?? ""}
+                                  onChange={(event) =>
+                                    setReceived({ ...received, [item.id]: event.target.value })
+                                  }
+                                />
+                              </label>
+                            );
+                          })}
+                        <Button
+                          disabled={
+                            stockMutation.isPending || ordersQuery.isFetching || !!ordersQuery.error
+                          }
+                          onClick={() => {
+                            try {
+                              const lines = receiptLines(selectedOrderItems, received);
+                              stockPostingParams(selectedOrder.id, selectedOrderItems, lines);
+                              setConfirmCancel(false);
+                              setPosting(lines);
+                            } catch (e) {
+                              toast.error(errorMessage(e, "Check quantities."));
+                            }
+                          }}
+                        >
+                          Review receipt
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                )}
+                {detailCanManage && selectedOrder.status === "draft" && !confirmStock && (
+                  <div className="border-t pt-3">
+                    {confirmCancel ? (
+                      <div className="rounded-lg border border-red-300/40 bg-red-500/5 p-3 space-y-2">
+                        <div className="flex items-start gap-2 text-sm text-red-700">
+                          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                          <p>
+                            Cancel purchase order{" "}
+                            <span className="font-mono font-medium">{selectedOrder.po_number}</span>
+                            ? Stock will not be updated.
+                          </p>
+                        </div>
+                        <div className="flex flex-wrap justify-end gap-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setConfirmCancel(false)}
+                            disabled={cancelMutation.isPending}
+                          >
+                            Keep Order
+                          </Button>
+                          <Button
+                            variant="destructive"
+                            size="sm"
+                            onClick={() => cancelMutation.mutate({ poId: selectedOrder.id })}
+                            disabled={cancelMutation.isPending}
+                          >
+                            {cancelMutation.isPending && (
+                              <Loader2 className="h-4 w-4 animate-spin" />
+                            )}
+                            Confirm Cancel
+                          </Button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">
+                          You can cancel this order before stock is updated.
+                        </p>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="text-destructive border-destructive/30 hover:text-destructive"
+                          onClick={() => {
+                            resetReceipt();
+                            setConfirmCancel(true);
+                          }}
+                          disabled={stockMutation.isPending || stockPostingRef.current}
+                        >
+                          <XCircle className="h-4 w-4" />
+                          Cancel Purchase Order
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* ─── Proforma Invoice Section ──────────────── */}
-              {viewingOrder.status !== "draft" && viewingOrder.status !== "cancelled" && (
-                <div className="border rounded-lg p-4 space-y-3 bg-muted/30">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-semibold flex items-center gap-2">
-                      <FileCheck className="h-4 w-4 text-indigo-500" />
-                      Proforma Invoice
-                    </h4>
-                    {!viewingOrder.proforma_invoice_url &&
-                      (role?.role === "purchase" || role?.role === "manager") && (
-                        <Button
-                          size="sm"
-                          onClick={() => {
-                            setViewOpen(false);
-                            openPiUploadDialog(viewingOrder);
-                          }}
-                        >
-                          <Upload className="h-3 w-3 mr-1" />
-                          Upload PI
-                        </Button>
-                      )}
-                    {viewingOrder.proforma_invoice_url &&
-                      (role?.role === "purchase" || role?.role === "manager") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setViewOpen(false);
-                            openPiUploadDialog(viewingOrder);
-                          }}
-                        >
-                          <Upload className="h-3 w-3 mr-1" />
-                          Replace PI
-                        </Button>
-                      )}
-                  </div>
-
-                  {!viewingOrder.proforma_invoice_url ? (
-                    <div className="text-center py-4 text-muted-foreground">
-                      <Clock className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                      <p>Proforma Invoice Pending</p>
-                      <p className="text-xs mt-1">Waiting for supplier to send Proforma Invoice</p>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <p className="text-muted-foreground">PI Number</p>
-                        <p className="font-medium">{viewingOrder.proforma_invoice_number ?? "—"}</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">PI Date</p>
-                        <p>{viewingOrder.proforma_invoice_date ?? "—"}</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Unit Price</p>
-                        <p className="font-medium">₹{Number(viewingOrder.unit_price).toFixed(2)}</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Tax</p>
-                        <p>{Number(viewingOrder.tax_percent)}%</p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Total Amount</p>
-                        <p className="font-semibold text-lg">
-                          ₹{Number(viewingOrder.total_amount).toFixed(2)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-muted-foreground">Expected Delivery</p>
-                        <p>{viewingOrder.expected_delivery_date ?? "—"}</p>
-                      </div>
-                      <div className="col-span-2">
-                        <p className="text-muted-foreground">Document</p>
-                        <a
-                          href={viewingOrder.proforma_invoice_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-primary hover:underline"
-                        >
-                          <Download className="h-3 w-3" />
-                          View / Download Proforma Invoice
-                        </a>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* ─── Payment Status Section ─────────────── */}
-                  {viewingOrder.proforma_invoice_url && (
-                    <div className="border-t pt-3 mt-3 space-y-3">
-                      <div className="flex items-center justify-between">
-                        <h4 className="font-semibold flex items-center gap-2">
-                          <CircleDollarSign className="h-4 w-4 text-green-500" />
-                          Payment Status
-                        </h4>
-                        <Badge
-                          variant="outline"
-                          className={
-                            (
-                              PAYMENT_CONFIG[viewingOrder.payment_status ?? "pending"] ??
-                              PAYMENT_CONFIG.pending
-                            ).color
-                          }
-                        >
-                          {(() => {
-                            const PIcon = (
-                              PAYMENT_CONFIG[viewingOrder.payment_status ?? "pending"] ??
-                              PAYMENT_CONFIG.pending
-                            ).icon;
-                            return <PIcon className="h-3 w-3 mr-1" />;
-                          })()}
-                          {
-                            (
-                              PAYMENT_CONFIG[viewingOrder.payment_status ?? "pending"] ??
-                              PAYMENT_CONFIG.pending
-                            ).label
-                          }
-                        </Badge>
-                      </div>
-
-                      {/* Accounts: Submit Payment */}
-                      {viewingOrder.payment_status === "pending" &&
-                        (role?.role === "accounts" || role?.role === "manager") && (
-                          <Button
-                            size="sm"
-                            onClick={() => {
-                              submitPaymentMutation.mutate({
-                                poId: viewingOrder.id,
-                              });
-                            }}
-                            disabled={submitPaymentMutation.isPending}
-                          >
-                            {submitPaymentMutation.isPending ? (
-                              <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                            ) : (
-                              <CreditCard className="h-3 w-3 mr-1" />
-                            )}
-                            Submit Payment for Approval
-                          </Button>
-                        )}
-
-                      {/* Manager: Approve/Reject */}
-                      {viewingOrder.payment_status === "submitted" && role?.role === "manager" && (
-                        <div className="flex gap-2">
-                          <Button
-                            size="sm"
-                            className="bg-green-600 hover:bg-green-700"
-                            onClick={() => openPaymentDialog(viewingOrder.id, "approve")}
-                          >
-                            <Check className="h-3 w-3 mr-1" />
-                            Approve Payment
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="text-red-500"
-                            onClick={() => openPaymentDialog(viewingOrder.id, "reject")}
-                          >
-                            <Ban className="h-3 w-3 mr-1" />
-                            Reject Payment
-                          </Button>
-                        </div>
-                      )}
-
-                      {/* Show rejection reason */}
-                      {viewingOrder.payment_status === "rejected" &&
-                        viewingOrder.payment_rejection_reason && (
-                          <div className="bg-red-50 border border-red-200 rounded p-2 text-sm">
-                            <p className="text-red-600 font-medium">Rejection Reason:</p>
-                            <p className="text-red-500">{viewingOrder.payment_rejection_reason}</p>
-                          </div>
-                        )}
-
-                      {/* Resubmit after rejection */}
-                      {viewingOrder.payment_status === "rejected" &&
-                        (role?.role === "accounts" || role?.role === "manager") && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => {
-                              submitPaymentMutation.mutate({
-                                poId: viewingOrder.id,
-                              });
-                            }}
-                            disabled={submitPaymentMutation.isPending}
-                          >
-                            {submitPaymentMutation.isPending ? (
-                              <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                            ) : (
-                              <CreditCard className="h-3 w-3 mr-1" />
-                            )}
-                            Resubmit for Approval
-                          </Button>
-                        )}
-
-                      {/* Accounts: Record Payment after approval */}
-                      {viewingOrder.payment_status === "approved" &&
-                        (role?.role === "accounts" || role?.role === "manager") && (
-                          <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700"
-                            onClick={() => {
-                              setViewOpen(false);
-                              openRecordPaymentDialog(viewingOrder);
-                            }}
-                          >
-                            <Receipt className="h-3 w-3 mr-1" />
-                            Record Payment
-                          </Button>
-                        )}
-
-                      {/* Payment completed details */}
-                      {viewingOrder.payment_status === "completed" && (
-                        <div className="bg-emerald-50 border border-emerald-200 rounded p-3 space-y-2 text-sm">
-                          <p className="font-medium text-emerald-700 flex items-center gap-1">
-                            <CheckCircle2 className="h-4 w-4" />
-                            Payment Completed
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            {viewingOrder.payment_amount != null && (
-                              <div>
-                                <p className="text-muted-foreground">Amount Paid</p>
-                                <p className="font-semibold">
-                                  ₹{Number(viewingOrder.payment_amount).toFixed(2)}
-                                </p>
-                              </div>
-                            )}
-                            {viewingOrder.payment_date && (
-                              <div>
-                                <p className="text-muted-foreground">Payment Date</p>
-                                <p>{viewingOrder.payment_date}</p>
-                              </div>
-                            )}
-                            {viewingOrder.payment_method && (
-                              <div>
-                                <p className="text-muted-foreground">Method</p>
-                                <p className="capitalize">
-                                  {viewingOrder.payment_method.replace("_", " ")}
-                                </p>
-                              </div>
-                            )}
-                            {viewingOrder.payment_reference && (
-                              <div>
-                                <p className="text-muted-foreground">Reference</p>
-                                <p>{viewingOrder.payment_reference}</p>
-                              </div>
-                            )}
-                            {viewingOrder.payment_recorded_at && (
-                              <div>
-                                <p className="text-muted-foreground">Recorded At</p>
-                                <p>{new Date(viewingOrder.payment_recorded_at).toLocaleString()}</p>
-                              </div>
-                            )}
-                            {viewingOrder.payment_notes && (
-                              <div className="col-span-2">
-                                <p className="text-muted-foreground">Notes</p>
-                                <p>{viewingOrder.payment_notes}</p>
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      )}
-
-                      {viewingOrder.payment_submitted_at && (
-                        <p className="text-xs text-muted-foreground">
-                          Submitted: {new Date(viewingOrder.payment_submitted_at).toLocaleString()}
-                        </p>
-                      )}
-                      {viewingOrder.payment_approved_at && (
-                        <p className="text-xs text-muted-foreground">
-                          {viewingOrder.payment_status === "approved" ? "Approved" : "Rejected"}:{" "}
-                          {new Date(viewingOrder.payment_approved_at).toLocaleString()}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {/* Payment required notice for receiving */}
-                  {viewingOrder.payment_status !== "completed" &&
-                    (viewingOrder.status === "confirmed" ||
-                      viewingOrder.status === "partially_received") && (
-                      <div className="bg-amber-50 border border-amber-200 rounded p-3 text-sm">
-                        <p className="font-medium text-amber-700 flex items-center gap-1">
-                          <AlertTriangle className="h-4 w-4" />
-                          Payment Required Before Receiving Goods
-                        </p>
-                        <p className="text-xs text-amber-600 mt-1">
-                          Goods can only be received after payment is completed. Current status:{" "}
-                          {
-                            (
-                              PAYMENT_CONFIG[viewingOrder.payment_status ?? "pending"] ??
-                              PAYMENT_CONFIG.pending
-                            ).label
-                          }
-                        </p>
-                      </div>
-                    )}
-                </div>
-              )}
-
-              {/* ─── Purchase Bill Section ──────────────── */}
-              {(viewingOrder.status === "partially_received" ||
-                viewingOrder.status === "fully_received" ||
-                purchaseBills.length > 0) && (
-                <div className="border rounded-lg p-4 space-y-3 bg-muted/30">
-                  <div className="flex items-center justify-between">
-                    <h4 className="font-semibold flex items-center gap-2">
-                      <Landmark className="h-4 w-4 text-teal-500" />
-                      Purchase Bill
-                    </h4>
-                    {role?.role === "accounts" && purchaseBills.length === 0 && (
-                      <Button
-                        size="sm"
-                        onClick={() => {
-                          setViewOpen(false);
-                          openBillDialog(viewingOrder);
-                        }}
-                      >
-                        <Plus className="h-3 w-3 mr-1" />
-                        Create Purchase Bill
-                      </Button>
-                    )}
-                    {role?.role === "accounts" &&
-                      purchaseBills.some((b) => b.status === "draft") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setViewOpen(false);
-                            openBillDialog(viewingOrder);
-                          }}
-                        >
-                          <Plus className="h-3 w-3 mr-1" />
-                          Continue Editing
-                        </Button>
-                      )}
-                  </div>
-
-                  {purchaseBills.length === 0 ? (
-                    <div className="text-center py-4 text-muted-foreground">
-                      <Landmark className="h-8 w-8 mx-auto mb-2 opacity-50" />
-                      <p>No Purchase Bill Created</p>
-                      <p className="text-xs mt-1">
-                        {role?.role === "accounts"
-                          ? "Create a Purchase Bill after receiving the supplier's actual invoice."
-                          : "Waiting for Accounts to create the Purchase Bill."}
-                      </p>
-                    </div>
-                  ) : (
-                    purchaseBills.map((bill) => {
-                      const BILL_STATUS: Record<string, { label: string; color: string }> = {
-                        draft: {
-                          label: "Draft",
-                          color: "bg-yellow-500/10 text-yellow-600 border-yellow-200",
-                        },
-                        finalized: {
-                          label: "Finalized",
-                          color: "bg-green-500/10 text-green-600 border-green-200",
-                        },
-                        paid: {
-                          label: "Paid",
-                          color: "bg-blue-500/10 text-blue-600 border-blue-200",
-                        },
-                      };
-                      const bs = BILL_STATUS[bill.status] ?? BILL_STATUS.draft;
-                      return (
-                        <div key={bill.id} className="border rounded p-3 space-y-2 text-sm">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-semibold">{bill.bill_number}</span>
-                              <Badge variant="outline" className={bs.color}>
-                                {bs.label}
-                              </Badge>
-                              {bill.quantity_mismatch && (
-                                <Badge
-                                  variant="outline"
-                                  className="bg-amber-500/10 text-amber-600 border-amber-200"
-                                >
-                                  Qty Mismatch
-                                </Badge>
-                              )}
-                            </div>
-                            {role?.role === "accounts" && bill.status === "draft" && (
-                              <Button
-                                size="sm"
-                                className="h-7 text-xs bg-green-600 hover:bg-green-700"
-                                disabled={finalizeBillMutation.isPending}
-                                onClick={() => finalizeBillMutation.mutate(bill.id)}
-                              >
-                                {finalizeBillMutation.isPending ? (
-                                  <Loader2 className="h-3 w-3 animate-spin mr-1" />
-                                ) : (
-                                  <CheckCircle2 className="h-3 w-3 mr-1" />
-                                )}
-                                Finalize
-                              </Button>
-                            )}
-                          </div>
-                          <div className="grid grid-cols-2 gap-2">
-                            <div>
-                              <p className="text-muted-foreground">Supplier Invoice #</p>
-                              <p className="font-medium">{bill.supplier_invoice_number}</p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Invoice Date</p>
-                              <p>{bill.supplier_invoice_date}</p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Invoice Amount</p>
-                              <p>₹{Number(bill.invoice_amount).toFixed(2)}</p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground">Tax</p>
-                              <p>{Number(bill.tax_percent)}%</p>
-                            </div>
-                            <div>
-                              <p className="text-muted-foreground font-semibold">Total Amount</p>
-                              <p className="font-semibold text-lg">
-                                ₹{Number(bill.total_amount).toFixed(2)}
-                              </p>
-                            </div>
-                            {bill.invoiced_qty != null && (
-                              <div>
-                                <p className="text-muted-foreground">Invoiced Qty</p>
-                                <p>{bill.invoiced_qty}</p>
-                              </div>
-                            )}
-                            {bill.due_date && (
-                              <div>
-                                <p className="text-muted-foreground">Due Date</p>
-                                <p>{bill.due_date}</p>
-                              </div>
-                            )}
-                            {bill.invoice_document_url && (
-                              <div className="col-span-2">
-                                <p className="text-muted-foreground">Document</p>
-                                <a
-                                  href={bill.invoice_document_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-primary hover:underline"
-                                >
-                                  <Download className="h-3 w-3" />
-                                  View / Download Invoice
-                                </a>
-                              </div>
-                            )}
-                          </div>
-                          <p className="text-xs text-muted-foreground">
-                            Created: {new Date(bill.created_at).toLocaleString()}
-                            {bill.finalized_at &&
-                              ` | Finalized: ${new Date(bill.finalized_at).toLocaleString()}`}
-                          </p>
-                        </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-            </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => handleDetailOpenChange(false)}>
+                  Close
+                </Button>
+              </DialogFooter>
+            </>
           )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setViewOpen(false)}>
-              Close
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Upload PI Dialog ──────────────────────────── */}
-      <Dialog
-        open={piUploadOpen}
-        onOpenChange={(open) => {
-          setPiUploadOpen(open);
-          if (!open) resetPiForm();
-        }}
-      >
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>
-              {piUnitPrice && Number(piUnitPrice) > 0
-                ? "Replace Proforma Invoice"
-                : "Upload Proforma Invoice"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Proforma Invoice Number *</Label>
-              <Input
-                value={piNumber}
-                onChange={(e) => setPiNumber(e.target.value)}
-                placeholder="e.g. PI-2026-001"
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Invoice Date *</Label>
-              <Input type="date" value={piDate} onChange={(e) => setPiDate(e.target.value)} />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Expected Delivery Date</Label>
-              <Input
-                type="date"
-                value={piDeliveryDate}
-                onChange={(e) => setPiDeliveryDate(e.target.value)}
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Unit Price (₹) *</Label>
-              <Input
-                type="number"
-                min={0}
-                step={0.01}
-                value={piUnitPrice}
-                onChange={(e) => setPiUnitPrice(e.target.value)}
-                placeholder="0.00"
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Tax (%)</Label>
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                step={0.01}
-                value={piTax}
-                onChange={(e) => setPiTax(e.target.value)}
-                placeholder="0"
-              />
-            </div>
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Proforma Invoice Document</Label>
-              <Input
-                ref={piFileRef}
-                type="file"
-                accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                onChange={(e) => setPiFile(e.target.files?.[0] ?? null)}
-                className="file:mr-3 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-sm file:bg-primary/10 file:text-primary hover:file:bg-primary/20"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Supported: PDF, JPG, PNG, DOC, DOCX. Max 10MB.
-              </p>
-            </div>
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Notes</Label>
-              <Textarea
-                value={piNotes}
-                onChange={(e) => setPiNotes(e.target.value)}
-                placeholder="Additional notes (optional)"
-                rows={2}
-              />
-            </div>
-            {/* Total preview */}
-            {Number(piUnitPrice) > 0 && (
-              <div className="col-span-2 text-sm text-muted-foreground bg-muted/50 rounded p-2">
-                Total: ₹
-                {(
-                  (viewingOrder?.quantity ?? 0) *
-                  Number(piUnitPrice) *
-                  (1 + Number(piTax) / 100)
-                ).toFixed(2)}
-                {Number(piTax) > 0 && ` (incl. ${piTax}% tax)`}
-                {viewingOrder && ` for ${viewingOrder.quantity} ${viewingOrder.unit}`}
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPiUploadOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => uploadPiMutation.mutate()}
-              disabled={!piNumber || !piDate || !piUnitPrice || uploadPiMutation.isPending}
-            >
-              {uploadPiMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-              Upload Proforma Invoice
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Payment Approve/Reject Dialog ─────────────── */}
-      <Dialog
-        open={paymentDialogOpen}
-        onOpenChange={(open) => {
-          setPaymentDialogOpen(open);
-          if (!open) setPaymentNotes("");
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {paymentAction === "approve" ? "Approve Payment" : "Reject Payment"}
-            </DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              {paymentAction === "approve"
-                ? "Are you sure you want to approve this payment?"
-                : "Please provide a reason for rejecting this payment."}
-            </p>
-            {paymentAction === "reject" && (
-              <div>
-                <Label className="mb-1.5 block">Rejection Reason *</Label>
-                <Textarea
-                  value={paymentNotes}
-                  onChange={(e) => setPaymentNotes(e.target.value)}
-                  placeholder="Reason for rejection"
-                  rows={3}
-                />
-              </div>
-            )}
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setPaymentDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              variant={paymentAction === "approve" ? "default" : "destructive"}
-              onClick={handlePaymentSubmit}
-              disabled={
-                approvePaymentMutation.isPending ||
-                (paymentAction === "reject" && !paymentNotes.trim())
-              }
-            >
-              {approvePaymentMutation.isPending && (
-                <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-              )}
-              {paymentAction === "approve" ? "Approve" : "Reject"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Record Payment Dialog ─────────────────────── */}
-      <Dialog
-        open={recordPaymentOpen}
-        onOpenChange={(open) => {
-          setRecordPaymentOpen(open);
-          if (!open) resetRecordPaymentForm();
-        }}
-      >
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              <Receipt className="h-5 w-5" />
-              Record Payment
-            </DialogTitle>
-          </DialogHeader>
-          <div className="grid grid-cols-2 gap-4 py-2">
-            <div>
-              <Label className="mb-1.5 block">Payment Amount (₹) *</Label>
-              <Input
-                type="number"
-                min={0}
-                step={0.01}
-                value={recordAmount}
-                onChange={(e) => setRecordAmount(e.target.value)}
-                placeholder="0.00"
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Payment Date *</Label>
-              <Input
-                type="date"
-                value={recordDate}
-                onChange={(e) => setRecordDate(e.target.value)}
-              />
-            </div>
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Payment Method *</Label>
-              <Select
-                value={recordMethod}
-                onValueChange={(val) => setRecordMethod(val as PaymentMethod)}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Select payment method" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="bank_transfer">Bank Transfer (NEFT/RTGS)</SelectItem>
-                  <SelectItem value="cheque">Cheque</SelectItem>
-                  <SelectItem value="cash">Cash</SelectItem>
-                  <SelectItem value="upi">UPI</SelectItem>
-                  <SelectItem value="rtgs">RTGS</SelectItem>
-                  <SelectItem value="neft">NEFT</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Transaction Reference</Label>
-              <Input
-                value={recordReference}
-                onChange={(e) => setRecordReference(e.target.value)}
-                placeholder="e.g. UTR number, Cheque number, Transaction ID"
-              />
-            </div>
-            <div className="col-span-2">
-              <Label className="mb-1.5 block">Payment Notes</Label>
-              <Textarea
-                value={recordPaymentNotes}
-                onChange={(e) => setRecordPaymentNotes(e.target.value)}
-                placeholder="Additional notes about this payment (optional)"
-                rows={2}
-              />
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setRecordPaymentOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              className="bg-emerald-600 hover:bg-emerald-700"
-              onClick={() => recordPaymentMutation.mutate()}
-              disabled={
-                !recordAmount || !recordDate || !recordMethod || recordPaymentMutation.isPending
-              }
-            >
-              {recordPaymentMutation.isPending && (
-                <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-              )}
-              Record Payment
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Receive Goods Dialog ──────────────────────── */}
-      <Dialog
-        open={receiveOpen}
-        onOpenChange={(open) => {
-          setReceiveOpen(open);
-          if (!open) {
-            setReceivingOrder(null);
-            setReceiveQty("");
-            setReceiveNotes("");
-          }
-        }}
-      >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>Receive Goods</DialogTitle>
-          </DialogHeader>
-          {receivingOrder && (
-            <div className="space-y-4">
-              <div className="text-sm space-y-1">
-                <p>
-                  <span className="text-muted-foreground">PO: </span>
-                  <span className="font-mono font-semibold">{receivingOrder.po_number}</span>
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Material: </span>
-                  {receivingOrder.raw_material?.name ?? "Unknown"}
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Ordered: </span>
-                  {receivingOrder.quantity} {receivingOrder.unit}
-                </p>
-                <p>
-                  <span className="text-muted-foreground">Received: </span>
-                  {receivingOrder.received_qty} {receivingOrder.unit}
-                </p>
-                <p>
-                  <span className="text-muted-foreground font-semibold">Remaining: </span>
-                  <span className="font-semibold text-orange-600">
-                    {receivingOrder.quantity - receivingOrder.received_qty} {receivingOrder.unit}
-                  </span>
-                </p>
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Quantity to Receive *</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  max={receivingOrder.quantity - receivingOrder.received_qty}
-                  value={receiveQty}
-                  onChange={(e) => setReceiveQty(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Notes</Label>
-                <Input
-                  value={receiveNotes}
-                  onChange={(e) => setReceiveNotes(e.target.value)}
-                  placeholder="Receipt notes (optional)"
-                />
-              </div>
-            </div>
-          )}
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setReceiveOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              onClick={() => receiveGoodsMutation.mutate()}
-              disabled={!receiveQty || Number(receiveQty) <= 0 || receiveGoodsMutation.isPending}
-            >
-              {receiveGoodsMutation.isPending && (
-                <Loader2 className="h-4 w-4 animate-spin mr-1.5" />
-              )}
-              Confirm Receipt
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      {/* ─── Create Purchase Bill Dialog ──────────────────────── */}
-      <Dialog
-        open={billDialogOpen}
-        onOpenChange={(open) => {
-          setBillDialogOpen(open);
-          if (!open) resetBillForm();
-        }}
-      >
-        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Create Purchase Bill</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 text-sm">
-            <p className="text-muted-foreground">
-              Record the supplier's actual invoice after goods have been received.
-              <span className="text-amber-600 font-medium ml-1">This does NOT affect stock.</span>
-            </p>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Supplier Invoice Number *</Label>
-                <Input
-                  value={billInvoiceNumber}
-                  onChange={(e) => setBillInvoiceNumber(e.target.value)}
-                  placeholder="e.g. INV-2026-001"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Invoice Date *</Label>
-                <Input
-                  type="date"
-                  value={billInvoiceDate}
-                  onChange={(e) => setBillInvoiceDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Due Date</Label>
-                <Input
-                  type="date"
-                  value={billDueDate}
-                  onChange={(e) => setBillDueDate(e.target.value)}
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Invoice Amount (₹) *</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={billInvoiceAmount}
-                  onChange={(e) => {
-                    setBillInvoiceAmount(e.target.value);
-                    const amt = Number(e.target.value);
-                    const tax = Number(billTaxPercent) || 0;
-                    setBillTotalAmount(String(amt + (amt * tax) / 100));
-                  }}
-                  placeholder="0.00"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Tax (%)</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  max={100}
-                  step={0.01}
-                  value={billTaxPercent}
-                  onChange={(e) => {
-                    setBillTaxPercent(e.target.value);
-                    const amt = Number(billInvoiceAmount) || 0;
-                    const tax = Number(e.target.value) || 0;
-                    setBillTotalAmount(String(amt + (amt * tax) / 100));
-                  }}
-                  placeholder="0"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Total Amount (₹) *</Label>
-                <Input
-                  type="number"
-                  min={0}
-                  step={0.01}
-                  value={billTotalAmount}
-                  onChange={(e) => setBillTotalAmount(e.target.value)}
-                  placeholder="0.00"
-                />
-              </div>
-              <div>
-                <Label className="mb-1.5 block">Invoiced Quantity</Label>
-                <Input
-                  type="number"
-                  min={1}
-                  value={billInvoicedQty}
-                  onChange={(e) => setBillInvoicedQty(e.target.value)}
-                  placeholder="Qty from invoice"
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Goods Receipt</Label>
-                <Select value={billGrId} onValueChange={setBillGrId}>
-                  <SelectTrigger>
-                    <SelectValue placeholder="Select a goods receipt (optional)" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="">None</SelectItem>
-                    {poReceipts.map((gr) => (
-                      <SelectItem key={gr.id} value={gr.id}>
-                        {gr.receipt_number ?? "—"} — {gr.quantity_received} pcs —{" "}
-                        {new Date(gr.created_at).toLocaleDateString()}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Supplier Invoice Document</Label>
-                <Input
-                  ref={billFileRef}
-                  type="file"
-                  accept=".pdf,.jpg,.jpeg,.png,.doc,.docx"
-                  onChange={(e) => setBillFile(e.target.files?.[0] ?? null)}
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Payment Reference</Label>
-                <Input
-                  value={billPaymentReference}
-                  onChange={(e) => setBillPaymentReference(e.target.value)}
-                  placeholder="e.g. Payment transaction reference"
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Payment Notes</Label>
-                <Input
-                  value={billPaymentNotes}
-                  onChange={(e) => setBillPaymentNotes(e.target.value)}
-                  placeholder="Notes about payment (optional)"
-                />
-              </div>
-              <div className="col-span-2">
-                <Label className="mb-1.5 block">Notes</Label>
-                <Textarea
-                  value={billNotes}
-                  onChange={(e) => setBillNotes(e.target.value)}
-                  placeholder="Additional notes (optional)"
-                  rows={2}
-                />
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setBillDialogOpen(false)}>
-              Cancel
-            </Button>
-            <Button
-              className="bg-teal-600 hover:bg-teal-700"
-              onClick={() => createBillMutation.mutate()}
-              disabled={
-                !billInvoiceNumber.trim() ||
-                !billInvoiceDate ||
-                !billInvoiceAmount ||
-                !billTotalAmount ||
-                createBillMutation.isPending
-              }
-            >
-              {createBillMutation.isPending && <Loader2 className="h-4 w-4 animate-spin mr-1.5" />}
-              Create Purchase Bill
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </AppShell>

@@ -177,6 +177,8 @@ export type BigfoxInvoiceDocument = {
 };
 
 export type BigfoxInvoiceReceipt = {
+  /** Newest first on an invoice summary. confirmed_qty is the total across these entries. */
+  history?: BigfoxInvoiceReceipt[];
   id: string;
   receipt_reference: string;
   invoice_id: string;
@@ -196,7 +198,9 @@ export type BigfoxInvoiceReceipt = {
 export type BigfoxStockMovement = {
   id: string;
   movement_id: string;
-  receipt_id: string;
+  receipt_id: string | null;
+  quantity_change?: number;
+  movement_kind?: string;
   invoice_id: string;
   sales_order_id: string;
   branch_id: string;
@@ -210,7 +214,7 @@ export type BigfoxStockMovement = {
   new_stock: number;
   transaction_date: string;
   confirmed_by: string | null;
-  triplicate_receipt_reference: string;
+  triplicate_receipt_reference: string | null;
   created_at: string;
 };
 

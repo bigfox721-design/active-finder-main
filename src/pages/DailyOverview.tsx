@@ -1232,17 +1232,6 @@ export default function DailyOverview() {
                 Quantity produced since the previous update.
               </p>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pu-notes">Notes (optional)</Label>
-              <Input
-                id="pu-notes"
-                value={uNotes}
-                onChange={(e) => setUNotes(e.target.value)}
-                maxLength={300}
-                className="h-9 text-sm"
-                placeholder="Any remarks for this update"
-              />
-            </div>
             {uError && <p className="text-sm text-destructive">{uError}</p>}
             <div className="flex justify-end gap-2">
               <Button variant="outline" onClick={closeUpdateModal}>

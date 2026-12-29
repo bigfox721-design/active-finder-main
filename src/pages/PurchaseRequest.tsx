@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
   Table,
   TableBody,
@@ -20,7 +21,14 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
-import { ShoppingCart, Loader2, CheckCircle2, Clock, Package } from "lucide-react";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { useNavigate } from "@tanstack/react-router";
+import { useBranch } from "@/hooks/useBranch";
+import { availableToOrder, committedQuantity, type Demand } from "@/lib/purchase-workflow";
+import { allRows } from "@/hooks/usePurchaseOrders";
+import { ShoppingCart, Loader2, CheckCircle2, Clock, Package, Plus } from "lucide-react";
+
+const db = supabase as unknown as SupabaseClient;
 
 type PurchaseRequestRow = {
   id: string;
@@ -40,6 +48,8 @@ type PurchaseRequestRow = {
   purchased_at: string | null;
   received_at: string | null;
   received_qty: number;
+  committed_qty?: number;
+  orders?: Demand["orders"];
   created_at: string;
   raw_material?: { name: string } | null;
   product?: { name: string } | null;
@@ -63,24 +73,33 @@ const PRIORITY_CONFIG: Record<string, string> = {
 };
 
 export default function PurchaseRequest() {
+  const navigate = useNavigate();
+  const { branchId } = useBranch();
   const [statusFilter, setStatusFilter] = useState<string>("all");
 
-  const { data: requests = [], isLoading } = useQuery({
-    queryKey: ["purchase_requests", statusFilter],
+  const {
+    data: requests = [],
+    isLoading,
+    isError,
+  } = useQuery({
+    queryKey: ["purchase_requests", "list", branchId, statusFilter],
+    enabled: !!branchId,
     queryFn: async () => {
-      let query = supabase
-        .from("purchase_requests")
-        .select("*, raw_material:raw_material_id(name), product:product_id(name)")
-        .order("created_at", { ascending: false });
+      const rows = (await allRows((start, end) => {
+        let query = db
+          .from("purchase_requests")
+          .select(
+            "*, raw_material:raw_materials(name), product:products(name),orders:purchase_orders(status,quantity,received_qty)",
+          )
+          .eq("branch_id", branchId!)
+          .order("created_at", { ascending: false });
 
-      if (statusFilter !== "all") {
-        query = query.eq("status", statusFilter);
-      }
+        if (statusFilter !== "all") {
+          query = query.eq("status", statusFilter);
+        }
 
-      const { data, error } = await query;
-      if (error) throw error;
-
-      const rows = data as PurchaseRequestRow[];
+        return query.order("id").range(start, end);
+      })) as unknown as PurchaseRequestRow[];
 
       // Fetch user display names for requested_by and approved_by
       const userIds = [
@@ -90,11 +109,13 @@ export default function PurchaseRequest() {
       ];
 
       if (userIds.length > 0) {
-        const { data: userNames } = await (supabase as any).rpc("get_user_display_names", {
-          p_ids: userIds,
-        });
+        const userNames = (
+          await db.rpc("get_user_display_names", {
+            p_ids: userIds,
+          })
+        )?.data as Array<{ id: string; name: string }> | null;
         const nameMap = new Map<string, string>();
-        (userNames ?? []).forEach((u: any) => nameMap.set(u.id, u.name));
+        (userNames ?? []).forEach((u) => nameMap.set(u.id, u.name));
 
         rows.forEach((r) => {
           if (r.requested_by) {
@@ -206,7 +227,9 @@ export default function PurchaseRequest() {
       <Card className="p-5">
         <h2 className="text-base font-semibold mb-4">Purchase Requests</h2>
 
-        {isLoading ? (
+        {isError ? (
+          <p role="alert">Could not load requests for this branch.</p>
+        ) : isLoading ? (
           <div className="flex justify-center py-10">
             <Loader2 className="h-6 w-6 animate-spin text-primary" />
           </div>
@@ -219,17 +242,20 @@ export default function PurchaseRequest() {
                   <TableHead>Product</TableHead>
                   <TableHead className="text-right">Qty</TableHead>
                   <TableHead className="text-right">Received</TableHead>
+                  <TableHead className="text-right">On order</TableHead>
+                  <TableHead className="text-right">To order</TableHead>
                   <TableHead>Week</TableHead>
                   <TableHead>Priority</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Requested By</TableHead>
+                  <TableHead className="text-right">Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {requests.map((req) => {
                   const statusConfig = STATUS_CONFIG[req.status] ?? STATUS_CONFIG.pending;
                   const StatusIcon = statusConfig.icon;
-                  const remaining = req.quantity - (req.received_qty ?? 0);
+                  const remaining = availableToOrder(req);
                   return (
                     <TableRow key={req.id}>
                       <TableCell className="font-medium">
@@ -242,9 +268,19 @@ export default function PurchaseRequest() {
                         {req.quantity} {req.unit}
                       </TableCell>
                       <TableCell className="text-right">
-                        <span className={remaining > 0 ? "text-orange-600" : "text-emerald-600"}>
+                        <span
+                          className={
+                            req.received_qty < req.quantity ? "text-orange-600" : "text-emerald-600"
+                          }
+                        >
                           {req.received_qty ?? 0} {req.unit}
                         </span>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {committedQuantity(req)} {req.unit}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        {req.status === "cancelled" ? "—" : remaining + " " + req.unit}
                       </TableCell>
                       <TableCell className="text-sm">
                         {req.week_start} to {req.week_end}
@@ -263,12 +299,36 @@ export default function PurchaseRequest() {
                       <TableCell className="text-sm">
                         {req.requested_by_user?.name ?? "System"}
                       </TableCell>
+                      <TableCell className="text-right">
+                        {["pending", "approved", "purchased"].includes(req.status) &&
+                        remaining > 0 ? (
+                          req.committed_qty == null ? (
+                            <span className="text-xs text-muted-foreground">
+                              Linking requires database update
+                            </span>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 text-xs"
+                              onClick={() =>
+                                navigate({ to: "/purchase-orders", search: { pr: req.id } })
+                              }
+                            >
+                              <Plus className="h-3 w-3" />
+                              Create PO
+                            </Button>
+                          )
+                        ) : (
+                          <span className="text-xs text-muted-foreground">-</span>
+                        )}
+                      </TableCell>
                     </TableRow>
                   );
                 })}
                 {requests.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={8} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
                       No purchase requests found.
                     </TableCell>
                   </TableRow>

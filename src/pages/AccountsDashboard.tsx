@@ -1,363 +1,394 @@
 import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AppShell } from "@/components/AppShell";
+import { useQuery } from "@tanstack/react-query";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  FileClock,
+  Files,
+  ReceiptText,
+  PackageOpen,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  TriangleAlert,
+  Truck,
+} from "lucide-react";
 import { KpiCard } from "@/components/KpiCard";
-import { Card } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+import { Progress } from "@/components/ui/progress";
+import { AppShell } from "@/components/AppShell";
 import { BranchBadge } from "@/components/BranchBadge";
 import { NotificationBell } from "@/components/NotificationBell";
-import { Badge } from "@/components/ui/badge";
-import { supabase } from "@/integrations/supabase/client";
+import { AccountsOperations } from "@/components/AccountsOperations";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useBranch } from "@/hooks/useBranch";
-import { useRole } from "@/hooks/useRole";
-import { useConfirmInvoice, useCancelInvoice } from "@/hooks/useSales";
-import { useCreateDispatch, useVerifyDelivery } from "@/hooks/useDeliveryWorkflow";
-import { todayISO } from "@/lib/format";
-import {
-  ShoppingCart,
-  Receipt,
-  TrendingUp,
-  Loader2,
-  Calendar,
-  ShieldCheck,
-  FileText,
-  CheckCircle2,
-  XCircle,
-  AlertTriangle,
-  Package,
-  Ban,
-  Users,
-  Truck,
-  Clock,
-} from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { Link } from "@/lib/router-shim";
-import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import {
+  filterInvoices,
+  confirmedQuantity,
+  receiptStatus,
+  type AccountInvoice,
+  type InvoiceFilter,
+} from "@/lib/accounts-invoices";
+
+const stages = {
+  waiting: {
+    label: "Awaiting copy",
+    icon: FileClock,
+    color: "text-amber-400 light:text-amber-800",
+    bg: "bg-amber-500/10",
+  },
+  ready: {
+    label: "Ready to verify",
+    icon: ShieldCheck,
+    color: "text-sky-400 light:text-sky-800",
+    bg: "bg-sky-500/10",
+  },
+  short: {
+    label: "Short receipt",
+    icon: TriangleAlert,
+    color: "text-rose-400 light:text-rose-800",
+    bg: "bg-rose-500/10",
+  },
+  verified: { label: "Verified", icon: CheckCircle2, color: "text-primary", bg: "bg-primary/10" },
+};
+const keys = Object.keys(stages) as (keyof typeof stages)[];
+const money = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
+const date = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" });
+const pageSize = 8;
+
+async function loadInvoices(branchId: string) {
+  const rows: AccountInvoice[] = [];
+  // Fetch the whole branch in stable batches so the summary includes older invoices.
+  for (;;) {
+    const { data, error, count } = await supabase
+      .from("bigfox_sales_order_invoices" as never)
+      .select(
+        `id,sales_order_id,invoice_number,invoice_date,invoiced_qty,total_amount,
+        order:bigfox_sales_orders(so_number,customer_name),
+        receipt:bigfox_sales_order_invoice_receipts(confirmed_qty),
+        documents:bigfox_sales_order_invoice_documents(document_type,is_current)`,
+        { count: "exact" },
+      )
+      .eq("branch_id", branchId)
+      .eq("status", "active")
+      .order("invoice_date", { ascending: false })
+      .order("id")
+      .range(rows.length, rows.length + 499);
+    if (error) throw error;
+    if (!data?.length) break;
+    rows.push(...(data as unknown as AccountInvoice[]));
+    if (count !== null && rows.length >= count) break;
+  }
+  return rows;
+}
+
+function InvoiceDesk({ branchId }: { branchId: string }) {
+  const query = useQuery({
+    queryKey: ["bfso-invoices", "accounts", branchId],
+    queryFn: () => loadInvoices(branchId),
+    staleTime: 0,
+  });
+  const [filter, setFilter] = useState<InvoiceFilter>("all");
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(0);
+  const rows = query.data ?? [];
+  const counts = { waiting: 0, ready: 0, short: 0, verified: 0 };
+  for (const row of rows) counts[receiptStatus(row)]++;
+  const results = filterInvoices(rows, filter, search);
+  const lastPage = Math.max(0, Math.ceil(results.length / pageSize) - 1);
+  const current = Math.min(page, lastPage);
+  const total = rows.reduce((sum, row) => sum + Math.round(row.total_amount * 100), 0) / 100;
+  const progress = rows.length ? Math.round((counts.verified * 100) / rows.length) : 0;
+  function select(value: InvoiceFilter) {
+    setFilter(value);
+    setPage(0);
+  }
+  if (query.isPending)
+    return (
+      <div
+        role="status"
+        className="rounded-2xl border bg-card p-12 text-center text-sm text-muted-foreground"
+      >
+        Loading branch invoices…
+      </div>
+    );
+  return (
+    <div className="space-y-6">
+      {query.isError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-500/40 p-4 text-sm"
+        >
+          {query.data
+            ? "Refresh failed. Showing the last available invoices."
+            : "Could not load invoices for this branch."}
+          <Button onClick={() => query.refetch()} variant="outline" size="sm">
+            Retry
+          </Button>
+        </div>
+      )}
+      {query.data && (
+        <>
+          <section
+            aria-label="Invoice overview"
+            className="rounded-xl border border-border/60 bg-card/60 p-5 md:p-6"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4">
+              <div className="min-w-0">
+                <h2 className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                  Active invoice value
+                </h2>
+                <p className="mt-2 break-all font-display text-3xl font-bold leading-none tabular-nums sm:text-4xl md:text-5xl">
+                  {money.format(total)}
+                </p>
+              </div>
+              <div className="flex items-baseline gap-2 sm:block sm:text-right">
+                <p className="font-display text-3xl font-bold leading-none tabular-nums text-primary md:text-4xl">
+                  {rows.length ? progress + "%" : "—"}
+                </p>
+                <p className="mt-1 text-[11px] uppercase tracking-wider text-muted-foreground">
+                  Verified
+                </p>
+              </div>
+            </div>
+            <Progress
+              aria-label="Share of active invoices verified"
+              aria-valuenow={progress}
+              value={progress}
+              className="mt-4 h-2.5"
+            />
+            <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-muted-foreground tabular-nums">
+              <span>
+                {counts.verified} of {rows.length} verified
+              </span>
+              <span>{rows.length - counts.verified} remaining</span>
+              <span>All dates</span>
+              <span className="sm:ml-auto">
+                Updated{" "}
+                {new Date(query.dataUpdatedAt).toLocaleTimeString(undefined, {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+              </span>
+            </div>
+          </section>
+          <section
+            aria-label="Triplicate status filters"
+            className="grid grid-cols-2 gap-4 min-[1100px]:grid-cols-4"
+          >
+            {keys.map((key) => {
+              const { label, icon } = stages[key];
+              const tone = {
+                waiting: "warning",
+                ready: "accent",
+                short: "danger",
+                verified: "success",
+              } as const;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => select(filter === key ? "all" : key)}
+                  className="min-w-0 rounded-2xl transition-shadow hover:ring-1 hover:ring-primary/60 focus-visible:ring-2 focus-visible:ring-ring aria-pressed:ring-2 aria-pressed:ring-primary [&>div]:h-full"
+                >
+                  <KpiCard
+                    label={label}
+                    icon={icon}
+                    value={counts[key]}
+                    tone={counts[key] ? tone[key] : "default"}
+                  />
+                </button>
+              );
+            })}
+          </section>
+          <section className="glass rounded-2xl overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-3 p-5 sm:p-6">
+              <div>
+                <h2 className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+                  Triplicate verification{" "}
+                  <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground">
+                    {results.length}
+                  </span>
+                  {filter !== "all" && (
+                    <button
+                      type="button"
+                      onClick={() => select("all")}
+                      className="rounded-full border border-primary/30 bg-primary/10 px-2 py-1 text-xs font-medium normal-case tracking-normal text-primary"
+                      aria-label="Clear invoice status filter"
+                    >
+                      {stages[filter].label} ×
+                    </button>
+                  )}
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  {filter === "short"
+                    ? "Review the quantity difference before closing the order."
+                    : "Review sealed copies and confirm received quantities."}
+                </p>
+              </div>
+              <div className="flex w-full gap-2 sm:w-auto">
+                <div className="relative flex-1">
+                  <Search className="absolute left-3 top-3 size-4 text-muted-foreground" />
+                  <Input
+                    type="search"
+                    aria-label="Search invoices, orders or customers"
+                    placeholder="Invoice, order or customer"
+                    className="h-10 rounded-xl bg-muted/40 pl-9 text-sm shadow-none sm:w-64"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(0);
+                    }}
+                  />
+                </div>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-10 rounded-xl bg-muted/40 shadow-none"
+                  aria-label="Refresh invoices"
+                  disabled={query.isFetching}
+                  onClick={() => query.refetch()}
+                >
+                  <RefreshCw className={cn("size-4", query.isFetching && "animate-spin")} />
+                </Button>
+              </div>
+            </div>
+            <div className="hidden md:grid grid-cols-[1.35fr_1.45fr_1fr_1.1fr_1.25fr_16px] items-center gap-3 border-y bg-muted/50 px-6 py-3.5 text-xs font-medium text-muted-foreground">
+              <span>Invoice</span>
+              <span>Customer / order</span>
+              <span className="text-right">Received / billed</span>
+              <span className="text-right">Invoice total</span>
+              <span className="pl-2">Triplicate</span>
+            </div>
+            <div className="divide-y">
+              {results.slice(current * pageSize, (current + 1) * pageSize).map((row) => {
+                const status = receiptStatus(row);
+                const { label, color, bg, icon: Icon } = stages[status];
+                return (
+                  <Link
+                    key={row.id}
+                    to={`/bigfox-sales-orders/${row.sales_order_id}/invoices/${row.id}`}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 p-5 text-[13px] transition-colors hover:bg-primary/5 focus-visible:outline-offset-[-3px] md:grid-cols-[1.35fr_1.45fr_1fr_1.1fr_1.25fr_16px] md:px-6"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span className="hidden size-9 shrink-0 place-items-center rounded-xl border bg-muted/50 text-muted-foreground xl:grid">
+                        <ReceiptText className="size-[17px]" />
+                      </span>
+                      <div className="min-w-0 break-words font-semibold">
+                        {row.invoice_number}
+                        <div className="mt-1 text-xs font-normal text-muted-foreground">
+                          {date.format(new Date(row.invoice_date + "T00:00:00"))}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="min-w-0 break-words font-medium max-md:col-span-2">
+                      {row.order?.customer_name || "Customer unavailable"}
+                      <div className="mt-1 text-xs font-normal text-muted-foreground">
+                        {row.order?.so_number}
+                      </div>
+                    </div>
+                    <span className="tabular-nums md:text-right">
+                      <span className="md:hidden text-muted-foreground">Received </span>
+                      {confirmedQuantity(row)} / {row.invoiced_qty}
+                    </span>
+                    <span className="break-all text-right font-semibold tabular-nums">
+                      {money.format(row.total_amount)}
+                    </span>
+                    <span
+                      className={cn(
+                        "inline-flex w-fit items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium max-md:col-start-2 max-md:row-start-1 md:ml-2",
+                        color,
+                        bg,
+                      )}
+                    >
+                      <Icon className="size-3.5 shrink-0" />
+                      {label}
+                    </span>
+                    <ChevronRight className="hidden size-4 text-muted-foreground md:block" />
+                  </Link>
+                );
+              })}
+            </div>
+            {!results.length && (
+              <div className="grid justify-items-center gap-3 border-t px-4 py-12 text-center">
+                <PackageOpen className="size-9 text-muted-foreground" />
+                <h3 className="font-semibold">
+                  {rows.length ? "No matching invoices" : "No active invoices in this branch"}
+                </h3>
+                {rows.length ? (
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      select("all");
+                      setSearch("");
+                    }}
+                  >
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Link className="text-primary text-sm" to="/bigfox-sales-orders">
+                    Open sales orders →
+                  </Link>
+                )}
+              </div>
+            )}
+            {!!results.length && (
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t px-4 py-3 text-xs text-muted-foreground">
+                <span aria-live="polite">
+                  {current * pageSize + 1}–{Math.min((current + 1) * pageSize, results.length)} of{" "}
+                  {results.length} ·{" "}
+                  {filter === "all" ? "All active invoices" : stages[filter].label}
+                </span>
+                {lastPage > 0 && (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label="Previous invoices"
+                      disabled={!current}
+                      onClick={() => setPage(current - 1)}
+                    >
+                      <ChevronLeft />
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label="Next invoices"
+                      disabled={current >= lastPage}
+                      onClick={() => setPage(current + 1)}
+                    >
+                      <ChevronRight />
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
 
 export default function AccountsDashboard() {
   const { branchId } = useBranch();
-  const { role } = useRole();
-  const qc = useQueryClient();
-  const confirmInvoice = useConfirmInvoice();
-  const cancelInvoice = useCancelInvoice();
-  const createDispatch = useCreateDispatch();
-  const verifyDelivery = useVerifyDelivery();
-  const [selectedDate, setSelectedDate] = useState(todayISO());
-  const [cancelTarget, setCancelTarget] = useState<string | null>(null);
-  const [cancelReason, setCancelReason] = useState("");
-  const [deliveryDrafts, setDeliveryDrafts] = useState<
-    Record<string, { dispatch_id: string; signed_url: string; delivered_qty: number }>
-  >({});
-  const [createQty, setCreateQty] = useState("");
-
-  const isAccounts = role?.role === "accounts";
-
-  // Today's invoices
-  const { data: sales = [], isLoading: salesLoading } = useQuery({
-    queryKey: ["sales", branchId, selectedDate],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("sales_entries")
-        .select("*, products!inner(name)")
-        .eq("branch_id", branchId!)
-        .eq("sale_date", selectedDate)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Draft invoices pending confirmation
-  const { data: draftInvoices = [] } = useQuery({
-    queryKey: ["sales_draft", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("sales_entries")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .eq("status", "draft")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Billing queue — available approved stock
-  const { data: billingQueue = [] } = useQuery({
-    queryKey: ["billing_queue", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("billing_queue_view")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .order("available_qty", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Billing blocked items
-  const { data: billingBlocked = [] } = useQuery({
-    queryKey: ["billing_blocked", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("billing_blocked_view")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .order("produced_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Invoice counts by status
-  const { data: invoiceCounts } = useQuery({
-    queryKey: ["invoice_counts", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("sales_entries")
-        .select("status, quantity")
-        .eq("branch_id", branchId!);
-      if (error) throw error;
-      const rows = (data ?? []) as { status: string | null; quantity: number }[];
-      return {
-        draft: rows.filter((r) => r.status === "draft").length,
-        confirmed: rows.filter((r) => r.status === "confirmed").length,
-        cancelled: rows.filter((r) => r.status === "cancelled").length,
-        totalQty: rows
-          .filter((r) => r.status === "confirmed")
-          .reduce((sum: number, r) => sum + (r.quantity ?? 0), 0),
-      };
-    },
-  });
-
-  // Purchase requests
-  const { data: purchaseRequests = [] } = useQuery({
-    queryKey: ["purchase_requests", branchId, selectedDate],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("purchase_requests")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .gte("created_at", selectedDate + "T00:00:00")
-        .lte("created_at", selectedDate + "T23:59:59")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Customer fulfillment stats
-  const { data: fulfillmentSummary = [] } = useQuery({
-    queryKey: ["customer_fulfillment_summary", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("customer_fulfillment_summary")
-        .select("*")
-        .eq("branch_id", branchId!);
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Zoho sync queue
-  const { data: zohoSyncQueue = [] } = useQuery({
-    queryKey: ["zoho_sync_queue", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("zoho_sync_queue")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  // Confirmed delivery-based sales — delivery workflow queue
-  const { data: deliverySales = [] } = useQuery({
-    queryKey: ["delivery_sales", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("sales_entries")
-        .select("*, products!inner(name)")
-        .eq("branch_id", branchId!)
-        .eq("status", "confirmed")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      const rows = (data ?? []) as any[];
-      return rows.filter((s) => s.workflow_type === "delivery_based");
-    },
-  });
-
-  // Delivery dispatches (active + history)
-  const { data: dispatches = [] } = useQuery({
-    queryKey: ["dispatches", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("dispatches")
-        .select("*");
-      if (error) throw error;
-      return (data ?? []) as any[];
-    },
-  });
-
-  // Stock allocations for delivery-based confirmed sales
-  const { data: allocations = [] } = useQuery({
-    queryKey: ["stock_allocations", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("stock_allocations")
-        .select("*");
-      if (error) throw error;
-      return (data ?? []) as any[];
-    },
-  });
-
-  const totalBillable = billingQueue.reduce(
-    (sum: number, b: any) => sum + (b.available_qty ?? 0),
-    0,
-  );
-  const totalApproved = billingQueue.reduce(
-    (sum: number, b: any) => sum + (b.approved_qty ?? 0),
-    0,
-  );
-  const totalBilled = billingQueue.reduce((sum: number, b: any) => sum + (b.billed_qty ?? 0), 0);
-
-  const stats = {
-    draftCount: invoiceCounts?.draft ?? draftInvoices.length,
-    confirmedCount: invoiceCounts?.confirmed ?? 0,
-    cancelledCount: invoiceCounts?.cancelled ?? 0,
-    confirmedQty: invoiceCounts?.totalQty ?? 0,
-    purchaseRequests: purchaseRequests.length,
-    pendingPayments: purchaseRequests.filter((r: any) => r.status === "approved").length,
-  };
-
-  const fulfillmentStats = {
-    total: fulfillmentSummary.length,
-    readyForFulfillment: fulfillmentSummary.filter(
-      (r: any) => r.status === "pending" && r.remaining_qty > 0,
-    ).length,
-    pendingBilling: fulfillmentSummary.filter((r: any) => r.pending_fulfilled > 0).length,
-    partiallyFulfilled: fulfillmentSummary.filter((r: any) => r.status === "partially_fulfilled")
-      .length,
-    fullyFulfilled: fulfillmentSummary.filter((r: any) => r.status === "fulfilled").length,
-    totalRequired: fulfillmentSummary.reduce((s: number, r: any) => s + (r.required_qty ?? 0), 0),
-    totalFulfilled: fulfillmentSummary.reduce((s: number, r: any) => s + (r.fulfilled_qty ?? 0), 0),
-  };
-
-  const zohoStats = {
-    queued: zohoSyncQueue.filter((q: any) => q.status === "queued").length,
-    syncing: zohoSyncQueue.filter((q: any) => q.status === "syncing").length,
-    synced: zohoSyncQueue.filter((q: any) => q.status === "synced").length,
-    failed: zohoSyncQueue.filter((q: any) => q.status === "failed").length,
-  };
-
-  const isToday = selectedDate === todayISO();
-
-  const handleConfirm = async (saleId: string) => {
-    try {
-      const sale = draftInvoices.find((inv: any) => inv.id === saleId);
-      await (confirmInvoice as any).mutateAsync({ sale_id: saleId });
-      if (sale?.workflow_type === "delivery_based") {
-        toast.success(
-          "Invoice confirmed — approved stock allocated (physical deduction deferred to verified delivery)",
-        );
-      } else {
-        toast.success("Invoice confirmed — approved stock deducted");
-      }
-      qc.invalidateQueries({ queryKey: ["sales"] });
-      qc.invalidateQueries({ queryKey: ["sales_draft"] });
-      qc.invalidateQueries({ queryKey: ["billing_queue"] });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to confirm invoice");
-    }
-  };
-
-  const handleCancel = async (saleId: string) => {
-    try {
-      await (cancelInvoice as any).mutateAsync({
-        sale_id: saleId,
-        cancel_reason: cancelReason || undefined,
-      });
-      toast.success("Invoice cancelled — stock restored if confirmed");
-      qc.invalidateQueries({ queryKey: ["sales"] });
-      qc.invalidateQueries({ queryKey: ["sales_draft"] });
-      qc.invalidateQueries({ queryKey: ["billing_queue"] });
-      setCancelTarget(null);
-      setCancelReason("");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to cancel invoice");
-    }
-  };
-
-  const handleCreateDispatch = async (saleId: string, quantity: number) => {
-    try {
-      const result = await createDispatch.mutateAsync({ sale_id: saleId, quantity });
-      const dispatchId = result?.dispatch?.id;
-      if (dispatchId) {
-        setDeliveryDrafts((prev) => ({
-          ...prev,
-          [dispatchId]: { dispatch_id: dispatchId, signed_url: "", delivered_qty: quantity },
-        }));
-      }
-      toast.success(`Dispatch created — ${quantity} units reserved`);
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to create dispatch");
-    }
-  };
-
-  const handleVerifyDelivery = async (dispatchId: string) => {
-    const draft = deliveryDrafts[dispatchId];
-    if (!draft) return;
-    try {
-      const result = await verifyDelivery.mutateAsync({
-        dispatch_id: draft.dispatch_id,
-        actual_delivered_qty: draft.delivered_qty,
-        signed_triplicate_invoice_url: draft.signed_url,
-      });
-      toast.success(
-        `Delivery verified — ${result?.delivered_qty ?? draft.delivered_qty} units deducted from physical stock`,
-      );
-      setDeliveryDrafts((prev) => {
-        const next = { ...prev };
-        delete next[dispatchId];
-        return next;
-      });
-    } catch (e: any) {
-      toast.error(e?.message ?? "Delivery verification failed");
-    }
-  };
-
-  const handleCancelDelivery = async (saleId: string) => {
-    try {
-      await cancelInvoice.mutateAsync({ sale_id: saleId, cancel_reason: "Delivery cancelled" });
-      toast.success("Delivery-based invoice cancelled — undelivered allocation released");
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to cancel delivery-based invoice");
-    }
-  };
-
   return (
     <AppShell>
-      <div className="flex flex-wrap items-end justify-between gap-4 mb-6">
-        <div>
-          <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight">
-            Accounts <span className="text-gradient">Dashboard</span>
+      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
+            Sales &amp; billing
+          </p>
+          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-gradient light:[--gradient-primary:linear-gradient(135deg,#08744d,#036481)] md:text-4xl">
+            Accounts Dashboard
           </h1>
-          <p className="text-muted-foreground mt-1 text-sm">
+          <p className="mt-1 text-sm text-muted-foreground">
             {new Date().toLocaleDateString(undefined, {
               weekday: "long",
               month: "long",
@@ -366,689 +397,39 @@ export default function AccountsDashboard() {
             })}
           </p>
         </div>
-        <div className="flex items-center gap-2 flex-wrap">
+        <div className="flex flex-wrap items-center gap-2">
           <BranchBadge />
           <NotificationBell />
         </div>
-      </div>
-
-      {/* Billing KPI Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-        <KpiCard
-          label="Ready for Billing"
-          value={totalBillable}
-          icon={Package}
-          tone={totalBillable > 0 ? "success" : "default"}
-        />
-        <KpiCard
-          label="Draft Invoices"
-          value={stats.draftCount}
-          icon={FileText}
-          tone={stats.draftCount > 0 ? "warning" : "default"}
-        />
-        <KpiCard
-          label="Confirmed Invoices"
-          value={stats.confirmedCount}
-          icon={CheckCircle2}
-          tone="success"
-        />
-        <KpiCard
-          label="Cancelled"
-          value={stats.cancelledCount}
-          icon={XCircle}
-          tone={stats.cancelledCount > 0 ? "danger" : "default"}
-        />
-        <KpiCard
-          label="Billing Blocked"
-          value={billingBlocked.length}
-          icon={Ban}
-          tone={billingBlocked.length > 0 ? "danger" : "default"}
-        />
-        <KpiCard
-          label="Available Approved Stock"
-          value={totalApproved}
-          icon={ShieldCheck}
-          tone={totalApproved > 0 ? "success" : "default"}
-        />
-      </div>
-
-      {/* Zoho Sync KPIs */}
-      {zohoSyncQueue.length > 0 && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <KpiCard
-            label="Zoho Queued"
-            value={zohoStats.queued}
-            icon={Clock}
-            tone={zohoStats.queued > 0 ? "warning" : "default"}
-          />
-          <KpiCard
-            label="Zoho Syncing"
-            value={zohoStats.syncing}
-            icon={Loader2}
-            tone={zohoStats.syncing > 0 ? "warning" : "default"}
-          />
-          <KpiCard
-            label="Zoho Synced"
-            value={zohoStats.synced}
-            icon={CheckCircle2}
-            tone="success"
-          />
-          <KpiCard
-            label="Zoho Failed"
-            value={zohoStats.failed}
-            icon={XCircle}
-            tone={zohoStats.failed > 0 ? "danger" : "default"}
-          />
-        </div>
-      )}
-
-      {/* Draft Invoices Pending Confirmation */}
-      {draftInvoices.length > 0 && (
-        <Card className="p-5 mb-6 border-amber-500/30 bg-amber-500/5">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle className="h-5 w-5 text-amber-600" />
-            <h2 className="text-base font-semibold text-amber-700">
-              Pending Confirmation — {stats.draftCount} draft invoice
-              {stats.draftCount !== 1 ? "s" : ""}
-            </h2>
-          </div>
-          <p className="text-xs text-muted-foreground mb-3">
-            Confirm to deduct from QA-approved stock. Cancel to discard.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="text-left py-2 px-3">Product</th>
-                  <th className="text-left py-2 px-3">Batch</th>
-                  <th className="text-right py-2 px-3">Quantity</th>
-                  <th className="text-right py-2 px-3">Total</th>
-                  <th className="text-left py-2 px-3">Customer</th>
-                  <th className="text-left py-2 px-3">Reference</th>
-                  <th className="text-left py-2 px-3">Created</th>
-                  {isAccounts && <th className="text-right py-2 px-3">Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {draftInvoices.map((inv: any) => (
-                  <tr key={inv.id} className="border-b last:border-0 hover:bg-amber-500/5">
-                    <td className="py-2.5 px-3 font-medium">{inv.products?.name ?? "—"}</td>
-                    <td className="py-2.5 px-3">
-                      {inv.batch_number ? (
-                        <span className="text-xs font-mono bg-secondary px-1.5 py-0.5 rounded">
-                          {inv.batch_number}
-                        </span>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold">
-                      {inv.quantity}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums text-sm">
-                      {inv.total_amount > 0
-                        ? `₹${Number(inv.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`
-                        : "—"}
-                    </td>
-                    <td className="py-2.5 px-3 text-sm text-muted-foreground">
-                      {inv.customer_name ?? "—"}
-                    </td>
-                    <td className="py-2.5 px-3 text-sm text-muted-foreground">
-                      {inv.reference_no ?? "—"}
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-muted-foreground">
-                      {new Date(inv.created_at).toLocaleDateString("en-IN", {
-                        day: "2-digit",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </td>
-                    {isAccounts && (
-                      <td className="py-2.5 px-3 text-right">
-                        <div className="flex items-center justify-end gap-2">
-                          <Button
-                            size="sm"
-                            className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700"
-                            disabled={confirmInvoice.isPending}
-                            onClick={() => handleConfirm(inv.id)}
-                          >
-                            {confirmInvoice.isPending ? (
-                              <Loader2 className="h-3 w-3 animate-spin" />
-                            ) : (
-                              <CheckCircle2 className="h-3 w-3" />
-                            )}
-                            Confirm
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50"
-                            disabled={cancelInvoice.isPending}
-                            onClick={() => setCancelTarget(inv.id)}
-                          >
-                            <XCircle className="h-3 w-3" />
-                            Cancel
-                          </Button>
-                        </div>
-                      </td>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* Delivery Workflow — confirmed delivery-based invoices */}
-      {deliverySales.length > 0 && (
-        <Card className="p-5 mb-6">
-          <div className="flex items-center gap-2 mb-3">
-            <Truck className="h-5 w-5 text-blue-600" />
-            <h2 className="text-base font-semibold">Delivery Workflow — Confirmed Delivery-Based Invoices</h2>
-          </div>
-          <p className="text-xs text-muted-foreground mb-4">
-            Physical stock is deducted only after the company-signed triplicate invoice is verified and the actual delivered quantity is confirmed.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="text-left py-2 px-3">Product</th>
-                  <th className="text-left py-2 px-3">Batch</th>
-                  <th className="text-right py-2 px-3">Qty</th>
-                  <th className="text-right py-2 px-3">Delivered</th>
-                  <th className="text-right py-2 px-3">Remaining</th>
-                  <th className="text-left py-2 px-3">Dispatch</th>
-                  {isAccounts && <th className="text-right py-2 px-3">Actions</th>}
-                </tr>
-              </thead>
-              <tbody>
-                {deliverySales.map((sale: any) => {
-                  const saleAllocations = allocations.filter(
-                    (a: any) => a.sale_id === sale.id && (a.status === "active" || a.status === "partially_delivered"),
-                  );
-                  const allocatedQty = saleAllocations.reduce((sum: number, a: any) => sum + (a.allocated_qty ?? 0), 0);
-                  const deliveredQty = saleAllocations.reduce((sum: number, a: any) => sum + (a.delivered_qty ?? 0), 0);
-                  const releasedQty = saleAllocations.reduce((sum: number, a: any) => sum + (a.released_qty ?? 0), 0);
-                  const remainingQty = Math.max(0, allocatedQty - deliveredQty - releasedQty);
-                  const saleDispatches = (dispatches ?? [])
-                    .filter((d: any) => d.sale_id === sale.id && !d.cancelled)
-                    .sort((a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
-                  const dispatch = saleDispatches[0];
-                  const draft = deliveryDrafts[dispatch?.id ?? ""];
-                  const deliveredQtyValue = draft?.delivered_qty ?? remainingQty;
-                  const signedUrlValue = draft?.signed_url ?? "";
-                  const deliveredQtyLocal = deliveredQty;
-                  const remainingQtyLocal = remainingQty;
-                  const allocatedQtyLocal = allocatedQty;
-                  const releaseQtyLocal = releasedQty;
-                  return (
-                    <tr key={sale.id} className="border-b last:border-0">
-                      <td className="py-2.5 px-3 font-medium">{sale.products?.name ?? "—"}</td>
-                      <td className="py-2.5 px-3">
-                        {sale.batch_number ? (
-                          <span className="text-xs font-mono bg-secondary px-1.5 py-0.5 rounded">
-                            {sale.batch_number}
-                          </span>
-                        ) : (
-                          <span className="text-xs text-muted-foreground">—</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold">{sale.quantity}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums">{deliveredQtyLocal}</td>
-                      <td className="py-2.5 px-3 text-right tabular-nums font-semibold">{remainingQtyLocal}</td>
-                      <td className="py-2.5 px-3 text-xs text-muted-foreground">
-                        {dispatch ? dispatch.verification_status ?? "pending" : "—"}
-                      </td>
-                      {isAccounts && (
-                        <td className="py-2.5 px-3 text-right">
-                          <div className="flex flex-col items-end gap-2">
-                            {!dispatch && (
-                              <div className="flex items-center gap-2">
-                                <Input type="number" min={1} max={remainingQtyLocal} className="h-7 w-20 text-xs" value={createQty} onChange={(e) => setCreateQty(e.target.value)} />
-                                <Button size="sm" className="h-7 text-xs gap-1 bg-blue-600 hover:bg-blue-700" disabled={createDispatch.isPending} onClick={() => handleCreateDispatch(sale.id, Number(createQty) || remainingQtyLocal)}>
-                                  {createDispatch.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Truck className="h-3 w-3" />}
-                                  Create Dispatch
-                                </Button>
-                              </div>
-                            )}
-                            {dispatch && (
-                              <div className="flex flex-col items-end gap-2">
-                                {dispatch.verification_status !== "verified" && (
-                                  <div className="flex items-center gap-2">
-                                    <Input placeholder="Signed triplicate URL" className="h-7 w-56 text-xs" value={draft?.signed_url ?? ""} onChange={(e) => setDeliveryDrafts((prev) => ({ ...prev, [dispatch.id]: { dispatch_id: dispatch.id, signed_url: e.target.value, delivered_qty: draft?.delivered_qty ?? remainingQtyLocal } }))} />
-                                    <Input type="number" min={1} className="h-7 w-20 text-xs" value={deliveredQtyValue} onChange={(e) => setDeliveryDrafts((prev) => ({ ...prev, [dispatch.id]: { dispatch_id: dispatch.id, signed_url: draft?.signed_url ?? "", delivered_qty: Number(e.target.value) || remainingQtyLocal } }))} />
-                                    <Button size="sm" className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700" disabled={verifyDelivery.isPending} onClick={() => handleVerifyDelivery(dispatch.id)}>
-                                      {verifyDelivery.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <ShieldCheck className="h-3 w-3" />}
-                                      Verify &amp; Deduct
-                                    </Button>
-                                  </div>
-                                )}
-                                {dispatch.verification_status === "verified" && (
-                                  <span className="text-xs text-green-600">
-                                    Verified — delivered {dispatch.verified_delivery_quantity ?? deliveredQtyLocal}
-                                  </span>
-                                )}
-                                <Button size="sm" variant="outline" className="h-7 text-xs gap-1 text-red-600 border-red-200 hover:bg-red-50" disabled={cancelInvoice.isPending} onClick={() => handleCancelDelivery(sale.id)}>
-                                  <Ban className="h-3 w-3" />
-                                  Cancel Delivery
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-          {dispatches.length > 0 && (
-            <div className="mt-6">
-              <h3 className="text-sm font-semibold mb-2">Dispatch &amp; Verification History</h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b text-muted-foreground">
-                      <th className="text-left py-2 px-3">Dispatch</th>
-                      <th className="text-left py-2 px-3">Sale</th>
-                      <th className="text-right py-2 px-3">Dispatch Qty</th>
-                      <th className="text-right py-2 px-3">Delivered</th>
-                      <th className="text-right py-2 px-3">Verified</th>
-                      <th className="text-left py-2 px-3">Verification</th>
-                      <th className="text-left py-2 px-3">Signed Triplicate</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {dispatches.map((d: any) => (
-                      <tr key={d.id} className="border-b last:border-0">
-                        <td className="py-2.5 px-3 font-mono text-xs">{d.id}</td>
-                        <td className="py-2.5 px-3 text-sm">{d.sale_id}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums">{d.dispatch_quantity}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums">{d.delivery_quantity ?? 0}</td>
-                        <td className="py-2.5 px-3 text-right tabular-nums">{d.verified_delivery_quantity ?? 0}</td>
-                        <td className="py-2.5 px-3 text-xs">{d.verification_status ?? "pending"}</td>
-                        <td className="py-2.5 px-3 text-xs">{d.signed_triplicate_invoice_url ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Cancel Confirmation */}
-      {cancelTarget && (
-        <Card className="p-4 mb-6 border-red-500/30 bg-red-500/5">
-          <div className="flex items-center gap-2 mb-2">
-            <XCircle className="h-4 w-4 text-red-500" />
-            <span className="text-sm font-semibold text-red-600">Cancel Invoice</span>
-          </div>
-          <p className="text-xs text-muted-foreground mb-2">
-            If confirmed, stock will be restored. This cannot be undone.
-          </p>
-          <div className="flex items-end gap-3">
-            <div className="flex-1">
-              <Label className="text-xs">Reason (optional)</Label>
-              <Input
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Reason for cancellation"
-                className="h-8 text-xs"
-              />
-            </div>
-            <Button
-              size="sm"
-              variant="destructive"
-              className="h-8 text-xs"
-              disabled={cancelInvoice.isPending}
-              onClick={() => handleCancel(cancelTarget)}
+      </header>
+      {branchId && (
+        <Tabs defaultValue="bigfox" key={branchId}>
+          <TabsList
+            aria-label="Accounts workflows"
+            className="mb-6 flex h-auto w-full justify-start gap-5 rounded-none border-b bg-transparent p-0 sm:gap-8"
+          >
+            <TabsTrigger
+              value="bigfox"
+              className="-mb-px gap-2 rounded-none border-b-2 border-transparent px-0 py-3.5 text-xs font-semibold data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none sm:text-sm"
             >
-              {cancelInvoice.isPending && <Loader2 className="h-3 w-3 animate-spin mr-1" />}
-              Confirm Cancel
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 text-xs"
-              onClick={() => {
-                setCancelTarget(null);
-                setCancelReason("");
-              }}
+              <Files className="size-4" />
+              BigFox invoices
+            </TabsTrigger>
+            <TabsTrigger
+              value="billing"
+              className="-mb-px gap-2 rounded-none border-b-2 border-transparent px-0 py-3.5 text-xs font-semibold data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:text-primary data-[state=active]:shadow-none sm:text-sm"
             >
-              Close
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {/* Approved Stock for Billing */}
-      {billingQueue.length > 0 && (
-        <Card className="p-5 mb-6 border-green-500/20">
-          <div className="flex items-center gap-2 mb-4">
-            <ShieldCheck className="h-5 w-5 text-green-600" />
-            <h2 className="text-base font-semibold text-green-700">
-              QA-Approved Stock — Available for Billing
-            </h2>
-            <Badge variant="outline" className="bg-green-500/10 text-green-600 border-green-200">
-              {billingQueue.length} batch{billingQueue.length !== 1 ? "es" : ""}
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground mb-3">
-            Only these quantities can be invoiced. Failed/rejected batches are excluded.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="text-left py-2 px-3">Product</th>
-                  <th className="text-left py-2 px-3">Batch</th>
-                  <th className="text-right py-2 px-3">Approved Qty</th>
-                  <th className="text-right py-2 px-3">Billed Qty</th>
-                  <th className="text-right py-2 px-3 font-semibold">Available</th>
-                </tr>
-              </thead>
-              <tbody>
-                {billingQueue.map((item: any) => (
-                  <tr
-                    key={item.finished_goods_id}
-                    className="border-b last:border-0 hover:bg-green-500/5"
-                  >
-                    <td className="py-2.5 px-3 font-medium">{item.product_name}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="text-xs font-mono bg-secondary px-1.5 py-0.5 rounded">
-                        {item.batch_number ?? "—"}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums text-sm text-green-600">
-                      {item.approved_qty}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums text-sm text-amber-600">
-                      {item.billed_qty}
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums font-semibold text-green-700">
-                      {item.available_qty}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* Billing Blocked */}
-      {billingBlocked.length > 0 && (
-        <Card className="p-5 mb-6 border-red-500/20">
-          <div className="flex items-center gap-2 mb-3">
-            <Ban className="h-5 w-5 text-red-500" />
-            <h2 className="text-base font-semibold text-red-600">Billing Blocked</h2>
-            <Badge variant="outline" className="bg-red-500/10 text-red-600 border-red-200">
-              {billingBlocked.length} item{billingBlocked.length !== 1 ? "s" : ""}
-            </Badge>
-          </div>
-          <p className="text-xs text-muted-foreground mb-3">
-            These finished goods cannot be invoiced.
-          </p>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-muted-foreground">
-                  <th className="text-left py-2 px-3">Product</th>
-                  <th className="text-left py-2 px-3">Batch</th>
-                  <th className="text-right py-2 px-3">Quantity</th>
-                  <th className="text-center py-2 px-3">QA Status</th>
-                  <th className="text-left py-2 px-3">Block Reason</th>
-                </tr>
-              </thead>
-              <tbody>
-                {billingBlocked.map((item: any) => (
-                  <tr
-                    key={item.finished_goods_id}
-                    className="border-b last:border-0 hover:bg-red-500/5"
-                  >
-                    <td className="py-2.5 px-3 font-medium">{item.product_name}</td>
-                    <td className="py-2.5 px-3">
-                      <span className="text-xs font-mono bg-secondary px-1.5 py-0.5 rounded">
-                        {item.batch_number ?? "—"}
-                      </span>
-                    </td>
-                    <td className="py-2.5 px-3 text-right tabular-nums">{item.quantity}</td>
-                    <td className="py-2.5 px-3 text-center">
-                      <Badge
-                        variant="outline"
-                        className={`text-xs ${
-                          item.qa_status === "pending"
-                            ? "bg-amber-500/10 text-amber-600 border-amber-200"
-                            : item.qa_status === "rejected"
-                              ? "bg-red-500/10 text-red-600 border-red-200"
-                              : "bg-blue-500/10 text-blue-600 border-blue-200"
-                        }`}
-                      >
-                        {item.qa_status}
-                      </Badge>
-                    </td>
-                    <td className="py-2.5 px-3 text-xs text-red-600">{item.block_reason}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
-
-      {/* Customer Fulfillment Stats */}
-      {fulfillmentSummary.length > 0 && (
-        <Card className="p-5 mb-6 border-blue-500/20">
-          <div className="flex items-center gap-2 mb-4">
-            <Truck className="h-5 w-5 text-blue-600" />
-            <h2 className="text-base font-semibold text-blue-700">Customer Fulfillment</h2>
-            <Badge variant="outline" className="bg-blue-500/10 text-blue-600 border-blue-200">
-              {fulfillmentStats.total} requirement{fulfillmentStats.total !== 1 ? "s" : ""}
-            </Badge>
-          </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
-            <div className="bg-blue-50 rounded-lg p-3 text-center">
-              <div className="text-2xl font-bold text-blue-600">
-                {fulfillmentStats.totalRequired}
-              </div>
-              <div className="text-xs text-gray-500">Total Required</div>
-            </div>
-            <div className="bg-green-50 rounded-lg p-3 text-center">
-              <div className="text-2xl font-bold text-green-600">
-                {fulfillmentStats.totalFulfilled}
-              </div>
-              <div className="text-xs text-gray-500">Total Fulfilled</div>
-            </div>
-            <div className="bg-orange-50 rounded-lg p-3 text-center">
-              <div className="text-2xl font-bold text-orange-600">
-                {fulfillmentStats.partiallyFulfilled}
-              </div>
-              <div className="text-xs text-gray-500">Partially Fulfilled</div>
-            </div>
-            <div className="bg-emerald-50 rounded-lg p-3 text-center">
-              <div className="text-2xl font-bold text-emerald-600">
-                {fulfillmentStats.fullyFulfilled}
-              </div>
-              <div className="text-xs text-gray-500">Fully Fulfilled</div>
-            </div>
-          </div>
-          {fulfillmentSummary.filter((r: any) => r.remaining_qty > 0 && r.status !== "fulfilled")
-            .length > 0 && (
-            <div className="overflow-x-auto">
-              <h3 className="text-sm font-medium text-gray-600 mb-2">Pending Fulfillment</h3>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b text-muted-foreground">
-                    <th className="text-left py-2 px-3">Customer</th>
-                    <th className="text-left py-2 px-3">Product</th>
-                    <th className="text-right py-2 px-3">Required</th>
-                    <th className="text-right py-2 px-3">Fulfilled</th>
-                    <th className="text-right py-2 px-3">Remaining</th>
-                    <th className="text-center py-2 px-3">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {fulfillmentSummary
-                    .filter((r: any) => r.remaining_qty > 0 && r.status !== "fulfilled")
-                    .slice(0, 10)
-                    .map((req: any) => (
-                      <tr
-                        key={req.requirement_id}
-                        className="border-b last:border-0 hover:bg-blue-500/5"
-                      >
-                        <td className="py-2.5 px-3 text-xs font-medium">{req.customer_name}</td>
-                        <td className="py-2.5 px-3 text-xs">{req.product_name}</td>
-                        <td className="py-2.5 px-3 text-right text-xs">{req.required_qty}</td>
-                        <td className="py-2.5 px-3 text-right text-xs">{req.fulfilled_qty}</td>
-                        <td className="py-2.5 px-3 text-right text-xs font-medium text-red-600">
-                          {req.remaining_qty}
-                        </td>
-                        <td className="py-2.5 px-3 text-center">
-                          <Badge
-                            variant="outline"
-                            className={`text-xs ${
-                              req.status === "partially_fulfilled"
-                                ? "bg-blue-500/10 text-blue-600 border-blue-200"
-                                : "bg-yellow-500/10 text-yellow-600 border-yellow-200"
-                            }`}
-                          >
-                            {req.status === "partially_fulfilled" ? "Partial" : "Pending"}
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Card>
-      )}
-
-      {/* Zoho Sync Action Section */}
-      {zohoSyncQueue.length > 0 && zohoStats.failed > 0 && (
-        <Card className="p-5 mb-6 border-red-500/20 bg-red-500/5">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <XCircle className="h-5 w-5 text-red-500" />
-              <h2 className="text-base font-semibold text-red-600">
-                Zoho Sync Failed — {zohoStats.failed} invoice{zohoStats.failed !== 1 ? "s" : ""}
-              </h2>
-            </div>
-            <Link to="/zoho-integration">
-              <Badge
-                variant="outline"
-                className="bg-red-100 text-red-700 cursor-pointer hover:bg-red-200"
-              >
-                Fix in Settings →
-              </Badge>
-            </Link>
-          </div>
-          <p className="text-xs text-muted-foreground mb-3">
-            Failed invoices could not sync to Zoho Books. Check credentials and retry.
-          </p>
-        </Card>
-      )}
-
-      {/* Navigation Links */}
-      <div className="grid md:grid-cols-2 gap-6 mb-6">
-        <Link to="/sales">
-          <Card className="p-6 glass hover:border-primary/40 transition-colors cursor-pointer">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-xl bg-primary/10 grid place-items-center">
-                <Receipt className="h-6 w-6 text-primary" />
-              </div>
-              <div>
-                <h3 className="font-semibold">Invoices</h3>
-                <p className="text-sm text-muted-foreground">
-                  {stats.confirmedCount} confirmed | {stats.draftCount} draft
-                  {stats.draftCount !== 1 ? "s" : ""}
-                </p>
-              </div>
-            </div>
-          </Card>
-        </Link>
-
-        <Link to="/purchase-requests">
-          <Card className="p-6 glass hover:border-primary/40 transition-colors cursor-pointer">
-            <div className="flex items-center gap-4">
-              <div className="h-12 w-12 rounded-xl bg-primary/10 grid place-items-center">
-                <ShoppingCart className="h-6 w-6 text-primary" />
-              </div>
-              <div>
-                <h3 className="font-semibold">Purchase Requests</h3>
-                <p className="text-sm text-muted-foreground">
-                  {stats.pendingPayments} pending payments
-                </p>
-              </div>
-            </div>
-          </Card>
-        </Link>
-      </div>
-
-      {salesLoading && (
-        <div className="flex justify-center py-10">
-          <Loader2 className="h-6 w-6 animate-spin text-primary" />
-        </div>
-      )}
-
-      {sales.length > 0 && (
-        <Card className="p-5 mt-6">
-          <h2 className="text-base font-semibold mb-4">
-            {isToday ? "Today's" : "Selected Date's"} Invoices
-          </h2>
-          <div className="space-y-3">
-            {sales.slice(0, 10).map((sale: any) => {
-              const status = sale.status ?? "confirmed";
-              return (
-                <div
-                  key={sale.id}
-                  className={`flex items-center justify-between p-3 rounded-lg ${
-                    status === "cancelled"
-                      ? "bg-red-500/5 opacity-50"
-                      : status === "draft"
-                        ? "bg-amber-500/5"
-                        : "bg-secondary/30"
-                  }`}
-                >
-                  <div>
-                    <p className="text-sm font-medium">{sale.products?.name ?? "Product"}</p>
-                    <p className="text-xs text-muted-foreground">
-                      Qty: {sale.quantity}
-                      {sale.batch_number ? ` | Batch: ${sale.batch_number}` : ""}
-                      {sale.reference_no ? ` | ${sale.reference_no}` : ""}
-                      {sale.total_amount > 0
-                        ? ` | ₹${Number(sale.total_amount).toLocaleString("en-IN", { minimumFractionDigits: 2 })}`
-                        : ""}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {status === "draft" && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-amber-500/10 text-amber-600 font-medium">
-                        Draft
-                      </span>
-                    )}
-                    {status === "cancelled" && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-red-500/10 text-red-500 font-medium">
-                        Cancelled
-                      </span>
-                    )}
-                    {status === "confirmed" && (
-                      <span className="text-xs px-2 py-0.5 rounded-full bg-green-500/10 text-green-500">
-                        Confirmed
-                      </span>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </Card>
+              <Truck className="size-4" />
+              Billing &amp; dispatch
+            </TabsTrigger>
+          </TabsList>
+          <TabsContent value="bigfox">
+            <InvoiceDesk branchId={branchId} />
+          </TabsContent>
+          <TabsContent value="billing">
+            <AccountsOperations />
+          </TabsContent>
+        </Tabs>
       )}
     </AppShell>
   );

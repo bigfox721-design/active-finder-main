@@ -42,7 +42,8 @@ export default function BigfoxStockMovementPage() {
   const receipts = useMemo(() => receiptsQuery.data ?? [], [receiptsQuery.data]);
 
   const totalDeducted = useMemo(
-    () => movements.reduce((sum, movement) => sum + Number(movement.deducted_qty || 0), 0),
+    () =>
+      movements.reduce((sum, movement) => sum + (movement.previous_stock - movement.new_stock), 0),
     [movements],
   );
 
@@ -63,15 +64,15 @@ export default function BigfoxStockMovementPage() {
       query={orderQuery}
       icon={<Package className="h-7 w-7 text-primary" />}
       title="Stock Movement"
-      description="Inventory is deducted only after the customer's sealed triplicate is received and the receipt is confirmed — never at invoicing or dispatch."
+      description="Invoices immediately deduct branch stock. Quantity edits and cancellations adjust the balance. Triplicates confirm delivery."
       actions={
         <Button
           size="sm"
           variant="outline"
-          onClick={() => navigate(`/bigfox-sales-orders/${orderId}/triplicate-verification`)}
+          onClick={() => navigate(`/bigfox-sales-orders/${orderId}/invoices`)}
         >
           <ClipboardCheck className="mr-1.5 h-4 w-4" />
-          Triplicate verification
+          Invoice register
         </Button>
       }
     >
@@ -79,12 +80,17 @@ export default function BigfoxStockMovementPage() {
         <div className="space-y-6">
           <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
             <Stat label="Movements" value={formatQty(movements.length)} />
-            <Stat label="Total Deducted" value={formatQty(totalDeducted)} />
+            <Stat label="Net Deducted" value={formatQty(totalDeducted)} />
             <Stat
               label="Latest Stock"
               value={currentStock === null ? "—" : formatQty(currentStock)}
             />
-            <Stat label="Confirmed Receipts" value={formatQty(receipts.length)} />
+            <Stat
+              label="Confirmed Receipts"
+              value={formatQty(
+                receipts.reduce((sum, receipt) => sum + (receipt.history?.length ?? 1), 0),
+              )}
+            />
           </div>
 
           <Card className="glass overflow-hidden">
@@ -106,30 +112,9 @@ export default function BigfoxStockMovementPage() {
                 <div className="flex flex-col items-center gap-3 px-4 py-10 text-center">
                   <Boxes className="h-8 w-8 text-muted-foreground" />
                   <p className="max-w-md text-sm text-muted-foreground">
-                    No stock has been deducted for {order.so_number} yet. Deductions appear here
-                    once a sealed triplicate receipt is confirmed against an invoice.
+                    No stock has been deducted for {order.so_number} yet. New invoices deduct stock
+                    immediately.
                   </p>
-                  {invoices.length > 0 ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() =>
-                        navigate(`/bigfox-sales-orders/${order.id}/triplicate-verification`)
-                      }
-                    >
-                      Check triplicate status
-                      <ArrowRight className="ml-1.5 h-4 w-4" />
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => navigate(`/bigfox-sales-orders/${order.id}/invoices`)}
-                    >
-                      Open invoice register
-                      <ArrowRight className="ml-1.5 h-4 w-4" />
-                    </Button>
-                  )}
                 </div>
               ) : (
                 <div className="overflow-x-auto">
@@ -140,9 +125,9 @@ export default function BigfoxStockMovementPage() {
                         <th className="px-4 py-2 text-left font-medium">Invoice</th>
                         <th className="px-4 py-2 text-left font-medium">Product</th>
                         <th className="px-4 py-2 text-right font-medium">Previous</th>
-                        <th className="px-4 py-2 text-right font-medium">Deducted</th>
+                        <th className="px-4 py-2 text-right font-medium">Change</th>
                         <th className="px-4 py-2 text-right font-medium">New Stock</th>
-                        <th className="px-4 py-2 text-left font-medium">Triplicate Ref</th>
+                        <th className="px-4 py-2 text-left font-medium">Reason</th>
                         <th className="px-4 py-2 text-right font-medium">Action</th>
                       </tr>
                     </thead>
@@ -167,14 +152,17 @@ export default function BigfoxStockMovementPage() {
                             <td className="px-4 py-2 text-right">
                               {formatQty(movement.previous_stock)}
                             </td>
-                            <td className="px-4 py-2 text-right font-medium text-destructive">
-                              −{formatQty(movement.deducted_qty)}
+                            <td className="px-4 py-2 text-right font-medium ">
+                              {movement.new_stock > movement.previous_stock ? "+" : "−"}
+                              {formatQty(movement.deducted_qty)}
                             </td>
                             <td className="px-4 py-2 text-right font-medium">
                               {formatQty(movement.new_stock)}
                             </td>
                             <td className="px-4 py-2 font-mono text-[11px] text-muted-foreground">
-                              {movement.triplicate_receipt_reference}
+                              {movement.triplicate_receipt_reference ??
+                                movement.movement_kind?.replaceAll("_", " ") ??
+                                "Invoice"}
                             </td>
                             <td className="px-4 py-2 text-right">
                               <Button
@@ -197,7 +185,7 @@ export default function BigfoxStockMovementPage() {
                     <tfoot className="bg-muted/30">
                       <tr className="border-t border-border/60">
                         <td className="px-4 py-2 text-sm font-semibold" colSpan={4}>
-                          Total deducted
+                          Net deducted
                         </td>
                         <td className="px-4 py-2 text-right text-sm font-semibold">
                           −{formatQty(totalDeducted)}

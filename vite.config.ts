@@ -11,5 +11,8 @@ export default defineConfig({
       host: true,
       allowedHosts: true,
     },
+    esbuild: {
+      jsx: "react-jsxdev",
+    },
   },
 });

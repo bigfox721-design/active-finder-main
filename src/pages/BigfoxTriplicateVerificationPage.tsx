@@ -102,15 +102,21 @@ export default function BigfoxTriplicateVerificationPage() {
 
   const awaitingSealed = activeInvoices.filter((invoice) => {
     const sealed = currentDocument(documentsByInvoice.get(invoice.id) ?? [], "triplicate_sealed");
-    return !sealed && !receiptByInvoice.has(invoice.id);
+    const r = receiptByInvoice.get(invoice.id);
+    return (
+      (r?.confirmed_qty ?? 0) < invoice.invoiced_qty && (!sealed || sealed.id === r?.document_id)
+    );
   }).length;
 
   const awaitingConfirmation = activeInvoices.filter((invoice) => {
     const sealed = currentDocument(documentsByInvoice.get(invoice.id) ?? [], "triplicate_sealed");
-    return Boolean(sealed) && !receiptByInvoice.has(invoice.id);
+    const r = receiptByInvoice.get(invoice.id);
+    return (r?.confirmed_qty ?? 0) < invoice.invoiced_qty && sealed && sealed.id !== r?.document_id;
   }).length;
 
-  const confirmed = activeInvoices.filter((invoice) => receiptByInvoice.has(invoice.id)).length;
+  const confirmed = activeInvoices.filter(
+    (invoice) => (receiptByInvoice.get(invoice.id)?.confirmed_qty ?? 0) >= invoice.invoiced_qty,
+  ).length;
 
   const loading = invoicesQuery.isLoading || receiptsQuery.isLoading || documentsQuery.isLoading;
 
@@ -120,7 +126,7 @@ export default function BigfoxTriplicateVerificationPage() {
       query={orderQuery}
       icon={<ClipboardCheck className="h-7 w-7 text-primary" />}
       title="Triplicate Verification"
-      description="The customer keeps the original and duplicate; the triplicate comes back with their company seal. Receiving and confirming that sealed copy is what proves delivery and triggers the stock deduction."
+      description="The customer keeps the original and duplicate; the triplicate comes back with their company seal. Confirm each sealed copy to record the quantity delivered."
       actions={
         <Button
           size="sm"
@@ -164,7 +170,7 @@ export default function BigfoxTriplicateVerificationPage() {
               <div className="rounded-lg border border-border/60 bg-card/40 p-3">
                 <p className="font-medium text-foreground">3. Delivery & stock</p>
                 <p className="text-xs">
-                  Delivery is marked confirmed and stock is deducted from the product inventory.
+                  Stock was deducted at invoicing. Any unconfirmed balance stays pending.
                 </p>
               </div>
             </CardContent>
@@ -239,7 +245,7 @@ export default function BigfoxTriplicateVerificationPage() {
                         <div className="rounded-lg border border-success/30 bg-success/5 p-3 text-xs">
                           <p className="flex items-center gap-1.5 font-medium text-foreground">
                             <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                            Receipt {receipt.receipt_reference} · confirmed qty{" "}
+                            Receipt {receipt.receipt_reference} · total confirmed{" "}
                             {formatQty(receipt.confirmed_qty)}
                           </p>
                           <p className="mt-1 text-muted-foreground">
@@ -254,7 +260,7 @@ export default function BigfoxTriplicateVerificationPage() {
                       ) : (
                         <p className="text-xs text-muted-foreground">
                           {sealed
-                            ? "The sealed triplicate is uploaded. Confirm the receipt from the invoice page to mark delivery and deduct stock."
+                            ? "The sealed triplicate is uploaded. Confirm the receipt from the invoice page to record delivery."
                             : "Waiting for the customer to return the sealed triplicate. Upload it from the invoice page once it arrives."}
                         </p>
                       )}
@@ -272,9 +278,9 @@ export default function BigfoxTriplicateVerificationPage() {
                             }
                           >
                             <FileCheck2 className="mr-1.5 h-3.5 w-3.5" />
-                            {receipt
+                            {receipt && receipt.confirmed_qty >= invoice.invoiced_qty
                               ? "View invoice"
-                              : sealed
+                              : sealed && sealed.id !== receipt?.document_id
                                 ? "Confirm receipt"
                                 : "Upload sealed copy"}
                           </Button>

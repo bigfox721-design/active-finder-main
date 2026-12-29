@@ -22,9 +22,13 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+
+const db = supabase as unknown as SupabaseClient;
 import { useBranch } from "@/hooks/useBranch";
 import { useRole } from "@/hooks/useRole";
+import { useNavigate } from "@/lib/router-shim";
 import { toast } from "sonner";
 import type { PurchaseOrder } from "@/lib/types";
 import {
@@ -41,7 +45,9 @@ import {
   Filter,
 } from "lucide-react";
 
+import { availableToOrder } from "@/lib/purchase-workflow";
 type PurchaseRequestRow = {
+  committed_qty: number;
   id: string;
   branch_id: string;
   raw_material_id: string;
@@ -110,6 +116,7 @@ const RECEIPT_STATUS_CONFIG: Record<
 
 export default function GoodsReceipt() {
   const qc = useQueryClient();
+  const navigate = useNavigate();
   const { branchId } = useBranch();
   const { role } = useRole();
   const isPurchaseOrManager = role?.role === "purchase" || role?.role === "manager";
@@ -126,9 +133,11 @@ export default function GoodsReceipt() {
     queryKey: ["purchase_requests", "receipt", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      let q = db
         .from("purchase_requests")
-        .select("*, raw_material:raw_materials(name, unit), product:products(name)")
+        .select(
+          "*, raw_material:raw_materials(name, unit), product:products(name),orders:purchase_orders(status,quantity,received_qty)",
+        )
         .in("status", ["approved", "purchased", "received"])
         .order("created_at", { ascending: false });
       if (branchId) q = q.eq("branch_id", branchId);
@@ -138,16 +147,16 @@ export default function GoodsReceipt() {
     },
   });
 
-  // Fetch purchase orders (only those with completed payment)
+  // Fetch purchase orders that can receive goods (no payment/proforma gate)
   const { data: purchaseOrders = [] } = useQuery({
     queryKey: ["purchase_orders", "receipt", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      let q = db
         .from("purchase_orders")
         .select("*, supplier:suppliers(name), raw_material:raw_materials(name, unit)")
-        .in("status", ["confirmed", "partially_received"])
-        .eq("payment_status", "completed")
+        .in("status", ["ordered", "sent", "proforma_uploaded", "confirmed", "partially_received"])
+        .not("raw_material_id", "is", null)
         .order("created_at", { ascending: false });
       if (branchId) q = q.eq("branch_id", branchId);
       const { data, error } = await q;
@@ -161,7 +170,7 @@ export default function GoodsReceipt() {
     queryKey: ["raw_material_receipts", branchId, receiptStatusFilter],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      let q = db
         .from("raw_material_receipts")
         .select(
           "*, raw_material:raw_materials(name), purchase_order:purchase_orders(po_number, supplier:suppliers(name))",
@@ -181,7 +190,7 @@ export default function GoodsReceipt() {
     queryKey: ["raw_material_stock_summary", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      let q = db
         .from("raw_material_stock")
         .select("*, raw_material:raw_materials(name, unit)")
         .order("quantity", { ascending: false });
@@ -192,25 +201,8 @@ export default function GoodsReceipt() {
     },
   });
 
-  // Fetch POs awaiting payment
-  const { data: poAwaitingPayment = 0 } = useQuery({
-    queryKey: ["purchase_orders", "awaiting_payment", branchId],
-    enabled: !!branchId,
-    queryFn: async () => {
-      let q = (supabase as any)
-        .from("purchase_orders")
-        .select("id", { count: "exact", head: true })
-        .in("status", ["confirmed", "partially_received", "proforma_uploaded"])
-        .in("payment_status", ["pending", "submitted"]);
-      if (branchId) q = q.eq("branch_id", branchId);
-      const { count, error } = await q;
-      if (error) throw error;
-      return count ?? 0;
-    },
-  });
-
   const receivableRequests = useMemo(
-    () => requests.filter((r) => (r.received_qty ?? 0) < r.quantity),
+    () => requests.filter((r) => availableToOrder(r) > 0),
     [requests],
   );
 
@@ -224,20 +216,20 @@ export default function GoodsReceipt() {
     [purchaseOrders, selectedPoId],
   );
 
-  const reqRemaining = selectedReq ? selectedReq.quantity - (selectedReq.received_qty ?? 0) : 0;
+  const reqRemaining = selectedReq ? availableToOrder(selectedReq) : 0;
   const poRemaining = selectedPo ? selectedPo.quantity - selectedPo.received_qty : 0;
 
   // Create draft receipt
   const receiveMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (mode: "pr" | "po") => {
       const qty = Number(receiveQty);
       if (!Number.isFinite(qty) || qty <= 0) throw new Error("Enter a valid received quantity.");
 
-      if (receiveMode === "po") {
+      if (mode === "po") {
         if (!selectedPoId) throw new Error("Select a purchase order.");
         if (qty > poRemaining)
           throw new Error(`Cannot receive ${qty}. Only ${poRemaining} remaining.`);
-        const { data, error } = await (supabase as any).rpc("receive_po_goods", {
+        const { data, error } = await db.rpc("receive_po_goods", {
           p_po_id: selectedPoId,
           p_quantity: qty,
           p_notes: receiveNotes || null,
@@ -248,7 +240,7 @@ export default function GoodsReceipt() {
         if (!selectedReqId) throw new Error("Select a purchase request.");
         if (qty > reqRemaining)
           throw new Error(`Cannot receive ${qty}. Only ${reqRemaining} remaining.`);
-        const { data, error } = await (supabase as any).rpc("receive_purchase_goods", {
+        const { data, error } = await db.rpc("receive_purchase_goods", {
           p_request_id: selectedReqId,
           p_quantity: qty,
           p_notes: receiveNotes || null,
@@ -257,8 +249,13 @@ export default function GoodsReceipt() {
         return data;
       }
     },
-    onSuccess: (data: any) => {
-      toast.success(`Receipt ${data?.receipt_number} created as draft. Confirm to update stock.`);
+    onSuccess: (data: unknown, mode) => {
+      const r = data as { receipt_number?: string | null } | null;
+      toast.success(
+        mode === "po"
+          ? `Receipt ${r?.receipt_number} created as draft. Upload the supplier bill on the purchase order and use Update Stock.`
+          : `Receipt ${r?.receipt_number} created as draft. Confirm to update stock.`,
+      );
       setSelectedReqId("");
       setSelectedPoId("");
       setReceiveQty("");
@@ -267,36 +264,45 @@ export default function GoodsReceipt() {
       qc.invalidateQueries({ queryKey: ["purchase_requests"] });
       qc.invalidateQueries({ queryKey: ["purchase_orders"] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to create receipt"),
+    onError: (e: unknown) =>
+      toast.error((e as { message?: string | undefined })?.message ?? "Failed to create receipt"),
   });
 
   // Confirm receipt
   const confirmMutation = useMutation({
     mutationFn: async (receiptId: string) => {
-      const { data, error } = await (supabase as any).rpc("confirm_receipt", {
+      const { data, error } = await db.rpc("confirm_receipt", {
         p_receipt_id: receiptId,
       });
       if (error) throw error;
       return data;
     },
-    onSuccess: (data: any) => {
+    onSuccess: (data: unknown) => {
+      const c = data as {
+        stock_before?: number | null;
+        stock_after?: number | null;
+        quantity_received?: number | null;
+      } | null;
       toast.success(
-        `Receipt confirmed! Stock: ${data?.stock_before} → ${data?.stock_after} (+${data?.quantity_received})`,
+        `Receipt confirmed! Stock: ${c?.stock_before} → ${c?.stock_after} (+${c?.quantity_received})`,
       );
       qc.invalidateQueries({ queryKey: ["raw_material_receipts"] });
       qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
       qc.invalidateQueries({ queryKey: ["raw_material_stock_summary"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
       qc.invalidateQueries({ queryKey: ["purchase_orders"] });
       qc.invalidateQueries({ queryKey: ["purchase_requests"] });
       qc.invalidateQueries({ queryKey: ["inventory_logs"] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to confirm receipt"),
+    onError: (e: unknown) =>
+      toast.error((e as { message?: string | undefined })?.message ?? "Failed to confirm receipt"),
   });
 
   // Cancel receipt
   const cancelMutation = useMutation({
     mutationFn: async (receiptId: string) => {
-      const { data, error } = await (supabase as any).rpc("cancel_receipt", {
+      const { data, error } = await db.rpc("cancel_receipt", {
         p_receipt_id: receiptId,
       });
       if (error) throw error;
@@ -306,7 +312,8 @@ export default function GoodsReceipt() {
       toast.success("Receipt cancelled");
       qc.invalidateQueries({ queryKey: ["raw_material_receipts"] });
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to cancel receipt"),
+    onError: (e: unknown) =>
+      toast.error((e as { message?: string | undefined })?.message ?? "Failed to cancel receipt"),
   });
 
   const currentRemaining = receiveMode === "po" ? poRemaining : reqRemaining;
@@ -340,14 +347,15 @@ export default function GoodsReceipt() {
               {draftCount} receipt(s) pending confirmation
             </p>
             <p className="text-xs text-yellow-600">
-              Confirm draft receipts below to update raw material stock.
+              Confirm PR-direct draft receipts below to update raw material stock. For purchase
+              order receipts, record the supplier bill and use Update Stock on the PO page.
             </p>
           </div>
         </div>
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-6">
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <Card className="p-4 glass">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-lg bg-blue-500/10 grid place-items-center">
@@ -394,17 +402,6 @@ export default function GoodsReceipt() {
             </div>
           </div>
         </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-amber-500/10 grid place-items-center">
-              <AlertTriangle className="h-5 w-5 text-amber-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{poAwaitingPayment}</p>
-              <p className="text-xs text-muted-foreground">Awaiting Payment</p>
-            </div>
-          </div>
-        </Card>
       </div>
 
       {/* Receive Form */}
@@ -447,8 +444,8 @@ export default function GoodsReceipt() {
           </p>
         ) : receiveMode === "po" && purchaseOrders.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No purchase orders with completed payment pending receipt. Goods can only be received
-            after payment is completed.
+            No purchase orders are ready to receive. Purchase orders must be marked as Ordered or
+            Partially Received.
           </p>
         ) : receiveMode === "pr" && receivableRequests.length === 0 ? (
           <p className="text-sm text-muted-foreground">No purchase requests pending receipt.</p>
@@ -483,8 +480,8 @@ export default function GoodsReceipt() {
                   <SelectContent>
                     {receivableRequests.map((r) => (
                       <SelectItem key={r.id} value={r.id}>
-                        {r.raw_material?.name ?? "Unknown"} — {r.quantity - (r.received_qty ?? 0)}{" "}
-                        {r.unit} remaining
+                        {r.raw_material?.name ?? "Unknown"} — {availableToOrder(r)} {r.unit}{" "}
+                        remaining
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -514,7 +511,7 @@ export default function GoodsReceipt() {
               <Button
                 className="w-full gap-1.5"
                 disabled={(!selectedReq && !selectedPo) || !receiveQty || receiveMutation.isPending}
-                onClick={() => receiveMutation.mutate()}
+                onClick={() => receiveMutation.mutate(receiveMode)}
               >
                 {receiveMutation.isPending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -649,19 +646,33 @@ export default function GoodsReceipt() {
                         <TableCell className="text-right">
                           {r.status === "draft" && (
                             <div className="flex items-center justify-end gap-1">
-                              <Button
-                                size="sm"
-                                className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700"
-                                disabled={confirmMutation.isPending}
-                                onClick={() => confirmMutation.mutate(r.id)}
-                              >
-                                {confirmMutation.isPending ? (
-                                  <Loader2 className="h-3 w-3 animate-spin" />
-                                ) : (
-                                  <CheckCircle2 className="h-3 w-3" />
-                                )}
-                                Confirm
-                              </Button>
+                              {r.purchase_order_id ? (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 text-xs gap-1"
+                                  onClick={() =>
+                                    navigate(`/purchase-orders/${r.purchase_order_id}`)
+                                  }
+                                >
+                                  <FileText className="h-3 w-3" />
+                                  Bill &amp; Update Stock
+                                </Button>
+                              ) : (
+                                <Button
+                                  size="sm"
+                                  className="h-7 text-xs gap-1 bg-green-600 hover:bg-green-700"
+                                  disabled={confirmMutation.isPending}
+                                  onClick={() => confirmMutation.mutate(r.id)}
+                                >
+                                  {confirmMutation.isPending ? (
+                                    <Loader2 className="h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <CheckCircle2 className="h-3 w-3" />
+                                  )}
+                                  Confirm
+                                </Button>
+                              )}
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -741,10 +752,16 @@ export default function GoodsReceipt() {
                           className={
                             po.status === "fully_received"
                               ? "bg-green-500/10 text-green-600 border-green-200"
-                              : "bg-orange-500/10 text-orange-600 border-orange-200"
+                              : po.status === "partially_received"
+                                ? "bg-orange-500/10 text-orange-600 border-orange-200"
+                                : "bg-blue-500/10 text-blue-600 border-blue-200"
                           }
                         >
-                          {po.status === "fully_received" ? "Fully Received" : "Partially Received"}
+                          {po.status === "fully_received"
+                            ? "Fully Received"
+                            : po.status === "partially_received"
+                              ? "Partially Received"
+                              : "Ordered"}
                         </Badge>
                       </TableCell>
                     </TableRow>

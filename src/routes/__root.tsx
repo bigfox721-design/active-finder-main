@@ -102,12 +102,12 @@ function RootComponent() {
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <AuthProvider>
-          <BranchProvider>
-            <RoleProvider>
+          <RoleProvider>
+            <BranchProvider>
               <Outlet />
               <Sonner richColors position="top-right" />
-            </RoleProvider>
-          </BranchProvider>
+            </BranchProvider>
+          </RoleProvider>
         </AuthProvider>
       </TooltipProvider>
     </QueryClientProvider>

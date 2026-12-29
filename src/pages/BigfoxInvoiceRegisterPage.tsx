@@ -1,8 +1,17 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useParams } from "@tanstack/react-router";
 import { useNavigate } from "@/lib/router-shim";
 import { toast } from "sonner";
-import { ArrowRight, FileText, Info, Loader2, Plus, Receipt, ShieldAlert } from "lucide-react";
+import {
+  ArrowRight,
+  FileText,
+  Info,
+  Loader2,
+  Plus,
+  Receipt,
+  ShieldAlert,
+  Upload,
+} from "lucide-react";
 
 import { BigfoxOrderSubPage } from "@/components/BigfoxOrderSubPage";
 import { Badge } from "@/components/ui/badge";
@@ -25,8 +34,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
 
+import { useRole } from "@/hooks/useRole";
 import {
   useBigfoxSalesOrder,
   useBigfoxSalesOrderInvoiceLinks,
@@ -37,6 +46,8 @@ import {
   useBigfoxOrderInvoices,
   useBigfoxOrderReceipts,
   useCreateBigfoxInvoice,
+  useRegisterBigfoxInvoiceDocument,
+  uploadBigfoxInvoicePdf,
 } from "@/hooks/useBigfoxInvoices";
 import type { BigfoxSalesOrderLine } from "@/lib/bigfox-sales-order";
 import {
@@ -75,6 +86,9 @@ export default function BigfoxInvoiceRegisterPage() {
   const params = useParams({ strict: false }) as { orderId?: string };
   const orderId = params?.orderId ?? null;
   const navigate = useNavigate();
+  const { role } = useRole();
+  // Managers have view-only access to Sales Orders.
+  const canManage = role?.role === "accounts";
 
   const orderQuery = useBigfoxSalesOrder(orderId);
   const linesQuery = useBigfoxSalesOrderLines(orderId);
@@ -83,6 +97,7 @@ export default function BigfoxInvoiceRegisterPage() {
   const receiptsQuery = useBigfoxOrderReceipts(orderId);
   const thresholdQuery = useBigfoxEwayThreshold();
   const createInvoice = useCreateBigfoxInvoice();
+  const registerInvoiceDocument = useRegisterBigfoxInvoiceDocument();
 
   const lines = useMemo(() => linesQuery.data ?? [], [linesQuery.data]);
   const links = useMemo(() => linksQuery.data ?? [], [linksQuery.data]);
@@ -125,7 +140,11 @@ export default function BigfoxInvoiceRegisterPage() {
     [activeInvoices],
   );
   const awaitingTriplicate = activeInvoices.filter(
-    (invoice) => !receipts.some((receipt) => receipt.invoice_id === invoice.id),
+    (invoice) =>
+      !receipts.some(
+        (receipt) =>
+          receipt.invoice_id === invoice.id && receipt.confirmed_qty >= invoice.invoiced_qty,
+      ),
   ).length;
 
   const [dialogOpen, setDialogOpen] = useState(false);
@@ -134,8 +153,8 @@ export default function BigfoxInvoiceRegisterPage() {
   const [invoiceDate, setInvoiceDate] = useState(todayIso());
   const [invoiceQty, setInvoiceQty] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
-  const [taxRate, setTaxRate] = useState("0");
-  const [notes, setNotes] = useState("");
+  const [invoiceFile, setInvoiceFile] = useState<File | null>(null);
+  const invoiceFileRef = useRef<HTMLInputElement>(null);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -146,14 +165,15 @@ export default function BigfoxInvoiceRegisterPage() {
     setLineId(line.id);
     setInvoiceQty(String(remainingFor(line)));
     setUnitPrice(String(Number(line.unit_price || 0)));
-    setTaxRate(String(Number(line.tax_rate || 0)));
   };
 
   const openDialog = () => {
+    if (!canManage) return;
     const first = eligibleLines[0];
     setInvoiceNumber("");
     setInvoiceDate(todayIso());
-    setNotes("");
+    setInvoiceFile(null);
+    if (invoiceFileRef.current) invoiceFileRef.current.value = "";
     setIdempotencyKey(newIdempotencyKey());
     if (first) {
       prefillFor(first);
@@ -161,7 +181,6 @@ export default function BigfoxInvoiceRegisterPage() {
       setLineId("");
       setInvoiceQty("");
       setUnitPrice("");
-      setTaxRate("0");
     }
     setDialogOpen(true);
   };
@@ -172,7 +191,7 @@ export default function BigfoxInvoiceRegisterPage() {
   };
 
   const handleCreate = async () => {
-    if (!orderQuery.data) return;
+    if (!orderQuery.data || !canManage) return;
     if (!selectedLine) {
       toast.error("Select the order line you are invoicing.");
       return;
@@ -195,29 +214,56 @@ export default function BigfoxInvoiceRegisterPage() {
       toast.error("Unit price must be zero or more.");
       return;
     }
-    const tax = Number(taxRate);
-    if (!Number.isFinite(tax) || tax < 0 || tax > 100) {
-      toast.error("Tax % must be between 0 and 100.");
-      return;
-    }
 
     setSubmitting(true);
     try {
+      const order = orderQuery.data;
+      const invoiceNumberValue = invoiceNumber.trim();
       const result = await createInvoice.mutateAsync({
-        orderId: orderQuery.data.id,
+        orderId: order.id,
         lineId: selectedLine.id,
-        invoiceNumber: invoiceNumber.trim(),
+        invoiceNumber: invoiceNumberValue,
         invoiceDate,
         qty,
         unitPrice: price,
-        taxRate: tax,
-        notes: notes.trim() || null,
+        taxRate: 0,
+        notes: null,
         idempotencyKey: idempotencyKey || newIdempotencyKey(),
       });
-      toast.success(`Invoice ${invoiceNumber.trim()} created`);
+      let uploadError: string | null = null;
+      if (invoiceFile && result?.invoice_id) {
+        try {
+          const uploaded = await uploadBigfoxInvoicePdf(
+            order.branch_id,
+            order.id,
+            "original",
+            invoiceFile,
+          );
+          await registerInvoiceDocument.mutateAsync({
+            invoiceId: result.invoice_id,
+            orderId: order.id,
+            documentType: "original",
+            path: uploaded.path,
+            fileName: uploaded.fileName,
+            sha256: uploaded.sha256,
+            size: uploaded.size,
+          });
+        } catch (error) {
+          uploadError = errorText(error);
+        }
+      }
+      if (uploadError) {
+        toast.warning(
+          `Invoice ${invoiceNumberValue} created and stock deducted. PDF upload failed. ${uploadError}`,
+        );
+      } else {
+        toast.success(
+          `Invoice ${invoiceNumberValue} created${invoiceFile ? " with PDF" : ""} · Stock deducted`,
+        );
+      }
       setDialogOpen(false);
       if (result?.invoice_id) {
-        navigate(`/bigfox-sales-orders/${orderQuery.data.id}/invoices/${result.invoice_id}`);
+        navigate(`/bigfox-sales-orders/${order.id}/invoices/${result.invoice_id}`);
       }
     } catch (error) {
       toast.error(`Could not create the invoice: ${errorText(error)}`);
@@ -226,7 +272,8 @@ export default function BigfoxInvoiceRegisterPage() {
     }
   };
 
-  const canCreate = (orderQuery.data?.status === "draft" || orderQuery.data?.status === "confirmed") && eligibleLines.length > 0;
+  const canCreate =
+    canManage && orderQuery.data?.status !== "cancelled" && eligibleLines.length > 0;
 
   return (
     <BigfoxOrderSubPage
@@ -236,10 +283,12 @@ export default function BigfoxInvoiceRegisterPage() {
       title="Invoice Register"
       description="Every invoice raised against this sales order, with the quantity still left to invoice on each line."
       actions={
-        <Button size="sm" onClick={openDialog} disabled={!canCreate}>
-          <Plus className="mr-1.5 h-4 w-4" />
-          New invoice
-        </Button>
+        canManage ? (
+          <Button size="sm" onClick={openDialog} disabled={!canCreate}>
+            <Plus className="mr-1.5 h-4 w-4" />
+            New invoice
+          </Button>
+        ) : undefined
       }
     >
       {(order) => (
@@ -323,7 +372,7 @@ export default function BigfoxInvoiceRegisterPage() {
                         const receipt =
                           receipts.find((item) => item.invoice_id === invoice.id) ?? null;
                         const ewayRequired =
-                          invoice.status === "active" && Number(invoice.total_amount) > threshold;
+                          invoice.status === "active" && Number(invoice.total_amount) >= threshold;
                         return (
                           <tr key={invoice.id} className="border-t border-border/50">
                             <td className="px-4 py-2">
@@ -468,8 +517,9 @@ export default function BigfoxInvoiceRegisterPage() {
               <DialogHeader>
                 <DialogTitle>New invoice</DialogTitle>
                 <DialogDescription>
-                  Raise a partial or full invoice against one line of {order.so_number}. The invoice
-                  is created immediately; upload its PDF copies from the invoice page.
+                  Raise a partial or full invoice against one line of {order.so_number}. Saving
+                  immediately deducts the invoiced quantity from branch stock. You can attach the
+                  PDF later.
                 </DialogDescription>
               </DialogHeader>
 
@@ -515,7 +565,7 @@ export default function BigfoxInvoiceRegisterPage() {
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 gap-3">
                     <div className="space-y-1">
                       <Label className="text-[11px]">
                         Quantity{selectedLine ? ` (max ${selectedRemaining})` : ""}
@@ -538,17 +588,6 @@ export default function BigfoxInvoiceRegisterPage() {
                         onChange={(event) => setUnitPrice(event.target.value)}
                       />
                     </div>
-                    <div className="space-y-1">
-                      <Label className="text-[11px]">Tax %</Label>
-                      <Input
-                        type="number"
-                        min={0}
-                        max={100}
-                        step="0.01"
-                        value={taxRate}
-                        onChange={(event) => setTaxRate(event.target.value)}
-                      />
-                    </div>
                   </div>
 
                   <div className="rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
@@ -558,22 +597,49 @@ export default function BigfoxInvoiceRegisterPage() {
                     </span>
                     {" · "}Total{" "}
                     <span className="font-medium text-foreground">
-                      {formatInr(
-                        Number(invoiceQty || 0) *
-                          Number(unitPrice || 0) *
-                          (1 + Number(taxRate || 0) / 100),
-                      )}
+                      {formatInr(Number(invoiceQty || 0) * Number(unitPrice || 0))}
                     </span>
                   </div>
 
                   <div className="space-y-1">
-                    <Label className="text-[11px]">Notes (optional)</Label>
-                    <Textarea
-                      value={notes}
-                      onChange={(event) => setNotes(event.target.value)}
-                      placeholder="Anything to note against this invoice"
-                      rows={2}
+                    <Label className="text-[11px]">Invoice PDF</Label>
+                    <input
+                      ref={invoiceFileRef}
+                      type="file"
+                      accept="application/pdf,.pdf"
+                      className="hidden"
+                      disabled={submitting}
+                      onChange={(event) => setInvoiceFile(event.target.files?.[0] ?? null)}
                     />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => invoiceFileRef.current?.click()}
+                        disabled={submitting}
+                      >
+                        <Upload className="mr-1.5 h-3.5 w-3.5" />
+                        Choose PDF
+                      </Button>
+                      <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                        {invoiceFile ? invoiceFile.name : "No file selected"}
+                      </span>
+                      {invoiceFile && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          disabled={submitting}
+                          onClick={() => {
+                            setInvoiceFile(null);
+                            if (invoiceFileRef.current) invoiceFileRef.current.value = "";
+                          }}
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
                   </div>
                 </div>
               )}

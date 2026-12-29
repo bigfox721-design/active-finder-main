@@ -1156,7 +1156,7 @@ export default function Processes() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <Label htmlFor="pe-target" className="mb-1 block text-xs">
                       Target

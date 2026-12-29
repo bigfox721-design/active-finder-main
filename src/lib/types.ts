@@ -168,6 +168,7 @@ export type Supplier = {
 
 export type PurchaseOrderStatus =
   | "draft"
+  | "ordered"
   | "sent"
   | "proforma_uploaded"
   | "confirmed"
@@ -218,7 +219,12 @@ export type PurchaseOrder = {
   updated_at: string;
   supplier?: { name: string; contact_person: string | null; phone: string | null } | null;
   raw_material?: { name: string; unit: string | null } | null;
-  purchase_request?: { quantity: number; status: string } | null;
+  purchase_request?: {
+    quantity: number;
+    status: string;
+    raw_material_id?: string;
+    received_qty?: number;
+  } | null;
 };
 
 export type PurchaseBillStatus = "draft" | "finalized" | "paid";

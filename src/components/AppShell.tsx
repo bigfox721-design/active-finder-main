@@ -1,4 +1,4 @@
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useState } from "react";
 import type { LucideIcon } from "lucide-react";
 import { NavLink, useNavigate } from "@/lib/router-shim";
 import {
@@ -23,13 +23,13 @@ import {
   ClipboardCheck,
   MessageSquare,
   Menu,
-  X,
   Plug,
   Boxes,
   ArrowDownCircle,
   Users,
   FileText,
 } from "lucide-react";
+import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "./ui/sheet";
 import { Logo } from "./Logo";
 import { Button } from "./ui/button";
 import { supabase } from "@/integrations/supabase/client";
@@ -75,12 +75,7 @@ const SECTIONS: readonly NavSection[] = [
 // Items not listed keep their relative order after the listed ones.
 const SECTION_ITEM_ORDER: Record<NavSection, readonly string[]> = {
   "CONTROL CENTER": ["Dashboard"],
-  PRODUCTION: [
-    "Daily Overview",
-    "Monthly Target",
-    "Processes",
-    "Manager Override",
-  ],
+  PRODUCTION: ["Daily Overview", "Monthly Target", "Processes", "Manager Override"],
   "MATERIALS & PROCUREMENT": [
     "Purchase Requests",
     "Purchase Orders",
@@ -203,13 +198,6 @@ const allLinks: NavItem[] = [
     section: "SALES & ACCOUNTS",
   },
   {
-    to: "/sales",
-    label: "Sales",
-    icon: ShoppingCart,
-    roles: ["manager", "accounts"],
-    section: "SALES & ACCOUNTS",
-  },
-  {
     to: "/bigfox-sales-orders",
     label: "Sales Orders",
     icon: FileText,
@@ -227,28 +215,28 @@ const allLinks: NavItem[] = [
     to: "/purchase-requests",
     label: "Purchase Requests",
     icon: ShoppingCart,
-    roles: ["manager", "purchase", "accounts"],
+    roles: ["manager", "purchase"],
     section: "MATERIALS & PROCUREMENT",
   },
   {
     to: "/purchase-orders",
     label: "Purchase Orders",
     icon: FileText,
-    roles: ["manager", "purchase"],
+    roles: ["manager", "purchase", "accounts"],
     section: "MATERIALS & PROCUREMENT",
   },
   {
     to: "/suppliers",
     label: "Suppliers",
     icon: Users,
-    roles: ["manager", "purchase"],
+    roles: ["purchase"],
     section: "MATERIALS & PROCUREMENT",
   },
   {
     to: "/goods-receipt",
     label: "Goods Receipt",
     icon: ArrowDownCircle,
-    roles: ["manager", "purchase"],
+    roles: ["manager"],
     section: "MATERIALS & PROCUREMENT",
   },
   {
@@ -283,7 +271,7 @@ const allLinks: NavItem[] = [
     to: "/bom",
     label: "Bill of Materials",
     icon: Boxes,
-    roles: ["manager", "accounts"],
+    roles: ["manager"],
     section: "MASTER DATA",
   },
   {
@@ -358,9 +346,17 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const { role } = useRole();
   const userRole = role?.role ?? null;
   const { authoritativeBranchId, authoritativeLoading } = useBranch();
-  const showNoBranch =
-    !!user && !authoritativeLoading && !authoritativeBranchId;
+  const showNoBranch = !!user && !authoritativeLoading && !authoritativeBranchId;
   const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const desktop = window.matchMedia("(min-width: 1152px)");
+    const closeOnDesktop = () => {
+      if (desktop.matches) setSidebarOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   const logout = async () => {
     const userEmail = user?.email;
@@ -400,165 +396,108 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
     return { section, items };
   }).filter((g) => g.items.length > 0);
 
-  // Bottom nav: show first 5 links + profile on mobile
+  const navigation = (
+    <>
+      <Logo />
+      {userRole && (
+        <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary w-fit">
+          <ShieldCheck className="h-3 w-3" />
+          {userRole}
+        </span>
+      )}
+      <nav aria-label="Main navigation" className="flex flex-col gap-1 mt-2">
+        {groupedLinks.map(({ section, items }, gi) => (
+          <div key={section} className="flex flex-col gap-1">
+            {groupedLinks.length > 1 && (
+              <span
+                className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/60 ${
+                  gi === 0 ? "pt-1" : "pt-3"
+                }`}
+              >
+                {section}
+              </span>
+            )}
+            {items.map(({ to, label, icon: Icon, end }) => (
+              <NavLink
+                key={to}
+                to={to}
+                end={end}
+                onClick={() => setSidebarOpen(false)}
+                className={({ isActive }) =>
+                  `flex items-center gap-3 px-3 py-3 min-[1152px]:py-2.5 rounded-lg text-sm font-medium transition-smooth ${
+                    isActive
+                      ? "bg-primary/15 text-primary shadow-glow-primary"
+                      : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+                  }`
+                }
+              >
+                {to === "/profile" && profile?.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={displayName}
+                    className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-primary/40"
+                  />
+                ) : to === "/profile" ? (
+                  <span className="h-5 w-5 shrink-0 rounded-full bg-primary/15 grid place-items-center text-[10px] font-semibold text-primary">
+                    {initials}
+                  </span>
+                ) : (
+                  <Icon className="h-4 w-4 shrink-0" />
+                )}
+                <span>{label}</span>
+              </NavLink>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="mt-auto pb-2">
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={logout}
+          className="w-full justify-start gap-2 text-destructive hover:text-destructive"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>Sign out</span>
+        </Button>
+      </div>
+    </>
+  );
   const bottomNavLinks = links.slice(0, 5);
 
   return (
-    <div className="min-h-screen flex flex-col lg:flex-row">
-      {/* Mobile top bar */}
-      <header className="lg:hidden sticky top-0 z-40 glass border-b px-4 py-3 flex items-center justify-between">
-        <Logo />
+    <div className="min-h-dvh flex flex-col min-[1152px]:flex-row">
+      <header className="min-[1152px]:hidden sticky top-0 z-40 glass border-b px-3 sm:px-5 py-2 flex items-center justify-between gap-2">
+        <Logo size="sm" />
         <div className="flex items-center gap-2">
           {userRole && (
-            <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary">
-              <ShieldCheck className="h-3 w-3" />
+            <span className="hidden min-[360px]:inline-flex text-[10px] font-semibold uppercase tracking-wider px-2 py-1 rounded-full bg-primary/10 text-primary">
               {userRole}
             </span>
           )}
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="lg:hidden"
-          >
-            {sidebarOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-          </Button>
+          <Sheet open={sidebarOpen} onOpenChange={setSidebarOpen}>
+            <SheetTrigger asChild>
+              <Button variant="ghost" size="icon" aria-label="Open navigation" className="size-11">
+                <Menu className="size-5" />
+              </Button>
+            </SheetTrigger>
+            <SheetContent
+              side="left"
+              aria-describedby={undefined}
+              className="flex flex-col w-[min(21rem,92vw)] gap-4 overflow-y-auto overscroll-contain p-4"
+            >
+              <SheetTitle className="sr-only">Navigation</SheetTitle>
+              {navigation}
+            </SheetContent>
+          </Sheet>
         </div>
       </header>
-
-      {/* Mobile overlay sidebar */}
-      {sidebarOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-black/50" onClick={() => setSidebarOpen(false)} />
-          <aside className="absolute left-0 top-0 h-full w-72 glass border-r p-4 flex flex-col gap-4 overflow-y-auto">
-            <div className="flex items-center justify-between">
-              <Logo />
-              <Button variant="ghost" size="icon" onClick={() => setSidebarOpen(false)}>
-                <X className="h-5 w-5" />
-              </Button>
-            </div>
-            {userRole && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary w-fit">
-                <ShieldCheck className="h-3 w-3" />
-                {userRole}
-              </span>
-            )}
-            <nav className="flex flex-col gap-1 mt-2">
-              {groupedLinks.map(({ section, items }, gi) => (
-                <div key={section} className="flex flex-col gap-1">
-                  {groupedLinks.length > 1 && (
-                    <span
-                      className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/60 ${
-                        gi === 0 ? "pt-1" : "pt-3"
-                      }`}
-                    >
-                      {section}
-                    </span>
-                  )}
-                  {items.map(({ to, label, icon: Icon, end }) => (
-                    <NavLink
-                      key={to}
-                      to={to}
-                      end={end}
-                      onClick={() => setSidebarOpen(false)}
-                      className={({ isActive }) =>
-                        `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-smooth ${
-                          isActive
-                            ? "bg-primary/15 text-primary shadow-glow-primary"
-                            : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-                        }`
-                      }
-                    >
-                      <Icon className="h-4 w-4 shrink-0" />
-                      <span>{label}</span>
-                    </NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
-            <div className="mt-auto">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={logout}
-                className="w-full justify-start gap-2 text-destructive hover:text-destructive"
-              >
-                <LogOut className="h-4 w-4" />
-                <span>Sign out</span>
-              </Button>
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {/* Desktop sidebar */}
-      <aside className="hidden lg:flex w-64 xl:w-72 min-h-screen glass border-r p-6 flex-col gap-6 sticky top-0 z-30 shrink-0">
-        <Logo />
-        {userRole && (
-          <span className="inline-flex items-center gap-1 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary w-fit">
-            <ShieldCheck className="h-3 w-3" />
-            {userRole}
-          </span>
-        )}
-        <nav className="flex flex-col gap-1 mt-2">
-          {groupedLinks.map(({ section, items }, gi) => (
-            <div key={section} className="flex flex-col gap-1">
-              {groupedLinks.length > 1 && (
-                <span
-                  className={`px-3 pb-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-muted-foreground/60 ${
-                    gi === 0 ? "pt-1" : "pt-3"
-                  }`}
-                >
-                  {section}
-                </span>
-              )}
-              {items.map(({ to, label, icon: Icon, end }) => (
-                <NavLink
-                  key={to}
-                  to={to}
-                  end={end}
-                  className={({ isActive }) =>
-                    `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-smooth ${
-                      isActive
-                        ? "bg-primary/15 text-primary shadow-glow-primary"
-                        : "text-muted-foreground hover:text-foreground hover:bg-secondary/60"
-                    }`
-                  }
-                >
-                  {to === "/profile" && profile?.avatar_url ? (
-                    <img
-                      src={profile.avatar_url}
-                      alt={displayName}
-                      className="h-5 w-5 shrink-0 rounded-full object-cover ring-1 ring-primary/40"
-                    />
-                  ) : to === "/profile" ? (
-                    <span className="h-5 w-5 shrink-0 rounded-full bg-primary/15 grid place-items-center text-[10px] font-semibold text-primary">
-                      {initials}
-                    </span>
-                  ) : (
-                    <Icon className="h-4 w-4 shrink-0" />
-                  )}
-                  <span>{label}</span>
-                </NavLink>
-              ))}
-            </div>
-          ))}
-        </nav>
-        <div className="mt-auto">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={logout}
-            className="w-full justify-start gap-2 text-destructive hover:text-destructive"
-          >
-            <LogOut className="h-4 w-4" />
-            <span>Sign out</span>
-          </Button>
-        </div>
+      <aside className="hidden min-[1152px]:flex w-60 xl:w-64 2xl:w-72 h-dvh overflow-y-auto overscroll-contain glass border-r p-4 2xl:p-6 flex-col gap-4 sticky top-0 z-30 shrink-0">
+        {navigation}
       </aside>
 
       {/* Main content */}
-      <main className="flex-1 min-w-0 p-4 md:p-6 pb-20 lg:pb-6 grid-bg">
+      <main className="app-workspace flex-1 min-w-0 px-3 py-4 sm:p-5 lg:p-6 grid-bg">
         <div className="max-w-7xl mx-auto animate-fade-in">
           {showNoBranch && (
             <div className="mb-4 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 text-sm text-warning">
@@ -575,20 +514,20 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
       </main>
 
       {/* Mobile bottom nav */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t px-2 py-1 flex justify-around items-center safe-bottom">
+      <nav className="min-[1152px]:hidden fixed bottom-0 left-0 right-0 z-40 glass border-t px-2 py-1 flex items-stretch safe-bottom">
         {bottomNavLinks.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
             to={to}
             end={end}
             className={({ isActive }) =>
-              `flex flex-col items-center gap-0.5 px-2 py-1.5 rounded-lg text-[10px] font-medium transition-smooth min-w-[56px] ${
+              `min-w-0 flex-1 flex flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 rounded-lg text-[10px] font-medium transition-smooth ${
                 isActive ? "text-primary" : "text-muted-foreground"
               }`
             }
           >
             <Icon className="h-5 w-5" />
-            <span className="truncate">{label}</span>
+            <span className="line-clamp-2 leading-3 text-center break-words w-full">{label}</span>
           </NavLink>
         ))}
       </nav>

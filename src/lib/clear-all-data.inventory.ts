@@ -69,6 +69,12 @@ export const CLEAR_ALL_DATA_OPTIONAL_MODULE_TABLES = [
   "bigfox_sales_order_documents",
   "bigfox_sales_order_invoice_links",
   "bigfox_sales_order_audit_events",
+  "bigfox_sales_order_line_batches",
+  "bigfox_sales_order_invoices",
+  "bigfox_sales_order_invoice_documents",
+  "bigfox_sales_order_invoice_receipts",
+  "bigfox_sales_order_stock_movements",
+  "incoming_po_deletion_jobs",
 ] as const;
 
 export const CLEAR_ALL_DATA_PROTECTED_TABLES = [
@@ -78,6 +84,7 @@ export const CLEAR_ALL_DATA_PROTECTED_TABLES = [
   "whatsapp_config",
   "whatsapp_contacts",
   "zoho_config",
+  "bigfox_workflow_settings",
   "system_maintenance",
 ] as const;
 

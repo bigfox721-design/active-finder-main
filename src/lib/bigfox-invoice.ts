@@ -35,7 +35,7 @@ export const INVOICE_DOCUMENT_HINTS: Record<BigfoxInvoiceDocumentType, string> =
   triplicate: "Given to the customer; the returned sealed copy is uploaded separately.",
   triplicate_sealed:
     "Returned by the customer with their company seal. Required for delivery confirmation.",
-  eway_bill: "Required when the invoice amount crosses the configured threshold.",
+  eway_bill: "Required only when the invoice amount is at or above the configured threshold.",
 };
 
 export function currentDocument(
@@ -67,7 +67,7 @@ export function ewayState(
 ): EwayState {
   const uploaded = !!currentDocument(documents, "eway_bill");
   if (uploaded) return "uploaded";
-  if (Number(invoice.total_amount) > threshold) return "required";
+  if (Number(invoice.total_amount) >= threshold) return "required";
   return "not_required";
 }
 
@@ -98,6 +98,8 @@ export function triplicateLabel(
   receipt: BigfoxInvoiceReceipt | null | undefined,
 ) {
   if (invoice.status === "cancelled") return "Invoice Cancelled";
+  if (receipt && receipt.confirmed_qty < invoice.invoiced_qty)
+    return "Partial delivery · " + (invoice.invoiced_qty - receipt.confirmed_qty) + " pending";
   if (receipt) return "Triplicate Received – Delivery Confirmed";
   return "Triplicate Pending – Delivery Not Confirmed";
 }
@@ -108,7 +110,8 @@ export function triplicateClass(
 ) {
   if (invoice.status === "cancelled")
     return "bg-destructive/10 text-destructive border-destructive/30";
-  if (receipt) return "bg-success/10 text-success border-success/30";
+  if (receipt && receipt.confirmed_qty >= invoice.invoiced_qty)
+    return "bg-success/10 text-success border-success/30";
   return "bg-warning/10 text-warning border-warning/30";
 }
 

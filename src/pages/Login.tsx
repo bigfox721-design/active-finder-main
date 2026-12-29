@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, Link } from "@/lib/router-shim";
 import { gsap } from "gsap";
 import { z } from "zod";
+import { passwordLogin } from "@/lib/account-access";
 import { supabase } from "@/integrations/supabase/client";
 import { useCreateActivityLog } from "@/hooks/useActivityLog";
 import { toast } from "sonner";
@@ -26,7 +27,6 @@ export default function Login() {
   const btnRef = useRef<HTMLButtonElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -68,31 +68,17 @@ export default function Login() {
     }
     setLoading(true);
     try {
-      if (mode === "login") {
-        const { error } = await supabase.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        logActivity.mutate({
-          action: "user_login",
-          description: `User logged in: ${email}`,
-          user_name: email.split("@")[0],
-        });
-        toast.success("Welcome back");
-        navigate("/", { replace: true });
-      } else {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-          options: {
-            emailRedirectTo: `${window.location.origin}/`,
-            data: { role: "manager" },
-          },
-        });
-        if (error) throw error;
-        toast.success("Account created — you can sign in");
-        setMode("login");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "Authentication failed");
+      const account = await passwordLogin(supabase, parsed.data.email, parsed.data.password);
+      logActivity.mutate({
+        action: "user_login",
+        branch_id: account.branch_id ?? undefined,
+        description: `User logged in: ${email}`,
+        user_name: email.split("@")[0],
+      });
+      toast.success("Welcome back");
+      navigate("/", { replace: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Authentication failed");
     } finally {
       setLoading(false);
     }
@@ -139,12 +125,10 @@ export default function Login() {
           </div>
 
           <h1 ref={titleRef} className="text-2xl font-bold text-center mb-1 text-foreground">
-            {mode === "login" ? "Sign In" : "Create Account"}
+            Sign In
           </h1>
           <p ref={subRef} className="text-sm text-muted-foreground text-center mb-6">
-            {mode === "login"
-              ? "Access your factory's live production pulse."
-              : "Set up your shared factory account."}
+            Access your factory's live production pulse.
           </p>
 
           <form onSubmit={submit} className="space-y-4">
@@ -169,11 +153,10 @@ export default function Login() {
                   <label htmlFor="password" className="text-sm font-medium text-foreground">
                     Password
                   </label>
-                  {mode === "login" && (
-                    <Link to="/forgot-password" className="text-xs text-primary hover:underline">
-                      Forgot?
-                    </Link>
-                  )}
+
+                  <Link to="/forgot-password" className="text-xs text-primary hover:underline">
+                    Forgot?
+                  </Link>
                 </div>
                 <div className="relative">
                   <input
@@ -182,7 +165,7 @@ export default function Login() {
                     required
                     minLength={6}
                     maxLength={72}
-                    autoComplete={mode === "login" ? "current-password" : "new-password"}
+                    autoComplete="current-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     className="mt-1 w-full rounded-md bg-secondary/40 border border-border px-3 py-2 pr-10 text-sm text-foreground outline-none focus:ring-ring focus:ring-2"
@@ -206,19 +189,12 @@ export default function Login() {
               className="w-full bg-gradient-primary text-primary-foreground hover:opacity-90 shadow-glow-primary font-semibold rounded-md py-2.5 text-sm flex items-center justify-center gap-2 disabled:opacity-70 transition-opacity"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}
-              {mode === "login" ? "Sign In" : "Create Account"}
+              Sign In
             </button>
           </form>
 
           <div ref={footerRef} className="text-center text-sm text-muted-foreground mt-6">
-            {mode === "login" ? "No account yet? " : "Already have one? "}
-            <button
-              type="button"
-              onClick={() => setMode(mode === "login" ? "signup" : "login")}
-              className="text-primary hover:underline font-medium"
-            >
-              {mode === "login" ? "Sign up" : "Sign in"}
-            </button>
+            Need access? Ask your manager to create an account.
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@ import { Bell, Reply, Check, Trash2 } from "lucide-react";
 import { useNavigate } from "@/lib/router-shim";
 import { supabase } from "@/integrations/supabase/client";
 import { useRole } from "@/hooks/useRole";
+import { useBranch } from "@/hooks/useBranch";
 import {
   useUnreadCount,
   useNotifications,
@@ -24,6 +25,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
 
+// The generated Database type does not include the BigFox workflow tables yet.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const db = supabase as any;
+
 const NOTIFICATION_LINKS: Record<string, string> = {
   material_transfer: "/material-transfer",
   production_completed: "/quality-checks",
@@ -32,21 +37,22 @@ const NOTIFICATION_LINKS: Record<string, string> = {
   quality_passed: "/quality-status",
   quality_resubmission: "/quality-checks",
   purchase_request: "/purchase-requests",
+  purchase_order: "/purchase-orders",
   purchase_approved: "/purchase-requests",
   stock_alert: "/stock",
-  sales: "/sales",
+  sales: "/bigfox-sales-orders",
   manager_exception: "/manager-dashboard",
   manager_exception_approved: "/manager-dashboard",
   manager_exception_rejected: "/manager-dashboard",
-  qa_approved_billing: "/sales",
+  qa_approved_billing: "/bigfox-sales-orders",
   customer_requirement_created: "/customer-requirements",
-  production_required: "/production-order",
+  production_required: "/daily-overview",
   requirement_fully_fulfilled: "/customer-requirements",
   requirement_partially_fulfilled: "/customer-requirements",
   material_shortage: "/raw-materials",
-  production_exception: "/production-order",
+  production_exception: "/manager-override",
   purchase_exception: "/purchase-requests",
-  billing_exception: "/sales",
+  billing_exception: "/bigfox-sales-orders",
   zoho_sync_failed: "/zoho-integration",
   zoho_sync_completed: "/zoho-integration",
   production_batch_ready: "/quality-checks",
@@ -55,13 +61,219 @@ const NOTIFICATION_LINKS: Record<string, string> = {
   po_approved: "/purchase-orders",
   po_confirmed: "/purchase-orders",
   goods_receipt_required: "/goods-receipt",
-  qa_stock_available: "/sales",
-  invoice_ready: "/sales",
-  billing_blocked: "/sales",
-  materials_available: "/production-order",
-  rework_task_created: "/production-order",
+  qa_stock_available: "/bigfox-sales-orders",
+  invoice_ready: "/bigfox-sales-orders",
+  billing_blocked: "/bigfox-sales-orders",
+  materials_available: "/material-transfer",
+  rework_task_created: "/quality-status",
   qa_result_available: "/quality-status",
 };
+
+type InvoiceTargetOrder = {
+  id: string;
+  status: string;
+  is_current: boolean | null;
+  order_date: string | null;
+  created_at: string | null;
+};
+
+type InvoiceTargetLine = {
+  id: string;
+  sales_order_id: string;
+  ordered_qty: number | null;
+  line_no: number | null;
+};
+
+type InvoiceTargetLink = {
+  sales_order_line_id: string | null;
+  invoiced_qty: number | null;
+};
+
+function productNameFromNotification(notification: Notification): string | null {
+  const messageProduct = notification.message?.match(/Product:\s*([^\n]+)/i)?.[1]?.trim();
+  if (messageProduct) return messageProduct;
+
+  if (notification.title) {
+    const dashParts = notification.title.split(/\s*[—–]\s*/);
+    if (dashParts.length > 1) {
+      const tail = dashParts[dashParts.length - 1].trim();
+      if (tail) return tail;
+    }
+    if (notification.title.includes(":")) {
+      const tail = notification.title.slice(notification.title.lastIndexOf(":") + 1).trim();
+      if (tail) return tail;
+    }
+  }
+
+  const messageLead = notification.message?.match(/^([^:]+):\s*\d+\s*units/i)?.[1]?.trim();
+  return messageLead || null;
+}
+
+/**
+ * Accounts clicks a QA-approved / quality-passed notification and expects the
+ * linked Sales Order with the Create Invoice dialog prefilled. The notification
+ * reference is a quality check or finished-goods batch, so resolve its product
+ * and pick the oldest active order line with remaining (uninvoiced) quantity.
+ */
+async function resolveInvoiceTargetForNotification(
+  notification: Notification,
+  fallbackBranchId: string | null,
+): Promise<{ orderId: string; lineId: string; approvedQty: number | null } | null> {
+  let productId: string | null = null;
+  let subProductId: string | null = null;
+  let approvedQty: number | null = null;
+  let branchId: string | null = notification.branch_id ?? fallbackBranchId;
+
+  try {
+    if (notification.reference_id) {
+      const { data: check } = await db
+        .from("quality_checks")
+        .select("product_id, branch_id, passed_qty")
+        .eq("id", notification.reference_id)
+        .maybeSingle();
+      if (check?.product_id) {
+        productId = check.product_id;
+        branchId = check.branch_id ?? branchId;
+        const passedQty = Number(check.passed_qty ?? 0);
+        if (Number.isFinite(passedQty) && passedQty > 0) approvedQty = Math.trunc(passedQty);
+      } else {
+        const { data: finished } = await db
+          .from("finished_goods")
+          .select("product_id, sub_product_id, branch_id, quantity")
+          .eq("id", notification.reference_id)
+          .maybeSingle();
+        if (finished) {
+          productId = finished.product_id ?? null;
+          subProductId = finished.sub_product_id ?? null;
+          branchId = finished.branch_id ?? branchId;
+          const quantity = Number(finished.quantity ?? 0);
+          if (Number.isFinite(quantity) && quantity > 0) approvedQty = Math.trunc(quantity);
+        }
+      }
+    }
+
+    if (approvedQty === null) {
+      const text = `${notification.title}\n${notification.message ?? ""}`;
+      const qtyMatch =
+        text.match(/Passed Qty:\s*(\d+)/i) ?? text.match(/(\d+)\s*units?\s*approved/i);
+      const parsedQty = qtyMatch ? Number(qtyMatch[1]) : 0;
+      if (Number.isFinite(parsedQty) && parsedQty > 0) approvedQty = Math.trunc(parsedQty);
+    }
+
+    // Fallback for notifications whose reference could not be resolved.
+    if (!productId && !subProductId) {
+      const name = productNameFromNotification(notification);
+      if (name) {
+        let productQuery = db.from("products").select("id, branch_id").eq("name", name);
+        if (branchId) productQuery = productQuery.eq("branch_id", branchId);
+        const { data: products } = await productQuery.limit(1);
+        const product = products?.[0];
+        if (product?.id) {
+          productId = product.id;
+          branchId = product.branch_id ?? branchId;
+        } else {
+          const { data: subProducts } = await db
+            .from("sub_products")
+            .select("id, product_id")
+            .eq("name", name)
+            .limit(1);
+          if (subProducts?.[0]?.id) subProductId = subProducts[0].id;
+        }
+      }
+    }
+
+    if ((!productId && !subProductId) || !branchId) return null;
+
+    const productIds = new Set<string>();
+    const subProductIds = new Set<string>();
+    if (productId) productIds.add(productId);
+    if (subProductId) subProductIds.add(subProductId);
+
+    // Legacy rows may store a sub-product id in quality_checks.product_id.
+    if (productId) {
+      const { data: sub } = await db
+        .from("sub_products")
+        .select("id, product_id")
+        .eq("id", productId)
+        .maybeSingle();
+      if (sub?.product_id) {
+        productIds.add(sub.product_id);
+        subProductIds.add(productId);
+      }
+    }
+
+    const filters: string[] = [];
+    if (productIds.size > 0) filters.push(`product_id.in.(${Array.from(productIds).join(",")})`);
+    if (subProductIds.size > 0) {
+      filters.push(`sub_product_id.in.(${Array.from(subProductIds).join(",")})`);
+    }
+    if (filters.length === 0) return null;
+
+    const { data: linesData } = await db
+      .from("bigfox_sales_order_lines")
+      .select("id, sales_order_id, ordered_qty, line_no")
+      .eq("branch_id", branchId)
+      .or(filters.join(","));
+    const lines = (linesData ?? []) as InvoiceTargetLine[];
+    if (lines.length === 0) return null;
+
+    const orderIds = Array.from(new Set(lines.map((line) => line.sales_order_id)));
+    const { data: ordersData } = await db
+      .from("bigfox_sales_orders")
+      .select("id, status, is_current, order_date, created_at")
+      .in("id", orderIds)
+      .in("status", ["draft", "confirmed"]);
+    const orderById = new Map<string, InvoiceTargetOrder>();
+    for (const order of (ordersData ?? []) as InvoiceTargetOrder[]) {
+      if (order.is_current === false) continue;
+      orderById.set(order.id, order);
+    }
+    const validLines = lines.filter((line) => orderById.has(line.sales_order_id));
+    if (validLines.length === 0) return null;
+
+    const lineIds = validLines.map((line) => line.id);
+    const { data: linksData } = await db
+      .from("bigfox_sales_order_invoice_links")
+      .select("sales_order_line_id, invoiced_qty")
+      .in("sales_order_line_id", lineIds)
+      .eq("status", "active");
+    const invoicedByLine = new Map<string, number>();
+    for (const link of (linksData ?? []) as InvoiceTargetLink[]) {
+      if (!link.sales_order_line_id) continue;
+      invoicedByLine.set(
+        link.sales_order_line_id,
+        (invoicedByLine.get(link.sales_order_line_id) ?? 0) + Number(link.invoiced_qty || 0),
+      );
+    }
+
+    const eligible = validLines
+      .map((line) => ({
+        line,
+        order: orderById.get(line.sales_order_id),
+        remaining: Math.max(Number(line.ordered_qty || 0) - (invoicedByLine.get(line.id) ?? 0), 0),
+      }))
+      .filter((entry) => entry.remaining > 0 && entry.order)
+      .sort((a, b) => {
+        const orderDateA = a.order?.order_date ?? "";
+        const orderDateB = b.order?.order_date ?? "";
+        if (orderDateA !== orderDateB) return orderDateA.localeCompare(orderDateB);
+        const createdA = a.order?.created_at ?? "";
+        const createdB = b.order?.created_at ?? "";
+        if (createdA !== createdB) return createdA.localeCompare(createdB);
+        return Number(a.line.line_no || 0) - Number(b.line.line_no || 0);
+      });
+    const chosen = eligible[0];
+    if (!chosen) return null;
+    return {
+      orderId: chosen.line.sales_order_id,
+      lineId: chosen.line.id,
+      approvedQty,
+    };
+  } catch (error) {
+    console.error("[notification invoice deep link]", error);
+    return null;
+  }
+}
 
 const PRIORITY_COLORS: Record<string, string> = {
   URGENT: "bg-red-500",
@@ -115,6 +327,7 @@ export const NotificationBell = () => {
   const [confirmClear, setConfirmClear] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { branchId } = useBranch();
   const { role } = useRole();
   const userRole = role?.role;
 
@@ -157,7 +370,14 @@ export const NotificationBell = () => {
   const handleReply = async (n: Notification) => {
     markRead.mutate(n.id);
     setOpen(false);
-    const base = NOTIFICATION_LINKS[n.type] ?? "/material-transfer";
+    const base =
+      n.type === "goods_receipt_required" && userRole === "purchase"
+        ? "/purchase-orders"
+        : (NOTIFICATION_LINKS[n.type] ?? "/material-transfer");
+    if (n.type === "purchase_order" && n.reference_id) {
+      navigate(`/purchase-orders/${n.reference_id}`);
+      return;
+    }
 
     // Manager approval notifications for a recorded QC inspection open the
     // QC Approvals page focused on that exact inspection (reference_id is the
@@ -165,7 +385,7 @@ export const NotificationBell = () => {
     // Outcome notifications created by process_qa_result keep their existing
     // routing because their reference_id is a finished_goods.id.
     if (n.type === "quality_passed" && n.reference_id && userRole === "manager") {
-      const { data } = await (supabase as any)
+      const { data } = await db
         .from("quality_checks")
         .select("id")
         .eq("id", n.reference_id)
@@ -174,6 +394,30 @@ export const NotificationBell = () => {
         navigate(`/qc-approvals?qc=${data.id}`);
         return;
       }
+    }
+
+    // Accounts clicks a QA-approved / quality-passed notification to raise the
+    // invoice: resolve the product's Sales Order line and open its Create
+    // invoice dialog prefilled.
+    if (
+      userRole === "accounts" &&
+      (n.type === "qa_approved_billing" || n.type === "quality_passed")
+    ) {
+      const target = await resolveInvoiceTargetForNotification(n, branchId);
+      if (target) {
+        const params = new URLSearchParams({
+          action: "create-invoice",
+          lineId: target.lineId,
+        });
+        if (target.approvedQty && target.approvedQty > 0) {
+          params.set("qty", String(target.approvedQty));
+        }
+        navigate(`/bigfox-sales-orders/${target.orderId}?${params.toString()}`);
+        return;
+      }
+      toast.info("No sales order with a remaining quantity was found for this product.");
+      navigate("/bigfox-sales-orders");
+      return;
     }
 
     if (n.type === "production_completed" && n.reference_id) {

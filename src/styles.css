@@ -234,7 +234,56 @@
 
 /* iOS safe area for bottom nav */
 .safe-bottom {
-  padding-bottom: env(safe-area-inset-bottom, 0);
+  padding-bottom: calc(.25rem + env(safe-area-inset-bottom, 0px));
+}
+
+/* Keep tables and tab strips independently scrollable inside narrow cards. */
+:where(.app-workspace, [role="dialog"], [role="alertdialog"]) :where(.grid, .flex) > :where(div, section, article, form, fieldset) {
+  min-width: 0;
+}
+:where(.app-workspace, [role="dialog"], [role="alertdialog"]) :where(div, section, article):has(> table) {
+  max-width: 100%;
+  overflow-x: auto;
+}
+:where(.app-workspace, [role="dialog"], [role="alertdialog"]) :where(h1,h2,h3,p,dd,label) {
+  overflow-wrap: anywhere;
+}
+:is(.app-workspace, [role="dialog"]) :is([role="tablist"], .overflow-x-auto, .overflow-auto),
+aside.overflow-y-auto {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / .45) transparent;
+}
+:is(.app-workspace, [role="dialog"]) :is([role="tablist"], .overflow-x-auto, .overflow-auto)::-webkit-scrollbar,
+aside.overflow-y-auto::-webkit-scrollbar {
+  display: block;
+  width: 6px;
+  height: 6px;
+}
+@media (width < 1152px) {
+  .app-workspace {
+    padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+  html:has(.app-workspace) {
+    scroll-padding-block: 4.5rem calc(5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+@media (width < 640px) {
+  .app-workspace h1 { font-size: clamp(1.375rem, 6vw, 1.875rem); }
+  .app-workspace :is(header, div.flex:has(> h1), div.flex:has(> div > h1)) {
+    flex-wrap: wrap;
+    row-gap: .75rem;
+  }
+  :is(.app-workspace, [role="dialog"], [role="alertdialog"]) :is(input, textarea, select) {
+    min-width: 0;
+    max-width: 100%;
+    font-size: 1rem;
+  }
+  :is(.app-workspace, [role="dialog"], [role="alertdialog"]) button.inline-flex:not([role]):not(:has(> svg:only-child)) {
+    height: auto;
+    min-height: 2.5rem;
+    max-width: 100%;
+    white-space: normal;
+  }
 }
 
 /* Dark date picker styling */

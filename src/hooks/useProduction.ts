@@ -256,11 +256,44 @@ export const useAddProduct = () => {
   const qc = useQueryClient();
   const { branchId } = useBranch();
   return useMutation({
-    mutationFn: async (name: string) => {
-      const { error } = await supabase
+    mutationFn: async ({ name, code }: { name: string; code?: string | null }) => {
+      const trimmed = name.trim();
+      const productCode = code?.trim() || null;
+
+      // Deleted products are soft-deleted (active = false) and still occupy
+      // the (branch_id, name) unique index. Look up any existing row first so
+      // re-adding a deleted product restores it instead of failing with 23505.
+      let existingQuery = supabase.from("products").select("id, active").eq("name", trimmed);
+      existingQuery = branchId
+        ? existingQuery.eq("branch_id", branchId)
+        : existingQuery.is("branch_id", null);
+      const { data: existing, error: lookupError } = await existingQuery.maybeSingle();
+      if (lookupError) throw lookupError;
+
+      if (existing) {
+        if (existing.active) {
+          throw new Error(`A product named "${trimmed}" already exists in this branch.`);
+        }
+        const { error: restoreError } = await supabase
+          .from("products")
+          .update({ active: true, code: productCode })
+          .eq("id", existing.id);
+        if (restoreError) throw restoreError;
+        return existing.id;
+      }
+
+      const { data, error } = await supabase
         .from("products")
-        .insert({ name: name.trim(), branch_id: branchId } as any);
-      if (error) throw error;
+        .insert({ name: trimmed, branch_id: branchId, code: productCode })
+        .select("id")
+        .single();
+      if (error) {
+        if (error.code === "23505") {
+          throw new Error(`A product named "${trimmed}" already exists in this branch.`);
+        }
+        throw error;
+      }
+      return data.id;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["products"] }),
   });
