@@ -25,7 +25,6 @@ import {
   Menu,
   Plug,
   Boxes,
-  ArrowDownCircle,
   Users,
   FileText,
 } from "lucide-react";
@@ -79,7 +78,6 @@ const SECTION_ITEM_ORDER: Record<NavSection, readonly string[]> = {
   "MATERIALS & PROCUREMENT": [
     "Purchase Requests",
     "Purchase Orders",
-    "Goods Receipt",
     "Material Transfer",
     "Inventory",
     "Stocks",
@@ -230,13 +228,6 @@ const allLinks: NavItem[] = [
     label: "Suppliers",
     icon: Users,
     roles: ["purchase"],
-    section: "MATERIALS & PROCUREMENT",
-  },
-  {
-    to: "/goods-receipt",
-    label: "Goods Receipt",
-    icon: ArrowDownCircle,
-    roles: ["manager"],
     section: "MATERIALS & PROCUREMENT",
   },
   {

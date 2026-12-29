@@ -60,7 +60,7 @@ const NOTIFICATION_LINKS: Record<string, string> = {
   batch_pending_reinspection: "/quality-checks",
   po_approved: "/purchase-orders",
   po_confirmed: "/purchase-orders",
-  goods_receipt_required: "/goods-receipt",
+  goods_receipt_required: "/purchase-orders",
   qa_stock_available: "/bigfox-sales-orders",
   invoice_ready: "/bigfox-sales-orders",
   billing_blocked: "/bigfox-sales-orders",
@@ -370,10 +370,7 @@ export const NotificationBell = () => {
   const handleReply = async (n: Notification) => {
     markRead.mutate(n.id);
     setOpen(false);
-    const base =
-      n.type === "goods_receipt_required" && userRole === "purchase"
-        ? "/purchase-orders"
-        : (NOTIFICATION_LINKS[n.type] ?? "/material-transfer");
+    const base = NOTIFICATION_LINKS[n.type] ?? "/material-transfer";
     if (n.type === "purchase_order" && n.reference_id) {
       navigate(`/purchase-orders/${n.reference_id}`);
       return;

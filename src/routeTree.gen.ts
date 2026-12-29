@@ -40,7 +40,6 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as InventoryRouteImport } from './routes/inventory'
 import { Route as IncomingProductionOrdersRouteImport } from './routes/incoming-production-orders'
 import { Route as HistoryRouteImport } from './routes/history'
-import { Route as GoodsReceiptRouteImport } from './routes/goods-receipt'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as DailyOverviewRouteImport } from './routes/daily-overview'
 import { Route as CustomerRequirementsRouteImport } from './routes/customer-requirements'
@@ -219,11 +218,6 @@ const HistoryRoute = HistoryRouteImport.update({
   path: '/history',
   getParentRoute: () => rootRouteImport,
 } as any)
-const GoodsReceiptRoute = GoodsReceiptRouteImport.update({
-  id: '/goods-receipt',
-  path: '/goods-receipt',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
@@ -351,7 +345,6 @@ export interface FileRoutesByFullPath {
   '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
@@ -406,7 +399,6 @@ export interface FileRoutesByTo {
   '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
@@ -462,7 +454,6 @@ export interface FileRoutesById {
   '/customer-requirements': typeof CustomerRequirementsRoute
   '/daily-overview': typeof DailyOverviewRoute
   '/forgot-password': typeof ForgotPasswordRoute
-  '/goods-receipt': typeof GoodsReceiptRoute
   '/history': typeof HistoryRoute
   '/incoming-production-orders': typeof IncomingProductionOrdersRoute
   '/inventory': typeof InventoryRoute
@@ -519,7 +510,6 @@ export interface FileRouteTypes {
     | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
-    | '/goods-receipt'
     | '/history'
     | '/incoming-production-orders'
     | '/inventory'
@@ -574,7 +564,6 @@ export interface FileRouteTypes {
     | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
-    | '/goods-receipt'
     | '/history'
     | '/incoming-production-orders'
     | '/inventory'
@@ -629,7 +618,6 @@ export interface FileRouteTypes {
     | '/customer-requirements'
     | '/daily-overview'
     | '/forgot-password'
-    | '/goods-receipt'
     | '/history'
     | '/incoming-production-orders'
     | '/inventory'
@@ -685,7 +673,6 @@ export interface RootRouteChildren {
   CustomerRequirementsRoute: typeof CustomerRequirementsRoute
   DailyOverviewRoute: typeof DailyOverviewRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
-  GoodsReceiptRoute: typeof GoodsReceiptRoute
   HistoryRoute: typeof HistoryRoute
   IncomingProductionOrdersRoute: typeof IncomingProductionOrdersRoute
   InventoryRoute: typeof InventoryRoute
@@ -949,13 +936,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof HistoryRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/goods-receipt': {
-      id: '/goods-receipt'
-      path: '/goods-receipt'
-      fullPath: '/goods-receipt'
-      preLoaderRoute: typeof GoodsReceiptRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/forgot-password': {
       id: '/forgot-password'
       path: '/forgot-password'
@@ -1117,7 +1097,6 @@ const rootRouteChildren: RootRouteChildren = {
   CustomerRequirementsRoute: CustomerRequirementsRoute,
   DailyOverviewRoute: DailyOverviewRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
-  GoodsReceiptRoute: GoodsReceiptRoute,
   HistoryRoute: HistoryRoute,
   IncomingProductionOrdersRoute: IncomingProductionOrdersRoute,
   InventoryRoute: InventoryRoute,
