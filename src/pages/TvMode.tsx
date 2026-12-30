@@ -1,12 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useEntries, useProducts } from "@/hooks/useProduction";
-import {
-  useInventory,
-  useAccessories,
-  useAccessoryInventory,
-  InventoryLogEntry,
-} from "@/hooks/useInventory";
+import { useInventory, useAccessories, useAccessoryInventory } from "@/hooks/useInventory";
+import { useTvStockRefresh } from "@/hooks/useTvStockRefresh";
+import { tvStockRows, type StockCell, type TvStockRows } from "@/lib/tv-stock";
 import { useStockEntries } from "@/hooks/useStockEntries";
 import { useBranch } from "@/hooks/useBranch";
 import { fmtNum, pct, statusOf, todayISO, localISO } from "@/lib/format";
@@ -42,7 +39,8 @@ type SubProductRow = {
 
 export default function TvMode() {
   const { authoritativeBranchId, authoritativeLoading } = useBranch();
-  const { data: products = [] } = useProducts();
+  const productQuery = useProducts();
+  const products = productQuery.data ?? [];
   const { data: subProducts = [] } = useQuery({
     queryKey: ["sub_products"],
     queryFn: async () => {
@@ -54,42 +52,54 @@ export default function TvMode() {
       return data as SubProductRow[];
     },
   });
-  const monthStart = useMemo(() => {
-    const d = new Date();
-    d.setDate(1);
-    return localISO(d);
-  }, []);
-  const monthEnd = useMemo(() => {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 1, 0);
-    return localISO(d);
-  }, []);
-  const { data: entries = [] } = useEntries({ from: monthStart, to: monthEnd });
-  const { data: inventory = [] } = useInventory();
-  const { data: accessories = [] } = useAccessories();
-  const { data: accessoryInv = [] } = useAccessoryInventory();
-  const { data: stockEntries = [] } = useStockEntries(monthStart, monthEnd);
-  const { data: inventoryLogs = [] } = useQuery({
-    queryKey: ["inventory_logs", "range", monthStart, monthEnd],
-    queryFn: async () => {
-      const { data, error } = await (supabase as any)
-        .from("inventory_logs")
-        .select("*")
-        .gte("created_at", monthStart)
-        .lte("created_at", `${monthEnd}T23:59:59Z`)
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return data as InventoryLogEntry[];
-    },
-  });
-  const [tick, setTick] = useState(0);
-  const [fs, setFs] = useState(false);
-
-  // auto-refresh every 30s by re-rendering tick (queries cached but window focuses can refetch)
+  const [today, setToday] = useState(todayISO);
   useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 30_000);
-    return () => clearInterval(id);
+    const timer = setInterval(() => setToday(todayISO()), 15000);
+    return () => clearInterval(timer);
   }, []);
+  const monthStart = today.slice(0, 8) + "01";
+  const monthEnd = localISO(new Date(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0));
+  const entryQuery = useEntries({ from: monthStart, to: monthEnd });
+  const entries = entryQuery.data ?? [];
+  const inventoryQuery = useInventory();
+  const accessoryQuery = useAccessories();
+  const accessoryInvQuery = useAccessoryInventory();
+  const stockQuery = useStockEntries(monthStart, monthEnd);
+  useTvStockRefresh(authoritativeBranchId);
+  const stockSources = [
+    productQuery,
+    entryQuery,
+    inventoryQuery,
+    accessoryQuery,
+    accessoryInvQuery,
+    stockQuery,
+  ];
+  const stockPending = stockSources.some((q) => q.isLoading);
+  const stockFailed = stockSources.some((q) => q.isError);
+  const stockRows = useMemo(
+    () =>
+      tvStockRows(
+        {
+          products,
+          entries,
+          inventory: inventoryQuery.data ?? [],
+          accessories: accessoryQuery.data ?? [],
+          accessoryInv: accessoryInvQuery.data ?? [],
+          stockEntries: stockQuery.data ?? [],
+        },
+        today,
+      ),
+    [
+      today,
+      products,
+      entries,
+      inventoryQuery.data,
+      accessoryQuery.data,
+      accessoryInvQuery.data,
+      stockQuery.data,
+    ],
+  );
+  const [fs, setFs] = useState(false);
 
   // TV Mode internal screens
   const slides = ["overview", "products", "monthly", "chart", "stocks", "stocks-monthly"] as const;
@@ -240,10 +250,9 @@ export default function TvMode() {
     return () => window.removeEventListener("keydown", onKey);
   }, [slide]);
 
-  const today = todayISO();
   const todayEntries = useMemo(
     () => entries.filter((e) => e.entry_date === today),
-    [entries, today, tick],
+    [entries, today],
   );
   const totals = useMemo(() => {
     const t = todayEntries.reduce((s, e) => s + e.target_qty, 0);
@@ -259,7 +268,7 @@ export default function TvMode() {
   const anyMissed = totals.missed > 0;
 
   // Monthly matrix: for each product, day 1..daysInMonth with target & completed
-  const now = new Date();
+  const now = new Date(today + "T00:00:00");
   const year = now.getFullYear();
   const month = now.getMonth();
   const daysInMonth = new Date(year, month + 1, 0).getDate();
@@ -540,33 +549,29 @@ export default function TvMode() {
           </div>
         )}
 
-        {slides[slide] === "stocks" && (
-          <StockOverview
-            inventory={inventory}
-            accessories={accessories}
-            accessoryInv={accessoryInv}
-            products={products}
-          />
-        )}
-
-        {slides[slide] === "stocks-monthly" && (
-          <MonthlyStockOverview
-            stockEntries={stockEntries}
-            inventory={inventory}
-            accessoryInv={accessoryInv}
-            products={products}
-            accessories={accessories}
-            inventoryLogs={inventoryLogs}
-            days={days}
-            year={year}
-            month={month}
-            monthLabel={monthLabel}
-            dayKey={dayKey}
-            today={now.getDate()}
-            displayMode={displayMode}
-            onPageCount={setMonthlyPageCount}
-          />
-        )}
+        {(slides[slide] === "stocks" || slides[slide] === "stocks-monthly") &&
+          (stockFailed ? (
+            <p role="alert" className="py-20 text-center text-xl">
+              Unable to refresh stock. Retrying automatically.
+            </p>
+          ) : stockPending ? (
+            <p role="status" className="py-20 text-center text-xl">
+              Loading stock...
+            </p>
+          ) : slides[slide] === "stocks" ? (
+            <StockOverview rows={stockRows.daily} />
+          ) : (
+            <MonthlyStockOverview
+              rows={stockRows.monthly}
+              days={days}
+              year={year}
+              month={month}
+              monthLabel={monthLabel}
+              today={now.getDate()}
+              displayMode={displayMode}
+              onPageCount={setMonthlyPageCount}
+            />
+          ))}
       </div>
 
       {/* Manual navigation arrows */}
@@ -1628,66 +1633,9 @@ const FragmentRow = ({
   );
 };
 
-type StockRow = {
-  type: "Product" | "Accessory";
-  name: string;
-  plan: number;
-  actual: number;
-  stock: number;
-  id: string;
-};
-
-const StockOverview = ({
-  inventory,
-  accessories,
-  accessoryInv,
-  products,
-}: {
-  inventory: {
-    product_id: string | null;
-    product_name: string | null;
-    plan_qty: number;
-    actual_complete_qty: number;
-    quantity: number;
-  }[];
-  accessories: { id: string; name: string }[];
-  accessoryInv: {
-    accessory_id: string;
-    plan_qty: number;
-    actual_complete_qty: number;
-    stock_qty: number;
-  }[];
-  products: { id: string; name: string }[];
-}) => {
+const StockOverview = ({ rows }: { rows: TvStockRows["daily"] }) => {
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 12;
-
-  const rows = useMemo<StockRow[]>(() => {
-    const prodRows: StockRow[] = inventory
-      .filter((i) => i.plan_qty > 0 || i.actual_complete_qty > 0 || i.quantity > 0)
-      .map((i) => ({
-        type: "Product" as const,
-        name: i.product_name ?? "—",
-        plan: i.plan_qty,
-        actual: i.actual_complete_qty,
-        stock: i.quantity,
-        id: i.product_id ?? "",
-      }));
-    const accRows: StockRow[] = accessoryInv
-      .filter((a) => a.plan_qty > 0 || a.actual_complete_qty > 0 || a.stock_qty > 0)
-      .map((a) => {
-        const acc = accessories.find((x) => x.id === a.accessory_id);
-        return {
-          type: "Accessory" as const,
-          name: acc?.name ?? "—",
-          plan: a.plan_qty,
-          actual: a.actual_complete_qty,
-          stock: a.stock_qty,
-          id: a.accessory_id,
-        };
-      });
-    return [...prodRows, ...accRows].sort((a, b) => a.name.localeCompare(b.name));
-  }, [inventory, accessories, accessoryInv]);
 
   const totalPages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
   const safePage = page >= totalPages ? 0 : page;
@@ -1765,10 +1713,10 @@ const StockOverview = ({
                   <div
                     className={cn(
                       "text-2xl md:text-3xl font-bold tabular-nums",
-                      stockClass(r.plan, r.stock),
+                      r.stock !== null && stockClass(r.plan, r.stock),
                     )}
                   >
-                    {fmtNum(r.stock)}
+                    {r.stock === null ? "\u2014" : fmtNum(r.stock)}
                   </div>
                 </div>
               </div>
@@ -1795,198 +1743,25 @@ const StockOverview = ({
 };
 
 const MonthlyStockOverview = ({
-  stockEntries,
-  inventory,
-  accessoryInv,
-  products,
-  accessories,
-  inventoryLogs,
+  rows,
   days,
   year,
   month,
   monthLabel,
-  dayKey,
   today,
   displayMode,
   onPageCount,
 }: {
-  stockEntries: {
-    product_id: string | null;
-    accessory_id: string | null;
-    entry_date: string;
-    plan_qty: number;
-    actual_complete_qty: number;
-    stock_qty: number;
-    category: string;
-  }[];
-  inventory: {
-    product_id: string | null;
-    product_name: string | null;
-    plan_qty: number;
-    actual_complete_qty: number;
-    quantity: number;
-  }[];
-  accessoryInv: {
-    accessory_id: string;
-    plan_qty: number;
-    actual_complete_qty: number;
-    stock_qty: number;
-  }[];
-  products: { id: string; name: string }[];
-  accessories: { id: string; name: string }[];
-  inventoryLogs: InventoryLogEntry[];
+  rows: TvStockRows["monthly"];
   days: number[];
   year: number;
   month: number;
   monthLabel: string;
-  dayKey: (d: number) => string;
   today: number;
   displayMode: "single" | "four";
   onPageCount?: (count: number) => void;
 }) => {
   const dowShort = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-  // Compute per-day stock from inventory_logs for each product
-  const stockFromLogs = useMemo(() => {
-    const map = new Map<string, Map<string, number>>(); // product_id -> { dateKey -> stock }
-    const byProduct = new Map<string, InventoryLogEntry[]>();
-    for (const log of inventoryLogs) {
-      if (!log.product_id) continue;
-      const arr = byProduct.get(log.product_id) ?? [];
-      arr.push(log);
-      byProduct.set(log.product_id, arr);
-    }
-    for (const [productId, logs] of byProduct) {
-      logs.sort((a, b) => a.created_at.localeCompare(b.created_at));
-      const daily = new Map<string, number>();
-      let lastStock: number | null = null;
-      for (const log of logs) {
-        const date = log.created_at.slice(0, 10);
-        daily.set(date, log.new_stock);
-        lastStock = log.new_stock;
-      }
-      // Carry forward for days without a log
-      for (const d of days) {
-        const key = dayKey(d);
-        if (!daily.has(key)) {
-          daily.set(key, lastStock ?? 0);
-        } else {
-          lastStock = daily.get(key)!;
-        }
-      }
-      map.set(productId, daily);
-    }
-    return map;
-  }, [inventoryLogs, days, dayKey]);
-
-  const rows = useMemo(() => {
-    const seen = new Map<string, { id: string; name: string }>();
-
-    const result: Array<{
-      id: string;
-      name: string;
-      cells: ({ plan: number; actual: number; stock: number } | null)[];
-      totalPlan: number;
-      totalActual: number;
-      totalStock: number;
-    }> = [];
-
-    inventory.forEach((inv) => {
-      if (!inv.product_id) return;
-      const id = inv.product_id;
-      const name = inv.product_name ?? id;
-      if (seen.has(id)) return;
-      seen.set(id, { id, name });
-
-      const hasStockEntries = stockEntries.some(
-        (s) => s.category === "product" && s.product_id === id,
-      );
-      const productStockFromLogs = stockFromLogs.get(id);
-
-      const cells = days.map((d) => {
-        const key = dayKey(d);
-        const v = stockEntries.find(
-          (s) => s.category === "product" && s.product_id === id && s.entry_date === key,
-        );
-        if (v) return { plan: v.plan_qty, actual: v.actual_complete_qty, stock: v.stock_qty };
-        if (productStockFromLogs?.has(key)) {
-          return { plan: 0, actual: 0, stock: productStockFromLogs.get(key)! };
-        }
-        return null;
-      });
-      const hasAny = cells.some((c) => c !== null);
-
-      if (hasAny) {
-        result.push({
-          id,
-          name,
-          cells,
-          totalPlan: hasStockEntries ? cells.reduce((s, c) => s + (c?.plan ?? 0), 0) : inv.plan_qty,
-          totalActual: hasStockEntries
-            ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0)
-            : inv.actual_complete_qty,
-          totalStock: inv.quantity,
-        });
-      } else if (inv.plan_qty > 0 || inv.actual_complete_qty > 0 || inv.quantity > 0) {
-        result.push({
-          id,
-          name,
-          cells: days.map(() => null),
-          totalPlan: inv.plan_qty,
-          totalActual: inv.actual_complete_qty,
-          totalStock: inv.quantity,
-        });
-      }
-    });
-
-    accessoryInv.forEach((accInv) => {
-      const id = accInv.accessory_id;
-      if (seen.has(id)) return;
-      const acc = accessories.find((x) => x.id === id);
-      const name = acc?.name ?? id;
-      seen.set(id, { id, name });
-
-      const hasStockEntries = stockEntries.some(
-        (s) => s.category === "accessory" && s.accessory_id === id,
-      );
-
-      const cells = days.map((d) => {
-        const key = dayKey(d);
-        const v = stockEntries.find(
-          (s) => s.category === "accessory" && s.accessory_id === id && s.entry_date === key,
-        );
-        if (v) return { plan: v.plan_qty, actual: v.actual_complete_qty, stock: v.stock_qty };
-        return null;
-      });
-      const hasAny = cells.some((c) => c !== null);
-
-      if (hasAny) {
-        result.push({
-          id,
-          name,
-          cells,
-          totalPlan: hasStockEntries
-            ? cells.reduce((s, c) => s + (c?.plan ?? 0), 0)
-            : accInv.plan_qty,
-          totalActual: hasStockEntries
-            ? cells.reduce((s, c) => s + (c?.actual ?? 0), 0)
-            : accInv.actual_complete_qty,
-          totalStock: accInv.stock_qty,
-        });
-      } else if (accInv.plan_qty > 0 || accInv.actual_complete_qty > 0 || accInv.stock_qty > 0) {
-        result.push({
-          id,
-          name,
-          cells: days.map(() => null),
-          totalPlan: accInv.plan_qty,
-          totalActual: accInv.actual_complete_qty,
-          totalStock: accInv.stock_qty,
-        });
-      }
-    });
-
-    return result.sort((a, b) => a.name.localeCompare(b.name));
-  }, [inventory, accessoryInv, stockEntries, products, accessories, days, dayKey, stockFromLogs]);
 
   // Pagination
   const PAGE_SIZE = displayMode === "four" ? 2 : rows.length;
@@ -2012,20 +1787,8 @@ const MonthlyStockOverview = ({
     return { d: String(d).padStart(2, "0"), dow: dowShort[dow] };
   };
 
-  const cellTone = (
-    v: { plan: number; actual: number; stock: number },
-    metric: "plan" | "actual" | "stock",
-  ) => {
-    const val = v[metric];
-    if (metric === "stock" && v.plan > 0) {
-      const ratio = val / v.plan;
-      if (ratio >= 1) return "bg-success/30 text-success-foreground font-extrabold";
-      if (ratio >= 0.5) return "bg-warning/30 text-warning-foreground font-extrabold";
-      return "bg-destructive/30 text-destructive-foreground font-extrabold";
-    }
-    if (val > 0) return "bg-muted/20 text-foreground";
-    return "bg-muted/10 text-muted-foreground/60";
-  };
+  const cellTone = (v: StockCell, metric: "plan" | "actual") =>
+    v[metric] > 0 ? "bg-muted/20 text-foreground" : "bg-muted/10 text-muted-foreground/60";
 
   const isFour = displayMode === "four";
   const rowH = isFour ? 28 : 16;
@@ -2270,14 +2033,11 @@ const StockFragmentRow = ({
 }: {
   idx: number;
   name: string;
-  cells: ({ plan: number; actual: number; stock: number } | null)[];
+  cells: (StockCell | null)[];
   totalPlan: number;
   totalActual: number;
-  totalStock: number;
-  cellTone: (
-    v: { plan: number; actual: number; stock: number },
-    metric: "plan" | "actual",
-  ) => string;
+  totalStock: number | null;
+  cellTone: (v: StockCell, metric: "plan" | "actual") => string;
   today: number;
   days: number[];
   rowH: number;
@@ -2354,7 +2114,7 @@ const StockFragmentRow = ({
                   className="flex items-center justify-center"
                   style={{ height: `${rowH}px`, fontSize: cellFont }}
                 >
-                  {v[metric] || "—"}
+                  {v[metric]}
                 </div>
               </td>
             );
@@ -2380,7 +2140,7 @@ const StockFragmentRow = ({
                 className="p-0 border-l-2 border-border text-center font-extrabold tabular-nums"
                 style={{ fontSize: numFont }}
               >
-                {fmtNum(totalStock)}
+                {totalStock === null ? "\u2014" : fmtNum(totalStock)}
               </td>
             </>
           )}
