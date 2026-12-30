@@ -29,7 +29,6 @@ import { useRole } from "@/hooks/useRole";
 import { todayISO } from "@/lib/format";
 import {
   Package,
-  Warehouse,
   Layers,
   Plus,
   Loader2,
@@ -279,7 +278,7 @@ export default function StockPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-            <Warehouse className="h-5 w-5" />
+            <Package className="h-5 w-5" />
           </div>
           <div>
             <PageTitle>

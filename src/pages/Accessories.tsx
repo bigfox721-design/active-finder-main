@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { useBranch } from "@/hooks/useBranch";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react";
+import { Puzzle, Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react";
 import type { Accessory } from "@/hooks/useInventory";
 
 export default function Accessories() {
@@ -97,10 +98,12 @@ export default function Accessories() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
-        Accessories <span className="text-gradient">Catalog</span>
-      </h1>
-      <p className="text-muted-foreground text-sm mb-6">Manage accessories, codes, and units.</p>
+      <PageHeading className="mb-6" icon={<Puzzle />}>
+        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+          Accessories <span className="text-gradient">Catalog</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">Manage accessories, codes, and units.</p>
+      </PageHeading>
 
       <Card className="glass rounded-2xl p-6">
         <form onSubmit={add} className="flex flex-col sm:flex-row gap-2 mb-4">

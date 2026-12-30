@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
 import { supabase } from "@/integrations/supabase/client";
@@ -658,12 +659,14 @@ export default function DailyOverview() {
     <AppShell>
       <div className="max-w-xl mx-auto">
         <div className="mb-6">
-          <PageTitle>
-            Daily <span className="text-gradient">Overview</span>
-          </PageTitle>
-          <p className="text-sm text-muted-foreground mt-1">
-            Filter production by date, product, and sub-product, and update values.
-          </p>
+          <PageHeading icon={<Layers />}>
+            <PageTitle className="flex-wrap gap-y-0">
+              Daily <span className="text-gradient">Overview</span>
+            </PageTitle>
+            <p className="text-sm text-muted-foreground mt-1">
+              Filter production by date, product, and sub-product, and update values.
+            </p>
+          </PageHeading>
           <div className="flex items-center gap-2 text-xs mt-3 px-3 py-2 rounded-lg border border-border/60 bg-secondary/40">
             <span className="h-1.5 w-1.5 rounded-full bg-primary shrink-0" />
             <span className="text-muted-foreground">

@@ -17,7 +17,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useProducts } from "@/hooks/useProduction";
 import { useBranch } from "@/hooks/useBranch";
 import {
-  Package,
+  Warehouse,
   Loader2,
   Calendar,
   Filter,
@@ -334,7 +334,7 @@ export default function InventoryPage() {
       <div className="flex items-center justify-between mb-6">
         <div className="flex items-center gap-3">
           <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-            <Package className="h-5 w-5" />
+            <Warehouse className="h-5 w-5" />
           </div>
           <div>
             <PageTitle>

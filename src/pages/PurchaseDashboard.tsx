@@ -8,6 +8,7 @@ import {
   ChevronRight,
   ClipboardList,
   FileClock,
+  LayoutDashboard,
   Package,
   PackageCheck,
   Receipt,
@@ -189,14 +190,19 @@ function BranchPurchases({ branchId }: { branchId: string }) {
   return (
     <>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={label}>Materials &amp; procurement</p>
-          <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-gradient light:[--gradient-primary:linear-gradient(135deg,#08744d,#036481)] md:text-4xl">
-            Purchase Dashboard
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {new Date().toLocaleDateString(undefined, { dateStyle: "full" })}
-          </p>
+        <div className="flex min-w-0 items-center gap-3">
+          <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+            <LayoutDashboard className="size-5" aria-hidden="true" />
+          </div>
+          <div>
+            <p className={label}>Materials &amp; procurement</p>
+            <h1 className="mt-1.5 font-display text-3xl font-bold tracking-tight text-gradient light:[--gradient-primary:linear-gradient(135deg,#08744d,#036481)] md:text-4xl">
+              Purchase Dashboard
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {new Date().toLocaleDateString(undefined, { dateStyle: "full" })}
+            </p>
+          </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <BranchBadge />

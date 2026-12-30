@@ -1,6 +1,5 @@
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useServerFn } from "@tanstack/react-start";
 import { AppShell } from "@/components/AppShell";
 import { ProductCard } from "@/components/ProductCard";
 
@@ -14,7 +13,6 @@ import { todayISO, localISO } from "@/lib/format";
 import type { Product } from "@/lib/types";
 
 import { Target, CheckCircle2, AlertOctagon, Percent, Loader2, Users, Search } from "lucide-react";
-import { sendMissedTargetAlert } from "@/lib/smtp.functions";
 
 type SubProductRow = {
   id: string;
@@ -152,22 +150,6 @@ export default function Dashboard() {
     ).length;
     return { t, c, mp, missed, pct: t ? Math.round((c / t) * 100) : 0 };
   }, [filteredTodayEntries]);
-
-  const sendAlert = useServerFn(sendMissedTargetAlert);
-  useEffect(() => {
-    const notifOn = localStorage.getItem("bfp-notifications-enabled") === "true";
-    if (!notifOn || stats.missed === 0) return;
-    const lastSent = localStorage.getItem("bfp-alert-last-sent");
-    const today = todayISO();
-    if (lastSent === today) return;
-    sendAlert()
-      .then((r) => {
-        if (r.sent) {
-          localStorage.setItem("bfp-alert-last-sent", today);
-        }
-      })
-      .catch(() => {});
-  }, [stats.missed, sendAlert]);
 
   if (pl || el)
     return (

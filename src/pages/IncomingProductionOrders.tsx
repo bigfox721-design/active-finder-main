@@ -336,7 +336,7 @@ export default function IncomingProductionOrdersPage() {
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-              <FileSearch className="h-5 w-5" />
+              <FileText className="h-5 w-5" />
             </div>
             <div>
               <PageTitle>

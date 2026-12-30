@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { useBranch, type Branch } from "@/hooks/useBranch";
 import { supabase } from "@/integrations/supabase/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react";
+import { GitBranch, Plus, Trash2, Loader2, Pencil, Check, X } from "lucide-react";
 import { useRole } from "@/hooks/useRole";
 import { useCreateActivityLog } from "@/hooks/useActivityLog";
 
@@ -118,12 +119,14 @@ export default function Branches() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
-        Branches <span className="text-gradient">Management</span>
-      </h1>
-      <p className="text-muted-foreground text-sm mb-6">
-        Create, rename, and manage your branches.
-      </p>
+      <PageHeading className="mb-6" icon={<GitBranch />}>
+        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+          Branches <span className="text-gradient">Management</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Create, rename, and manage your branches.
+        </p>
+      </PageHeading>
 
       <Card className="glass rounded-2xl p-6">
         <form onSubmit={addBranch} className="flex gap-2 mb-4">

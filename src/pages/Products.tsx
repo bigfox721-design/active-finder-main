@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -192,12 +193,14 @@ export default function Products() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
-        Products <span className="text-gradient">Catalog</span>
-      </h1>
-      <p className="text-muted-foreground text-sm mb-6">
-        Manage products, sub-products, and raw materials per product/sub-product.
-      </p>
+      <PageHeading className="mb-6" icon={<Package />}>
+        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+          Products <span className="text-gradient">Catalog</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Manage products, sub-products, and raw materials per product/sub-product.
+        </p>
+      </PageHeading>
 
       <Card className="glass rounded-2xl p-6">
         <form onSubmit={add} className="flex flex-col sm:flex-row gap-2 mb-4">

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { ExportButtons } from "@/components/ExportButtons";
 import { Card } from "@/components/ui/card";
@@ -31,6 +32,7 @@ import {
   Legend,
 } from "recharts";
 import {
+  History as HistoryIcon,
   BarChart3,
   ChevronLeft,
   ChevronRight,
@@ -675,12 +677,14 @@ export default function History() {
     <AppShell>
       <div className="mb-4">
         <div>
-          <h1 className="font-display text-3xl font-bold tracking-tight">
-            Production <span className="text-gradient">History</span>
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Filter, analyze, and export past performance.
-          </p>
+          <PageHeading icon={<HistoryIcon />}>
+            <h1 className="font-display text-3xl font-bold tracking-tight">
+              Production <span className="text-gradient">History</span>
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Filter, analyze, and export past performance.
+            </p>
+          </PageHeading>
         </div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <div className="flex gap-1 rounded-lg border border-border/60 bg-secondary/60 p-1">

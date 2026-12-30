@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { useNavigate } from "@/lib/router-shim";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -69,12 +70,23 @@ export default function Profile() {
 
   return (
     <AppShell>
-      <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
-        Profile <span className="text-gradient">Settings</span>
-      </h1>
-      <p className="text-muted-foreground text-sm mb-6">
-        Manage your account details and profile photo.
-      </p>
+      <PageHeading
+        className="mb-6"
+        icon={
+          profile?.avatar_url ? (
+            <img src={profile.avatar_url} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="text-sm font-semibold">{initials}</span>
+          )
+        }
+      >
+        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+          Profile <span className="text-gradient">Settings</span>
+        </h1>
+        <p className="text-muted-foreground text-sm">
+          Manage your account details and profile photo.
+        </p>
+      </PageHeading>
 
       <Card className="glass rounded-2xl p-6 max-w-2xl">
         {isLoading ? (

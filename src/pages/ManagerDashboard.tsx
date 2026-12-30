@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { ExportButtons } from "@/components/ExportButtons";
 import { BranchSelector } from "@/components/BranchSelector";
@@ -26,10 +27,11 @@ import { todayISO, localISO, fmtNum, fmtTime12, pct } from "@/lib/format";
 import type { Product, ProductionEntry } from "@/lib/types";
 import { Link } from "@/lib/router-shim";
 import { cn } from "@/lib/utils";
-import { ChartSwitcher } from "@/components/ChartSwitcher";
+import { ManagerProductionChart } from "@/components/ManagerProductionChart";
 import { ProductCard } from "@/components/ProductCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
+  LayoutDashboard,
   Target,
   CheckCircle2,
   Loader2,
@@ -387,7 +389,7 @@ export default function ManagerDashboard() {
     <AppShell>
       {/* ============ HEADER ============ */}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
+        <PageHeading icon={<LayoutDashboard />}>
           <div className="flex items-center gap-3 flex-wrap">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               Production Control
@@ -411,7 +413,7 @@ export default function ManagerDashboard() {
               year: "numeric",
             })}
           </p>
-        </div>
+        </PageHeading>
         <div className="flex items-center gap-2 flex-wrap">
           <BranchSelector />
           <NotificationBell />
@@ -703,12 +705,8 @@ export default function ManagerDashboard() {
 
       {/* ============ PLAN VS ACTUAL + TIMELINE ============ */}
       <div className="mb-6 grid xl:grid-cols-3 gap-4">
-        <div className="xl:col-span-2">
-          <ChartSwitcher
-            entries={chartEntries}
-            defaultKind="bar"
-            title="Plan vs Actual — last 30 days"
-          />
+        <div className="min-w-0 xl:col-span-2">
+          <ManagerProductionChart entries={chartEntries} />
         </div>
         <Panel className="p-5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground mb-4">

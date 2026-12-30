@@ -29,7 +29,7 @@ import {
   useCancelMaterialRequest,
 } from "@/hooks/useMaterialTransfer";
 import { useRawMaterials, useReceiveRawMaterial } from "@/hooks/useRawMaterials";
-import { Send, Download, Loader2, Package, Truck, X, PackageCheck } from "lucide-react";
+import { Send, Download, Loader2, Truck, X, PackageCheck } from "lucide-react";
 import { toast } from "sonner";
 import { fmtDate } from "@/lib/format";
 
@@ -151,11 +151,11 @@ export default function MaterialTransferPage() {
     <AppShell>
       <div className="flex items-center gap-3 mb-6">
         <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <Package className="h-5 w-5" />
+          <Truck className="h-5 w-5" />
         </div>
         <div>
           <PageTitle>
-            Material <span className="text-gradient">Request</span>
+            Material <span className="text-gradient">Transfer</span>
           </PageTitle>
           <p className="text-sm text-muted-foreground">
             Request raw materials from other branches and fulfill incoming requests

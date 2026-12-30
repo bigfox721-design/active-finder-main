@@ -1,9 +1,17 @@
+import type { Supplier } from "../../lib/types";
+
 export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   __InternalSupabase: { PostgrestVersion: "14.5" };
   public: {
     Tables: {
+      suppliers: {
+        Row: Supplier;
+        Insert: Pick<Supplier, "name"> & Partial<Supplier>;
+        Update: Partial<Supplier>;
+        Relationships: [];
+      };
       branches: {
         Row: { id: string; name: string; created_at: string };
         Insert: { id?: string; name: string; created_at?: string };

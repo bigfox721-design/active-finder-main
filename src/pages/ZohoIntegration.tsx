@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui/card";
@@ -176,9 +177,11 @@ export default function ZohoIntegration() {
   return (
     <AppShell>
       <div className="mb-6">
-        <PageTitle>
-          Zoho Books <span className="text-gradient">Integration</span>
-        </PageTitle>
+        <PageHeading icon={<Plug />}>
+          <PageTitle className="flex-wrap gap-y-0">
+            Zoho Books <span className="text-gradient">Integration</span>
+          </PageTitle>
+        </PageHeading>
       </div>
 
       {/* Connection Status Cards */}

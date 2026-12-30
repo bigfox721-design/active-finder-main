@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -8,8 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import {
+  Settings as SettingsIcon,
   User,
-  Bell,
   Palette,
   Mail,
   Save,
@@ -24,14 +25,14 @@ import { useProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { useTheme } from "@/hooks/useTheme";
 import { saveSmtpConfig, getSmtpConfig, sendTestEmail } from "@/lib/smtp.functions";
 import {
-  getClearAllDataPreflight,
+  type ClearAllDataStorageFailure,
   getClearAllDataStatus,
   clearAllData,
   retryClearAllDataStorage,
   acceptClearAllDataStorageFailures,
 } from "@/lib/clear-all-data.functions";
 
-const NOTIF_KEY = "bfp-notifications-enabled";
+import { ProductionAlerts } from "@/components/ProductionAlerts";
 
 type SmtpForm = {
   smtp_email: string;
@@ -53,23 +54,22 @@ export default function Settings() {
   const { theme, toggle } = useTheme();
 
   const [username, setUsername] = useState("");
-  const [notifications, setNotifications] = useState(true);
 
   const [smtp, setSmtp] = useState<SmtpForm>(DEFAULT_SMTP);
   const [showSmtpPassword, setShowSmtpPassword] = useState(false);
+  const [smtpDirty, setSmtpDirty] = useState(false);
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [testTo, setTestTo] = useState("");
   const [clearConfirm, setClearConfirm] = useState(false);
   const [clearTyped, setClearTyped] = useState("");
   const [clearAccept, setClearAccept] = useState(false);
-  const [clearResult, setClearResult] = useState<any>(null);
-  const [clearStorageFailures, setClearStorageFailures] = useState<any[]>([]);
-  const [preflight, setPreflight] = useState<any>(null);
+  const [clearStorageFailures, setClearStorageFailures] = useState<ClearAllDataStorageFailure[]>(
+    [],
+  );
   const [clearing, setClearing] = useState(false);
   const [clearFencingToken, setClearFencingToken] = useState<number | null>(null);
   const [clearOperationId, setClearOperationId] = useState<string | null>(null);
-  const fetchPreflight = useServerFn(getClearAllDataPreflight);
   const fetchStatus = useServerFn(getClearAllDataStatus);
   const runClearAllData = useServerFn(clearAllData);
   const runRetryStorage = useServerFn(retryClearAllDataStorage);
@@ -82,11 +82,6 @@ export default function Settings() {
   useEffect(() => {
     if (profile?.display_name) setUsername(profile.display_name);
   }, [profile?.display_name]);
-
-  useEffect(() => {
-    const raw = localStorage.getItem(NOTIF_KEY);
-    if (raw !== null) setNotifications(raw === "true");
-  }, []);
 
   useEffect(() => {
     fetchSmtp()
@@ -118,15 +113,15 @@ export default function Settings() {
     }
   };
 
-  const onToggleNotif = (v: boolean) => {
-    setNotifications(v);
-    localStorage.setItem(NOTIF_KEY, String(v));
-    toast.success(v ? "Notifications enabled" : "Notifications disabled");
-  };
-
   const validateSmtp = (): string | null => {
     if (!/^\S+@\S+\.\S+$/.test(smtp.smtp_email)) return "Enter a valid SMTP email";
     if (!smtp.smtp_password.trim()) return "SMTP password is required";
+    if (
+      smtp.smtp_host.trim().toLowerCase() === "smtp.gmail.com" &&
+      smtp.smtp_password.replace(/\s/g, "").length !== 16
+    ) {
+      return "Enter the full 16-character Google App Password. Spaces are ignored.";
+    }
     if (!smtp.smtp_host.trim()) return "SMTP host is required";
     const port = Number(smtp.smtp_port);
     if (!Number.isInteger(port) || port < 1 || port > 65535) return "Port must be 1–65535";
@@ -147,6 +142,7 @@ export default function Settings() {
           smtp_secure: Number(smtp.smtp_port) === 465,
         },
       });
+      setSmtpDirty(false);
       toast.success("Email configuration saved");
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to save");
@@ -156,9 +152,6 @@ export default function Settings() {
   };
 
   useEffect(() => {
-    fetchPreflight()
-      .then((r) => setPreflight(r))
-      .catch(() => {});
     fetchStatus()
       .then((r) => {
         const s = r?.status;
@@ -166,7 +159,6 @@ export default function Settings() {
           setClearOperationId(s.operation_id ?? null);
           setClearFencingToken(s.fencing_token ?? null);
           setClearStorageFailures(Array.isArray(s.failed_paths) ? s.failed_paths : []);
-          setClearResult({ operationId: s.operation_id, storage: { failed: s.failed_paths ?? [] } });
         }
       })
       .catch(() => {});
@@ -175,14 +167,12 @@ export default function Settings() {
 
   const handleClearAllData = async () => {
     if (clearTyped !== "DELETE" || !clearAccept) return;
-    setClearResult(null);
     setClearStorageFailures([]);
     setClearing(true);
     try {
       const res = await runClearAllData({
         data: { confirmPhrase: "DELETE" },
       });
-      setClearResult(res);
       setClearOperationId(res?.operationId ?? null);
       setClearFencingToken(res?.fencingToken ?? null);
       setClearStorageFailures(res?.storage?.failed ?? []);
@@ -196,7 +186,14 @@ export default function Settings() {
           "Database cleared, but some Storage files failed. Retry cleanup or accept remaining failures.",
         );
       }
-    } catch (e: any) {
+    } catch (error) {
+      const e = error as {
+        message?: string;
+        stage?: string;
+        details?: string;
+        code?: string;
+        releaseError?: unknown;
+      } | null;
       const stage = e?.stage ? ` [stage: ${e.stage}]` : "";
       const details = e?.details ? ` — ${e.details}` : "";
       const code = e?.code ? ` (${e.code})` : "";
@@ -206,7 +203,6 @@ export default function Settings() {
       }
     } finally {
       setClearing(false);
-      fetchPreflight().then((r) => setPreflight(r)).catch(() => {});
     }
   };
 
@@ -222,8 +218,8 @@ export default function Settings() {
       } else {
         toast.warning("Some Storage files still failed.");
       }
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to retry Storage cleanup");
+    } catch (e) {
+      toast.error((e as { message?: string } | null)?.message ?? "Failed to retry Storage cleanup");
     }
   };
 
@@ -238,12 +234,15 @@ export default function Settings() {
       setClearTyped("");
       setClearAccept(false);
       setClearStorageFailures([]);
-    } catch (e: any) {
-      toast.error(e?.message ?? "Failed to release maintenance mode");
+    } catch (e) {
+      toast.error(
+        (e as { message?: string } | null)?.message ?? "Failed to release maintenance mode",
+      );
     }
   };
 
   const onSendTest = async () => {
+    if (savingSmtp || smtpDirty) return toast.error("Save your SMTP changes before testing.");
     if (!/^\S+@\S+\.\S+$/.test(testTo)) return toast.error("Enter a valid recipient email");
     setSendingTest(true);
     try {
@@ -259,12 +258,14 @@ export default function Settings() {
   return (
     <AppShell>
       <div className="mb-6">
-        <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
-          Settings <span className="text-gradient">Center</span>
-        </h1>
-        <p className="text-muted-foreground text-sm">
-          Manage your profile, appearance, alerts, and email server.
-        </p>
+        <PageHeading icon={<SettingsIcon />}>
+          <h1 className="font-display text-3xl font-bold tracking-tight mb-1">
+            Settings <span className="text-gradient">Center</span>
+          </h1>
+          <p className="text-muted-foreground text-sm">
+            Manage your profile, appearance, alerts, and email server.
+          </p>
+        </PageHeading>
       </div>
 
       <div className="grid gap-6 md:grid-cols-2">
@@ -317,23 +318,7 @@ export default function Settings() {
           </div>
         </Card>
 
-        {/* Notifications */}
-        <Card className="glass rounded-2xl p-6 md:col-span-2">
-          <div className="flex items-center gap-2 mb-4">
-            <Bell className="h-5 w-5 text-primary" />
-            <h2 className="font-display text-lg font-semibold">Notifications</h2>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <Label className="font-medium">Enable notifications</Label>
-              <p className="text-xs text-muted-foreground">
-                Send email alerts when daily production targets are missed. Requires SMTP
-                configuration below.
-              </p>
-            </div>
-            <Switch checked={notifications} onCheckedChange={onToggleNotif} />
-          </div>
-        </Card>
+        <ProductionAlerts />
 
         {/* Email Configuration */}
         <Card className="glass rounded-2xl p-6 md:col-span-2">
@@ -342,8 +327,7 @@ export default function Settings() {
             <h2 className="font-display text-lg font-semibold">Email Configuration</h2>
           </div>
           <p className="text-sm text-muted-foreground mb-4">
-            Configure an SMTP server (e.g. Gmail with an App Password) to send transactional emails
-            like signup verification.
+            Configure the SMTP sender for production alerts and test emails.
           </p>
           <form
             onSubmit={(e) => {
@@ -358,9 +342,13 @@ export default function Settings() {
                 </Label>
                 <Input
                   id="smtp_email"
+                  disabled={savingSmtp}
                   type="email"
                   value={smtp.smtp_email}
-                  onChange={(e) => setSmtp({ ...smtp, smtp_email: e.target.value })}
+                  onChange={(e) => {
+                    setSmtpDirty(true);
+                    setSmtp({ ...smtp, smtp_email: e.target.value });
+                  }}
                   placeholder="you@gmail.com"
                   className="mt-2"
                   autoComplete="off"
@@ -373,9 +361,13 @@ export default function Settings() {
                 <div className="relative">
                   <Input
                     id="smtp_password"
+                    disabled={savingSmtp}
                     type={showSmtpPassword ? "text" : "password"}
                     value={smtp.smtp_password}
-                    onChange={(e) => setSmtp({ ...smtp, smtp_password: e.target.value })}
+                    onChange={(e) => {
+                      setSmtpDirty(true);
+                      setSmtp({ ...smtp, smtp_password: e.target.value });
+                    }}
                     placeholder="••••••••••••"
                     className="mt-2 pr-10"
                     autoComplete="new-password"
@@ -400,8 +392,12 @@ export default function Settings() {
                 </Label>
                 <Input
                   id="smtp_host"
+                  disabled={savingSmtp}
                   value={smtp.smtp_host}
-                  onChange={(e) => setSmtp({ ...smtp, smtp_host: e.target.value })}
+                  onChange={(e) => {
+                    setSmtpDirty(true);
+                    setSmtp({ ...smtp, smtp_host: e.target.value });
+                  }}
                   className="mt-2"
                 />
               </div>
@@ -411,11 +407,15 @@ export default function Settings() {
                 </Label>
                 <Input
                   id="smtp_port"
+                  disabled={savingSmtp}
                   type="number"
                   min={1}
                   max={65535}
                   value={smtp.smtp_port}
-                  onChange={(e) => setSmtp({ ...smtp, smtp_port: e.target.value })}
+                  onChange={(e) => {
+                    setSmtpDirty(true);
+                    setSmtp({ ...smtp, smtp_port: e.target.value });
+                  }}
                   className="mt-2"
                 />
               </div>
@@ -497,40 +497,11 @@ export default function Settings() {
           <h2 className="font-display text-lg font-semibold text-destructive">Danger Zone</h2>
         </div>
         <p className="text-sm text-muted-foreground mb-4">
-          This permanently deletes all current and historical business data and business attachments.
-          User accounts, credentials, roles, permissions, profiles, application configuration,
-          notification system, database structure, RLS policies, and Storage buckets are preserved.
-          Existing notification messages are deleted.
+          This permanently deletes all current and historical business data and business
+          attachments. User accounts, credentials, roles, permissions, profiles, application
+          configuration, notification system, database structure, RLS policies, and Storage buckets
+          are preserved. Existing notification messages are deleted.
         </p>
-
-        {preflight?.preflight?.counts && (
-          <div className="mb-4 rounded-lg border p-3 text-xs">
-            <p className="font-semibold mb-2">Pre-reset counts</p>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
-              {Object.entries(preflight.preflight.counts)
-                .filter(([, v]) => v === null || typeof v === "number")
-                .map(([k, v]) => (
-                  <div key={k} className="flex justify-between gap-2">
-                    <span className="truncate">{k}</span>
-                    <span className="font-mono">{v === null ? "not installed" : String(v)}</span>
-                  </div>
-                ))}
-            </div>
-            {preflight?.storageCounts && (
-              <div className="mt-2">
-                <p className="font-semibold mb-1">Storage objects</p>
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-1">
-                  {Object.entries(preflight.storageCounts).map(([k, v]) => (
-                    <div key={k} className="flex justify-between gap-2">
-                      <span className="truncate">{k}</span>
-                      <span className="font-mono">{String(v)}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
 
         {!clearConfirm ? (
           <Button variant="destructive" onClick={() => setClearConfirm(true)}>
@@ -560,7 +531,9 @@ export default function Settings() {
               I understand this permanently deletes all business data and attachments.
             </label>
             {clearing && (
-              <p className="text-sm text-muted-foreground">Reset in progress. Do not close this page.</p>
+              <p className="text-sm text-muted-foreground">
+                Reset in progress. Do not close this page.
+              </p>
             )}
             <div className="flex flex-wrap gap-2">
               <Button
@@ -577,42 +550,30 @@ export default function Settings() {
                   setClearConfirm(false);
                   setClearTyped("");
                   setClearAccept(false);
-                  setClearResult(null);
-                  setClearStorageFailures([]);
                 }}
               >
                 Cancel
               </Button>
             </div>
 
-            {clearResult && (
+            {clearStorageFailures.length > 0 && (
               <div className="rounded-lg border p-3 text-xs space-y-2">
-                <p className="font-semibold">Reset result</p>
-                <p>Database: {clearResult?.db?.message ?? "completed"}</p>
-                <p>
-                  Storage deleted: {clearResult?.storage?.deleted ?? 0}; failed:{" "}
-                  {clearResult?.storage?.failed?.length ?? 0}
-                </p>
-                {(clearResult?.storage?.failed?.length ?? 0) > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-destructive font-semibold">Failed Storage files</p>
-                    <ul className="max-h-32 overflow-auto font-mono">
-                      {clearStorageFailures.map((f: any, i: number) => (
-                        <li key={i}>
-                          {f.bucket}/{f.path} — {f.error}
-                        </li>
-                      ))}
-                    </ul>
-                    <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={handleRetryStorage}>
-                        Retry Storage cleanup
-                      </Button>
-                      <Button variant="destructive" size="sm" onClick={handleAcceptStorageFailures}>
-                        Accept failures and release maintenance
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                <p className="text-destructive font-semibold">Failed Storage files</p>
+                <ul className="max-h-32 overflow-auto font-mono">
+                  {clearStorageFailures.map((f, i) => (
+                    <li key={i}>
+                      {f.bucket}/{f.path} — {f.error}
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={handleRetryStorage}>
+                    Retry Storage cleanup
+                  </Button>
+                  <Button variant="destructive" size="sm" onClick={handleAcceptStorageFailures}>
+                    Accept failures and release maintenance
+                  </Button>
+                </div>
               </div>
             )}
           </div>

@@ -27,7 +27,7 @@ import { useProducts } from "@/hooks/useProduction";
 import { useBranch } from "@/hooks/useBranch";
 import { useEditOverrides, useGrantOverride, useRevokeOverride } from "@/hooks/useOverride";
 import { useCreateActivityLog } from "@/hooks/useActivityLog";
-import { KeyRound, Shield, Trash2, Loader2 } from "lucide-react";
+import { KeyRound, Trash2, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 type AppUser = { id: string; name: string | null; email: string | null; role: string };
@@ -143,7 +143,7 @@ export default function ManagerOverridePage() {
     <AppShell>
       <div className="flex items-center gap-3 mb-6">
         <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <Shield className="h-5 w-5" />
+          <KeyRound className="h-5 w-5" />
         </div>
         <div>
           <PageTitle>

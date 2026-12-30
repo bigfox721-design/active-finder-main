@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Calendar, History, Loader2, RotateCcw, Search } from "lucide-react";
+import { Activity, Calendar, Loader2, RotateCcw, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const actionLabel = (action: string) =>
@@ -108,7 +108,7 @@ export default function ActivityStatus() {
     <AppShell>
       <div className="flex items-center gap-3 mb-6">
         <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <History className="h-5 w-5" />
+          <Activity className="h-5 w-5" />
         </div>
         <div>
           <PageTitle>

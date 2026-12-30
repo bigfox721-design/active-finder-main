@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
 import { Card } from "@/components/ui/card";
@@ -273,12 +274,14 @@ export default function BOMManagement() {
   return (
     <AppShell>
       <div className="mb-6">
-        <PageTitle>
-          Bill of <span className="text-gradient">Materials</span>
-        </PageTitle>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Configure raw material requirements for products and their sub-products.
-        </p>
+        <PageHeading icon={<Boxes />}>
+          <PageTitle className="flex-wrap gap-y-0">
+            Bill of <span className="text-gradient">Materials</span>
+          </PageTitle>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Configure raw material requirements for products and their sub-products.
+          </p>
+        </PageHeading>
       </div>
 
       {/* Product Selector */}

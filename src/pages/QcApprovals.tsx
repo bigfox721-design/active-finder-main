@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -667,24 +668,21 @@ export default function QcApprovalsPage() {
   return (
     <AppShell>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
+        <PageHeading icon={<ShieldCheck />}>
           <div className="flex items-center gap-3 flex-wrap">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Quality Control
-            </p>
+            <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+              QC <span className="text-gradient">Approvals</span>
+            </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
               <ShieldCheck className="h-3 w-3" />
               Manager only
             </span>
           </div>
-          <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight mt-1.5 text-gradient">
-            QC <span className="text-gradient">Approvals</span>
-          </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Review QC inspections and finished-goods batches awaiting manager approval
             {branchName ? ` for ${branchName}` : ""}.
           </p>
-        </div>
+        </PageHeading>
       </header>
 
       {inspectionId && inspectionLoading && (

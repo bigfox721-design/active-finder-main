@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
 import { PageTitle } from "@/components/PageTitle";
+import styles from "./Suppliers.module.css";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,7 +34,19 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import type { Supplier } from "@/lib/types";
-import { Truck, Loader2, Plus, Pencil, CheckCircle2, XCircle, Search } from "lucide-react";
+import {
+  Users,
+  Loader2,
+  Plus,
+  Pencil,
+  CheckCircle2,
+  CirclePause,
+  Search,
+  Building2,
+  ContactRound,
+  Phone,
+  Mail,
+} from "lucide-react";
 
 export default function SuppliersPage() {
   const qc = useQueryClient();
@@ -48,15 +61,17 @@ export default function SuppliersPage() {
   const [formPhone, setFormPhone] = useState("");
   const [formEmail, setFormEmail] = useState("");
   const [formAddress, setFormAddress] = useState("");
-  const [formGst, setFormGst] = useState("");
   const [formStatus, setFormStatus] = useState<"active" | "inactive">("active");
-  const [formNotes, setFormNotes] = useState("");
 
-  const { data: suppliers = [], isLoading } = useQuery({
+  const {
+    data: suppliers = [],
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ["suppliers", statusFilter],
     queryFn: async () => {
       let q = supabase.from("suppliers").select("*").order("name", { ascending: true });
-      if (statusFilter !== "all") {
+      if (statusFilter === "active" || statusFilter === "inactive") {
         q = q.eq("status", statusFilter);
       }
       const { data, error } = await q;
@@ -83,9 +98,7 @@ export default function SuppliersPage() {
     setFormPhone("");
     setFormEmail("");
     setFormAddress("");
-    setFormGst("");
     setFormStatus("active");
-    setFormNotes("");
     setEditingSupplier(null);
   };
 
@@ -101,9 +114,7 @@ export default function SuppliersPage() {
     setFormPhone(sup.phone ?? "");
     setFormEmail(sup.email ?? "");
     setFormAddress(sup.address ?? "");
-    setFormGst(sup.gst_number ?? "");
     setFormStatus(sup.status);
-    setFormNotes(sup.notes ?? "");
     setDialogOpen(true);
   };
 
@@ -117,29 +128,39 @@ export default function SuppliersPage() {
         phone: formPhone.trim() || null,
         email: formEmail.trim() || null,
         address: formAddress.trim() || null,
-        gst_number: formGst.trim() || null,
         status: formStatus,
-        notes: formNotes.trim() || null,
       };
 
       if (editingSupplier) {
-        const { error } = await supabase
+        const { data, error } = await supabase
           .from("suppliers")
           .update(payload)
-          .eq("id", editingSupplier.id);
+          .eq("id", editingSupplier.id)
+          .select("id, name")
+          .maybeSingle();
         if (error) throw error;
+        if (!data)
+          throw new Error(
+            "Supplier was not updated. Check your edit access or refresh the supplier list.",
+          );
+        if (data.name !== payload.name)
+          throw new Error("The supplier name was not saved. Please refresh and retry.");
       } else {
         const { error } = await supabase.from("suppliers").insert(payload);
         if (error) throw error;
       }
     },
-    onSuccess: () => {
+    onSuccess: async () => {
+      if (editingSupplier && editingSupplier.name !== formName.trim()) setSearch("");
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["suppliers"] }),
+        qc.invalidateQueries({ queryKey: ["purchase_orders"] }),
+      ]);
       toast.success(editingSupplier ? "Supplier updated" : "Supplier created");
-      qc.invalidateQueries({ queryKey: ["suppliers"] });
       setDialogOpen(false);
       resetForm();
     },
-    onError: (e: any) => toast.error(e?.message ?? "Failed to save supplier"),
+    onError: (e) => toast.error(e?.message ?? "Failed to save supplier"),
   });
 
   const stats = useMemo(() => {
@@ -150,121 +171,148 @@ export default function SuppliersPage() {
 
   return (
     <AppShell>
-      <div className="flex items-center gap-3 mb-6">
-        <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <Truck className="h-5 w-5" />
-        </div>
-        <div>
-          <PageTitle>
-            Supplier <span className="text-gradient">Management</span>
-          </PageTitle>
-          <p className="text-sm text-muted-foreground">Manage your suppliers and vendor contacts</p>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-blue-500/10 grid place-items-center">
-              <Truck className="h-5 w-5 text-blue-500" />
+      <div className={styles.page}>
+        <header className="flex flex-wrap items-center justify-between gap-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+              <Users className="size-5" aria-hidden="true" />
             </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.total}</p>
-              <p className="text-xs text-muted-foreground">Total Suppliers</p>
+            <div className="min-w-0">
+              <PageTitle className="flex-wrap gap-y-0">
+                Supplier <span className="text-gradient">Management</span>
+              </PageTitle>
+              <p className="text-sm text-muted-foreground">
+                Manage your suppliers and vendor contacts
+              </p>
             </div>
           </div>
-        </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-green-500/10 grid place-items-center">
-              <CheckCircle2 className="h-5 w-5 text-green-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.active}</p>
-              <p className="text-xs text-muted-foreground">Active</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-red-500/10 grid place-items-center">
-              <XCircle className="h-5 w-5 text-red-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.inactive}</p>
-              <p className="text-xs text-muted-foreground">Inactive</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Actions Bar */}
-      <Card className="p-5 mb-6">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search suppliers..."
-              className="pl-9"
-            />
-          </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="inactive">Inactive</SelectItem>
-            </SelectContent>
-          </Select>
           <Button className="gap-1.5" onClick={openCreate}>
-            <Plus className="h-4 w-4" />
+            <Plus className="size-4" />
             Add Supplier
           </Button>
-        </div>
-      </Card>
-
-      {/* Suppliers Table */}
-      <Card className="p-5">
-        {isLoading ? (
-          <div className="flex justify-center py-10">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
+        </header>
+        <dl className={styles.stats}>
+          {(
+            [
+              ["Total suppliers", stats.total, Building2, "bg-accent/10 text-accent"],
+              ["Active", stats.active, CheckCircle2, "bg-primary/10 text-primary"],
+              ["Inactive", stats.inactive, CirclePause, "bg-secondary text-muted-foreground"],
+            ] as const
+          ).map(([label, value, Icon, tone]) => (
+            <div key={label} className={styles.metric + " glass rounded-2xl"}>
+              <dt className="text-muted-foreground">
+                <span className={styles.metricIcon + " " + tone}>
+                  <Icon size={19} aria-hidden="true" />
+                </span>
+                {label}
+              </dt>
+              <dd className="font-display font-semibold tabular-nums">
+                {isLoading || isError ? "\u2014" : value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+        <Card className="glass overflow-hidden rounded-2xl">
+          <div className={styles.toolbar}>
+            <h2 className="mr-auto flex items-center gap-2 font-display text-base font-semibold">
+              <ContactRound className="size-5 text-primary" aria-hidden="true" />
+              Supplier directory
+              {!isLoading && !isError && (
+                <span className="rounded-full bg-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">
+                  {filtered.length}
+                </span>
+              )}
+            </h2>
+            <div className={styles.search}>
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                type="search"
+                aria-label="Search suppliers"
+                placeholder="Search suppliers or contacts"
+                className="pl-9"
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger aria-label="Filter suppliers by status" className="w-[140px]">
+                <SelectValue placeholder="Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All statuses</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
+          {isError ? (
+            <p role="alert" className="p-6 text-sm text-destructive">
+              Could not load suppliers. Please refresh and try again.
+            </p>
+          ) : isLoading ? (
+            <div className="flex justify-center py-10">
+              <Loader2 className="h-6 w-6 animate-spin text-primary" />
+            </div>
+          ) : (
+            <Table className={styles.directory} aria-label="Supplier directory">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Contact Person</TableHead>
+                  <TableHead>Supplier</TableHead>
+                  <TableHead>Contact person</TableHead>
                   <TableHead>Phone</TableHead>
                   <TableHead>Email</TableHead>
-                  <TableHead>GST Number</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead className="text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filtered.map((sup) => (
-                  <TableRow key={sup.id}>
-                    <TableCell className="font-medium">{sup.name}</TableCell>
-                    <TableCell>{sup.contact_person ?? "—"}</TableCell>
-                    <TableCell>{sup.phone ?? "—"}</TableCell>
-                    <TableCell>{sup.email ?? "—"}</TableCell>
-                    <TableCell>{sup.gst_number ?? "—"}</TableCell>
+                  <TableRow key={sup.id} className={styles.supplier}>
+                    <TableCell>
+                      <div className={styles.identity}>
+                        <span aria-hidden="true" className={styles.initials}>
+                          {sup.name
+                            .trim()
+                            .split(/\s+/)
+                            .slice(0, 2)
+                            .map((word) => word[0])
+                            .join("")
+                            .toUpperCase()}
+                        </span>
+                        <strong className="min-w-0 font-semibold">{sup.name}</strong>
+                      </div>
+                    </TableCell>
+                    <TableCell data-label="Contact">{sup.contact_person || "\u2014"}</TableCell>
+                    <TableCell data-label="Phone" className="tabular-nums">
+                      {sup.phone ? (
+                        <a className={styles.contact} href={"tel:" + sup.phone}>
+                          <Phone size={14} aria-hidden="true" />
+                          {sup.phone}
+                        </a>
+                      ) : (
+                        "\u2014"
+                      )}
+                    </TableCell>
+                    <TableCell data-label="Email">
+                      {sup.email ? (
+                        <a className={styles.contact} href={"mailto:" + sup.email}>
+                          <Mail size={14} aria-hidden="true" />
+                          {sup.email}
+                        </a>
+                      ) : (
+                        "\u2014"
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge
                         variant="outline"
                         className={
                           sup.status === "active"
-                            ? "bg-green-500/10 text-green-600 border-green-200"
-                            : "bg-red-500/10 text-red-600 border-red-200"
+                            ? "gap-1.5 rounded-full bg-success/10 text-success border-success/20 light:text-emerald-800"
+                            : "gap-1.5 rounded-full bg-muted text-muted-foreground border-border"
                         }
                       >
+                        <span className="size-1.5 rounded-full bg-current" />
                         {sup.status === "active" ? "Active" : "Inactive"}
                       </Badge>
                     </TableCell>
@@ -272,7 +320,8 @@ export default function SuppliersPage() {
                       <Button
                         size="sm"
                         variant="outline"
-                        className="h-7 text-xs gap-1"
+                        aria-label={"Edit " + sup.name}
+                        className="h-8 text-xs gap-1.5 rounded-lg bg-transparent hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
                         onClick={() => openEdit(sup)}
                       >
                         <Pencil className="h-3 w-3" />
@@ -283,17 +332,16 @@ export default function SuppliersPage() {
                 ))}
                 {filtered.length === 0 && (
                   <TableRow>
-                    <TableCell colSpan={7} className="text-center py-8 text-muted-foreground">
+                    <TableCell colSpan={6} className="text-center py-8 text-muted-foreground">
                       No suppliers found.
                     </TableCell>
                   </TableRow>
                 )}
               </TableBody>
             </Table>
-          </div>
-        )}
-      </Card>
-
+          )}
+        </Card>
+      </div>
       {/* Create/Edit Dialog */}
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-w-lg">
@@ -325,21 +373,13 @@ export default function SuppliersPage() {
                 placeholder="e.g. +91 98765 43210"
               />
             </div>
-            <div>
+            <div className="col-span-2">
               <Label className="mb-1.5 block">Email</Label>
               <Input
                 type="email"
                 value={formEmail}
                 onChange={(e) => setFormEmail(e.target.value)}
                 placeholder="e.g. sales@abc.com"
-              />
-            </div>
-            <div>
-              <Label className="mb-1.5 block">GST Number</Label>
-              <Input
-                value={formGst}
-                onChange={(e) => setFormGst(e.target.value)}
-                placeholder="e.g. 22AAAAA0000A1Z5"
               />
             </div>
             <div className="col-span-2">
@@ -351,7 +391,7 @@ export default function SuppliersPage() {
                 rows={2}
               />
             </div>
-            <div>
+            <div className="col-span-2">
               <Label className="mb-1.5 block">Status</Label>
               <Select
                 value={formStatus}
@@ -365,14 +405,6 @@ export default function SuppliersPage() {
                   <SelectItem value="inactive">Inactive</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div>
-              <Label className="mb-1.5 block">Notes</Label>
-              <Input
-                value={formNotes}
-                onChange={(e) => setFormNotes(e.target.value)}
-                placeholder="Any additional notes"
-              />
             </div>
           </div>
           <DialogFooter>

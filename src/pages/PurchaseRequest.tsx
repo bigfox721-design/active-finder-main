@@ -1,7 +1,15 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
-import { PageTitle } from "@/components/PageTitle";
+import { KpiCard } from "@/components/KpiCard";
+import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableBody,
+  TableRow,
+  TableCell,
+} from "@/components/ui/table";
 import { Card } from "@/components/ui/card";
 import {
   Select,
@@ -12,21 +20,31 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+import styles from "./PurchaseRequest.module.css";
 import { supabase } from "@/integrations/supabase/client";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { useNavigate } from "@tanstack/react-router";
 import { useBranch } from "@/hooks/useBranch";
-import { availableToOrder, committedQuantity, type Demand } from "@/lib/purchase-workflow";
+import {
+  availableToOrder,
+  committedQuantity,
+  groupPurchaseRequests,
+  purchaseRequestDay,
+  purchaseRequestStatus,
+  type Demand,
+} from "@/lib/purchase-workflow";
 import { allRows } from "@/hooks/usePurchaseOrders";
-import { ShoppingCart, Loader2, CheckCircle2, Clock, Package, Plus } from "lucide-react";
+import {
+  type LucideIcon,
+  CircleDashed,
+  Info,
+  ShoppingCart,
+  Loader2,
+  CheckCircle2,
+  Clock,
+  Package,
+  Plus,
+} from "lucide-react";
 
 const db = supabase as unknown as SupabaseClient;
 
@@ -57,46 +75,79 @@ type PurchaseRequestRow = {
   approved_by_user?: { name: string | null } | null;
 };
 
-const STATUS_CONFIG: Record<string, { label: string; color: string; icon: React.ElementType }> = {
-  pending: { label: "Pending", color: "bg-yellow-500/10 text-yellow-500", icon: Clock },
-  approved: { label: "Approved", color: "bg-blue-500/10 text-blue-500", icon: CheckCircle2 },
-  purchased: { label: "Purchased", color: "bg-purple-500/10 text-purple-500", icon: ShoppingCart },
-  received: { label: "Received", color: "bg-green-500/10 text-green-500", icon: Package },
+const STATUS_CONFIG: Record<string, { label: string; color: string; icon: LucideIcon }> = {
+  pending: {
+    label: "Pending",
+    color: "bg-yellow-500/10 text-amber-400 light:text-amber-800",
+    icon: Clock,
+  },
+  approved: {
+    label: "Approved",
+    color: "bg-blue-500/10 text-blue-400 light:text-blue-700",
+    icon: CheckCircle2,
+  },
+  partial: {
+    label: "Partial",
+    color: "bg-orange-500/10 text-orange-400 light:text-orange-800",
+    icon: CircleDashed,
+  },
+  purchased: {
+    label: "Purchased",
+    color: "bg-purple-500/10 text-purple-400 light:text-purple-700",
+    icon: ShoppingCart,
+  },
+  received: {
+    label: "Received",
+    color: "bg-green-500/10 text-green-400 light:text-green-700",
+    icon: Package,
+  },
   cancelled: { label: "Cancelled", color: "bg-red-500/10 text-red-500", icon: Clock },
 };
 
 const PRIORITY_CONFIG: Record<string, string> = {
-  low: "bg-gray-500/10 text-gray-500",
-  normal: "bg-blue-500/10 text-blue-500",
-  high: "bg-orange-500/10 text-orange-500",
-  urgent: "bg-red-500/10 text-red-500",
+  low: "bg-gray-500",
+  normal: "bg-blue-400",
+  high: "bg-orange-500",
+  urgent: "bg-red-500",
+};
+
+const sectionLabel = "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
+const summaryTones = {
+  pending: "warning",
+  approved: "accent",
+  partial: "warning",
+  purchased: "accent",
+  received: "success",
+} as const;
+const sections = ["Pending", "Finished", "Cancelled"] as const;
+const sectionStatuses = {
+  Pending: ["pending", "approved", "partial"],
+  Finished: ["purchased", "received"],
+  Cancelled: ["cancelled"],
 };
 
 export default function PurchaseRequest() {
   const navigate = useNavigate();
   const { branchId } = useBranch();
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [section, setSection] = useState<(typeof sections)[number]>("Pending");
 
   const {
-    data: requests = [],
+    data: rows = [],
     isLoading,
     isError,
   } = useQuery({
-    queryKey: ["purchase_requests", "list", branchId, statusFilter],
+    queryKey: ["purchase_requests", "list", branchId],
     enabled: !!branchId,
     queryFn: async () => {
       const rows = (await allRows((start, end) => {
-        let query = db
+        const query = db
           .from("purchase_requests")
           .select(
             "*, raw_material:raw_materials(name), product:products(name),orders:purchase_orders(status,quantity,received_qty)",
           )
           .eq("branch_id", branchId!)
           .order("created_at", { ascending: false });
-
-        if (statusFilter !== "all") {
-          query = query.eq("status", statusFilter);
-        }
 
         return query.order("id").range(start, end);
       })) as unknown as PurchaseRequestRow[];
@@ -131,179 +182,193 @@ export default function PurchaseRequest() {
     },
   });
 
-  const stats = useMemo(() => {
-    const pending = requests.filter((r) => r.status === "pending").length;
-    const approved = requests.filter((r) => r.status === "approved").length;
-    const purchased = requests.filter((r) => r.status === "purchased").length;
-    const received = requests.filter((r) => r.status === "received").length;
-    return { pending, approved, purchased, received };
-  }, [requests]);
+  const { groups, stats } = useMemo(() => {
+    const groups = groupPurchaseRequests(rows);
+    const counts = { pending: 0, approved: 0, partial: 0, purchased: 0, received: 0 };
+    for (const row of [...groups.Pending, ...groups.Finished]) {
+      const status = purchaseRequestStatus(row);
+      if (Object.hasOwn(counts, status)) counts[status as keyof typeof counts]++;
+    }
+    return { groups, stats: counts };
+  }, [rows]);
+  const requests = groups[section].filter(
+    (row) => statusFilter === "all" || purchaseRequestStatus(row) === statusFilter,
+  );
 
   return (
     <AppShell>
-      <div className="flex items-center gap-3 mb-6">
-        <div className="h-10 w-10 grid place-items-center rounded-lg bg-primary/15 text-primary">
-          <ShoppingCart className="h-5 w-5" />
+      <div className={styles.page}>
+        <header>
+          <p className={sectionLabel}>Materials &amp; procurement</p>
+          <h1 className="mt-1.5 flex items-center gap-3 font-display text-3xl font-bold tracking-tight md:text-4xl">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
+              <ShoppingCart className="size-5" aria-hidden="true" />
+            </span>
+            <span>
+              Purchase{" "}
+              <span className="text-gradient light:[--gradient-primary:linear-gradient(135deg,#08744d,#036481)]">
+                Requests
+              </span>
+            </span>
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Manage raw material purchase requests
+          </p>
+        </header>
+        <div className={styles.summary}>
+          {(Object.keys(summaryTones) as (keyof typeof summaryTones)[]).map((key) => {
+            const { label, icon } = STATUS_CONFIG[key];
+            return (
+              <KpiCard
+                key={key}
+                icon={icon}
+                value={isLoading || isError ? "\u2014" : stats[key]}
+                label={key === "pending" ? "Pending approval" : label}
+                tone={stats[key] ? summaryTones[key] : "default"}
+              />
+            );
+          })}
         </div>
-        <div>
-          <PageTitle>
-            Purchase <span className="text-gradient">Requests</span>
-          </PageTitle>
-          <p className="text-sm text-muted-foreground">Manage raw material purchase requests</p>
-        </div>
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-yellow-500/10 grid place-items-center">
-              <Clock className="h-5 w-5 text-yellow-500" />
+        <Card className="glass min-w-0 rounded-2xl p-4 sm:p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div role="group" aria-label="Request progress" className="flex flex-wrap gap-2">
+              {sections.map((name) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={section === name}
+                  className="rounded-full border px-3 py-1.5 text-xs text-muted-foreground aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:text-primary"
+                  onClick={() => {
+                    setSection(name);
+                    setStatusFilter("all");
+                  }}
+                >
+                  {name} {!isLoading && !isError && <strong>{groups[name].length}</strong>}
+                </button>
+              ))}
             </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.pending}</p>
-              <p className="text-xs text-muted-foreground">Pending</p>
-            </div>
+            {section !== "Cancelled" && (
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger aria-label="Filter by status" className="h-9 w-40 text-sm">
+                  <SelectValue placeholder="Filter by status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All statuses</SelectItem>
+                  {sectionStatuses[section].map((value) => (
+                    <SelectItem key={value} value={value}>
+                      {STATUS_CONFIG[value].label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
-        </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-blue-500/10 grid place-items-center">
-              <CheckCircle2 className="h-5 w-5 text-blue-500" />
+          {section === "Finished" && (
+            <p className="mb-3 text-xs text-muted-foreground">
+              Fully ordered requests appear here, including those awaiting delivery.
+            </p>
+          )}
+          {isError ? (
+            <p className="border-t p-6 text-sm text-destructive" role="alert">
+              Could not load requests for this branch.
+            </p>
+          ) : isLoading ? (
+            <div className="flex justify-center border-t py-10" role="status">
+              <Loader2 className="size-6 animate-spin text-primary" />
+              <span className="sr-only">Loading requests</span>
             </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.approved}</p>
-              <p className="text-xs text-muted-foreground">Approved</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-purple-500/10 grid place-items-center">
-              <ShoppingCart className="h-5 w-5 text-purple-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.purchased}</p>
-              <p className="text-xs text-muted-foreground">Purchased</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4 glass">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-green-500/10 grid place-items-center">
-              <Package className="h-5 w-5 text-green-500" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.received}</p>
-              <p className="text-xs text-muted-foreground">Received</p>
-            </div>
-          </div>
-        </Card>
-      </div>
-
-      {/* Filter */}
-      <Card className="p-5 mb-6">
-        <div className="flex items-center gap-4">
-          <div className="w-48">
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger>
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="approved">Approved</SelectItem>
-                <SelectItem value="purchased">Purchased</SelectItem>
-                <SelectItem value="received">Received</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="text-sm text-muted-foreground">{requests.length} request(s)</div>
-        </div>
-      </Card>
-
-      {/* Requests Table */}
-      <Card className="p-5">
-        <h2 className="text-base font-semibold mb-4">Purchase Requests</h2>
-
-        {isError ? (
-          <p role="alert">Could not load requests for this branch.</p>
-        ) : isLoading ? (
-          <div className="flex justify-center py-10">
-            <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <Table>
+          ) : requests.length === 0 ? (
+            <p className="border-t py-10 text-center text-sm text-muted-foreground">
+              No {section.toLowerCase()} requests match the filters.
+            </p>
+          ) : (
+            <Table className={styles.table} aria-label="Raw material purchase requests">
               <TableHeader>
                 <TableRow>
-                  <TableHead>Material</TableHead>
-                  <TableHead>Product</TableHead>
-                  <TableHead className="text-right">Qty</TableHead>
-                  <TableHead className="text-right">Received</TableHead>
-                  <TableHead className="text-right">On order</TableHead>
-                  <TableHead className="text-right">To order</TableHead>
-                  <TableHead>Week</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Requested By</TableHead>
-                  <TableHead className="text-right">Action</TableHead>
+                  <TableHead>Material / Product</TableHead>
+                  {["Requested", "Received", "On order", "To order"].map((label) => (
+                    <TableHead key={label} className={styles.quantity}>
+                      {label}
+                    </TableHead>
+                  ))}
+                  <TableHead>Week / Requester</TableHead>
+                  <TableHead>Status / Priority</TableHead>
+                  <TableHead>Action</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {requests.map((req) => {
-                  const statusConfig = STATUS_CONFIG[req.status] ?? STATUS_CONFIG.pending;
+                  const statusConfig =
+                    STATUS_CONFIG[purchaseRequestStatus(req)] ?? STATUS_CONFIG.pending;
                   const StatusIcon = statusConfig.icon;
                   const remaining = availableToOrder(req);
                   return (
                     <TableRow key={req.id}>
-                      <TableCell className="font-medium">
-                        {req.raw_material?.name ?? "Unknown"}
+                      <TableCell>
+                        <strong className="text-sm font-semibold">
+                          {req.raw_material?.name ?? "Unknown"}
+                        </strong>
+                        <span className={styles.detail}>{req.product?.name ?? "\u2014"}</span>
+                        <time className={styles.detail} dateTime={req.created_at}>
+                          Requested {purchaseRequestDay(req.created_at)}
+                        </time>
+                      </TableCell>
+                      <TableCell className={styles.quantity} data-label="Requested">
+                        {req.quantity} <span>{req.unit}</span>
+                      </TableCell>
+                      <TableCell className={styles.quantity} data-label="Received">
+                        {req.received_qty ?? 0} <span>{req.unit}</span>
+                      </TableCell>
+                      <TableCell className={styles.quantity} data-label="On order">
+                        {committedQuantity(req)} <span>{req.unit}</span>
+                      </TableCell>
+                      <TableCell
+                        className={styles.quantity + " font-semibold"}
+                        data-label="To order"
+                      >
+                        {req.status === "cancelled" ? (
+                          "\u2014"
+                        ) : (
+                          <>
+                            {remaining} <span>{req.unit}</span>
+                          </>
+                        )}
                       </TableCell>
                       <TableCell>
-                        {req.product?.name ?? <span className="text-muted-foreground">—</span>}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {req.quantity} {req.unit}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        <span
-                          className={
-                            req.received_qty < req.quantity ? "text-orange-600" : "text-emerald-600"
-                          }
-                        >
-                          {req.received_qty ?? 0} {req.unit}
+                        <span>
+                          {req.week_start} to {req.week_end}
+                        </span>
+                        <span className={styles.detail}>
+                          By {req.requested_by_user?.name ?? "System"}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
-                        {committedQuantity(req)} {req.unit}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {req.status === "cancelled" ? "—" : remaining + " " + req.unit}
-                      </TableCell>
-                      <TableCell className="text-sm">
-                        {req.week_start} to {req.week_end}
-                      </TableCell>
                       <TableCell>
-                        <Badge variant="outline" className={PRIORITY_CONFIG[req.priority] ?? ""}>
-                          {req.priority}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="outline" className={statusConfig.color}>
-                          <StatusIcon className="h-3 w-3 mr-1" />
+                        <Badge
+                          variant="outline"
+                          className={
+                            statusConfig.color +
+                            " gap-1 rounded-full border-transparent px-2 py-1 font-medium"
+                          }
+                        >
+                          <StatusIcon size={13} />
                           {statusConfig.label}
                         </Badge>
+                        <div className={styles.detail}>
+                          <span
+                            className={
+                              "mr-1 inline-block size-1.5 rounded-full " +
+                              (PRIORITY_CONFIG[req.priority] ?? "bg-current")
+                            }
+                          />
+                          <span className="capitalize">{req.priority}</span> priority
+                        </div>
                       </TableCell>
-                      <TableCell className="text-sm">
-                        {req.requested_by_user?.name ?? "System"}
-                      </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell>
                         {["pending", "approved", "purchased"].includes(req.status) &&
                         remaining > 0 ? (
                           req.committed_qty == null ? (
-                            <span className="text-xs text-muted-foreground">
+                            <span className={styles.warning}>
+                              <Info size={14} />
                               Linking requires database update
                             </span>
                           ) : (
@@ -326,18 +391,11 @@ export default function PurchaseRequest() {
                     </TableRow>
                   );
                 })}
-                {requests.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={11} className="text-center py-8 text-muted-foreground">
-                      No purchase requests found.
-                    </TableCell>
-                  </TableRow>
-                )}
               </TableBody>
             </Table>
-          </div>
-        )}
-      </Card>
+          )}
+        </Card>
+      </div>
     </AppShell>
   );
 }

@@ -1,0 +1,53 @@
+.card {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 14px;
+  padding: 16px;
+  min-width: 0;
+}
+.pieLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+@container (min-width: 510px) {
+  .pieLayout {
+    grid-template-columns: minmax(148px, 35%) minmax(0, 1fr);
+  }
+}
+.pie {
+  display: block;
+  width: min(100%, 148px);
+  height: auto;
+  aspect-ratio: 1;
+  justify-self: center;
+}
+.legend {
+  min-width: 0;
+  max-height: 160px;
+  overflow-y: auto;
+}
+.row {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto auto;
+  gap: 12px;
+  padding: 8px 4px;
+  align-items: center;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+@container (max-width: 390px) {
+  .icon {
+    display: none;
+  }
+}

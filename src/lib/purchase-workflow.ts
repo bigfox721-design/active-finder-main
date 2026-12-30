@@ -21,6 +21,32 @@ export function availableToOrder(request: Demand) {
     request.quantity - Number(request.received_qty ?? 0) - committedQuantity(request),
   );
 }
+export function purchaseRequestStatus(request: Demand & { status: string }) {
+  if (request.status !== "purchased") return request.status;
+  const remaining = availableToOrder(request);
+  return remaining > 0 && remaining < request.quantity ? "partial" : request.status;
+}
+
+const requestDay = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Kolkata" });
+
+export function purchaseRequestDay(createdAt: string) {
+  return requestDay.format(new Date(createdAt));
+}
+
+export function groupPurchaseRequests<T extends Demand & { status: string }>(rows: T[]) {
+  const groups: { Pending: T[]; Finished: T[]; Cancelled: T[] } = {
+    Pending: [],
+    Finished: [],
+    Cancelled: [],
+  };
+  for (const row of rows) {
+    if (row.status === "cancelled") groups.Cancelled.push(row);
+    else if (row.status === "received" || availableToOrder(row) === 0) groups.Finished.push(row);
+    else groups.Pending.push(row);
+  }
+  return groups;
+}
+
 export function stockPostingParams(
   poId: string,
   items: PurchaseLine[],

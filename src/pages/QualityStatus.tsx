@@ -1,5 +1,6 @@
 import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -466,23 +467,20 @@ export default function QualityStatusPage() {
   return (
     <AppShell>
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div className="min-w-0">
+        <PageHeading icon={<ClipboardCheck />}>
           <div className="flex items-center gap-3 flex-wrap">
-            <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
-              Quality Control
-            </p>
+            <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight text-foreground">
+              Quality <span className="text-gradient">Status</span>
+            </h1>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-success/30 bg-success/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-success">
               <span className="h-1.5 w-1.5 rounded-full bg-success animate-pulse" />
               Live
             </span>
           </div>
-          <h1 className="font-display text-3xl md:text-4xl font-bold tracking-tight mt-1.5 text-gradient">
-            Quality <span className="text-gradient">Status</span>
-          </h1>
           <p className="text-sm text-muted-foreground mt-1">
             Read-only view of quality checks{branchName ? ` for ${branchName}` : ""}
           </p>
-        </div>
+        </PageHeading>
       </header>
 
       {/* Dashboard Cards */}
