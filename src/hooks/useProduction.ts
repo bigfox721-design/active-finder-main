@@ -5,6 +5,10 @@ import { todayISO } from "@/lib/format";
 import { useBranch } from "./useBranch";
 import { useCreateActivityLog } from "./useActivityLog";
 import type { Tables } from "@/integrations/supabase/types";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+// The MySQL notification fields are missing from the legacy generated type.
+const notifications = (supabase as SupabaseClient).from("notifications");
 
 export const useProducts = () => {
   const { branchId } = useBranch();
@@ -153,7 +157,7 @@ export const useUpsertEntry = () => {
               const stockMsg = `Raw material out of stock for ${productName}:\n${outOfStock.map((s) => `• ${s}`).join("\n")}`;
 
               // Notify purchase team
-              await supabase.from("notifications").insert({
+              const { error: notificationError } = await notifications.insert({
                 branch_id: branchId,
                 type: "stock_alert",
                 title: "Out of Stock - Purchase Required",
@@ -161,6 +165,7 @@ export const useUpsertEntry = () => {
                 is_read: false,
                 target_role: "purchase",
               });
+              if (notificationError) throw notificationError;
 
               throw new Error(
                 `Out of stock: ${outOfStock.join(", ")}. Purchase team has been notified.`,
@@ -190,7 +195,7 @@ export const useUpsertEntry = () => {
             product_id: input.product_id,
             entry_date: input.entry_date,
             target_qty: input.target_qty ?? 0,
-            completed_qty: input.completed_qty ?? 0,
+            completed_qty: 0,
             notes: input.notes ?? null,
             manpower: input.manpower ?? null,
             delay_reason: input.delay_reason ?? null,
@@ -201,6 +206,11 @@ export const useUpsertEntry = () => {
           .maybeSingle();
         if (error) throw error;
         entryId = inserted?.id ?? null;
+        if (entryId && newCompleted > 0) {
+          const {error: completionError}=await supabase.from("production_entries")
+            .update({completed_qty:newCompleted}).eq("id",entryId);
+          if(completionError) throw completionError;
+        }
       }
 
       const { data: prod } = await supabase
@@ -213,7 +223,7 @@ export const useUpsertEntry = () => {
       if (justCompleted && branchId) {
         const msg = `${productName} - ${newCompleted} units completed on ${input.entry_date}. Ready for quality check.`;
 
-        await supabase.from("notifications").insert({
+        await notifications.insert({
           branch_id: branchId,
           type: "production_completed",
           title: "Production Completed - QC Required",

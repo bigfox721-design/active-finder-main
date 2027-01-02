@@ -1,3 +1,4 @@
+import { QcImage, qcPhotoIds, uploadQcImage } from "@/components/QcImage";
 import { useState, useRef, useCallback, useEffect, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/AppShell";
@@ -180,28 +181,9 @@ function CameraCapture({ onCapture, disabled }: CameraCaptureProps) {
       }
 
       setUploading(true);
-      const fileName = `qc-capture-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
-      const filePath = `quality-checks/${fileName}`;
-
-      const { error: uploadError } = await supabase.storage
-        .from("qc-photos")
-        .upload(filePath, blob, { contentType: "image/jpeg" });
-
-      if (uploadError) {
-        console.error("Upload error:", uploadError);
-        toast.error("Failed to save photo: " + uploadError.message);
-        setUploading(false);
-        return;
-      }
-
-      const { data } = supabase.storage.from("qc-photos").getPublicUrl(filePath);
-      if (data?.publicUrl) {
-        onCapture(data.publicUrl);
-        toast.success("Photo captured");
-        stopCamera();
-      } else {
-        toast.error("Failed to get photo URL");
-      }
+      onCapture(await uploadQcImage(blob, "qc-capture-" + Date.now() + ".jpg"));
+      toast.success("Photo captured");
+      stopCamera();
     } catch (err: any) {
       console.error("Capture error:", err);
       toast.error("Capture failed: " + (err?.message || "Unknown error"));
@@ -289,19 +271,7 @@ function PhotoViewerContent({
   const [zoomIdx, setZoomIdx] = useState<number | null>(null);
   const [compare, setCompare] = useState(false);
 
-  const fixPhotos = (arr: any): string[] => {
-    if (!arr) return [];
-    if (typeof arr === "string") {
-      try {
-        arr = JSON.parse(arr);
-      } catch {
-        return [];
-      }
-    }
-    if (!Array.isArray(arr)) arr = [arr];
-    return arr.flat(Infinity).filter((u: any) => typeof u === "string" && u.startsWith("http"));
-  };
-
+  const fixPhotos = qcPhotoIds;
   const bf = fixPhotos(viewer.before);
   const af = fixPhotos(viewer.after);
   const rf = fixPhotos(viewer.rejection);
@@ -327,7 +297,7 @@ function PhotoViewerContent({
             <h3 className="text-sm font-medium mb-2">Before QC</h3>
             <div className="space-y-2">
               {bf.slice(0, 1).map((url, i) => (
-                <img
+                <QcImage
                   key={i}
                   src={url}
                   alt="Before"
@@ -344,7 +314,7 @@ function PhotoViewerContent({
             <h3 className="text-sm font-medium mb-2">After QC</h3>
             <div className="space-y-2">
               {af.slice(0, 1).map((url, i) => (
-                <img
+                <QcImage
                   key={i}
                   src={url}
                   alt="After"
@@ -365,7 +335,7 @@ function PhotoViewerContent({
               <h3 className="text-sm font-medium mb-2">Before QC ({bf.length})</h3>
               <div className="flex flex-wrap gap-2">
                 {bf.map((url, i) => (
-                  <img
+                  <QcImage
                     key={i}
                     src={url}
                     alt={`Before ${i + 1}`}
@@ -384,7 +354,7 @@ function PhotoViewerContent({
               <h3 className="text-sm font-medium mb-2">After QC ({af.length})</h3>
               <div className="flex flex-wrap gap-2">
                 {af.map((url, i) => (
-                  <img
+                  <QcImage
                     key={i}
                     src={url}
                     alt={`After ${i + 1}`}
@@ -405,7 +375,7 @@ function PhotoViewerContent({
               </h3>
               <div className="flex flex-wrap gap-2">
                 {rf.map((url, i) => (
-                  <img
+                  <QcImage
                     key={i}
                     src={url}
                     alt={`Rejection ${i + 1}`}
@@ -442,7 +412,7 @@ function PhotoViewerContent({
                 <ChevronLeft className="h-8 w-8" />
               </button>
             )}
-            <img
+            <QcImage
               src={allPhotos[zoomIdx]}
               alt="Zoomed"
               className="max-h-[80vh] max-w-[90vw] object-contain rounded"
@@ -632,6 +602,9 @@ function QAPendingBatches() {
       qc.invalidateQueries({ queryKey: ["finished_goods_reinspection"] });
       qc.invalidateQueries({ queryKey: ["finished_goods"] });
       qc.invalidateQueries({ queryKey: ["approved_stock_summary"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["inventory_logs"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       qc.invalidateQueries({ queryKey: ["rework_orders"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to approve"),
@@ -656,6 +629,7 @@ function QAPendingBatches() {
       return data;
     },
     onSuccess: (_data: any) => {
+      qc.invalidateQueries({ queryKey: ["rejected_stock"] });
       const reworkQty = _data?.rework_qty ?? 0;
       toast.success(
         reworkQty > 0
@@ -706,6 +680,8 @@ function QAPendingBatches() {
       toast.success("Rework completed — reworked quantity sent to QA for re-inspection.");
       qc.invalidateQueries({ queryKey: ["rework_orders"] });
       qc.invalidateQueries({ queryKey: ["finished_goods_pending"] });
+      qc.invalidateQueries({ queryKey: ["finished_goods_reinspection"] });
+      qc.invalidateQueries({ queryKey: ["finished_goods"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to complete rework"),
   });
@@ -1249,19 +1225,23 @@ export default function QualityChecksPage() {
       toast.success("Quality check deleted");
       qc.invalidateQueries({ queryKey: ["quality_checks"] });
       qc.invalidateQueries({ queryKey: ["quality_dashboard"] });
+      qc.invalidateQueries({ queryKey: ["entries"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to delete"),
   });
 
   // Feature 5: Who Performed QC — fetch user names
   const { data: userMap = {} } = useQuery({
-    queryKey: ["user_names", branchId],
+    queryKey: ["user_names", branchId, checks.map(c => c.checked_by)],
     enabled: !!branchId,
     queryFn: async () => {
-      const { data } = await supabase.from("users").select("id, name, email");
+      const ids = [...new Set(checks.map(c => c.checked_by).filter((id): id is string => !!id))];
+      if (!ids.length) return {};
+      const { data } = await (supabase as any).rpc("get_user_display_names", { p_ids: ids });
       const map: Record<string, string> = {};
       for (const u of data ?? []) {
-        map[u.id] = u.name || u.email || "Unknown";
+        map[u.id] = u.name || u.role || "Unknown";
       }
       return map;
     },
@@ -1272,13 +1252,13 @@ export default function QualityChecksPage() {
     queryKey: ["resubmitted_products", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from("notifications")
         .select("reference_id")
         .eq("branch_id", branchId!)
         .eq("type", "quality_resubmission");
       if (error) return [];
-      const checkIds = (data ?? []).map((n) => n.reference_id).filter(Boolean);
+      const checkIds = (data ?? []).map((n: { reference_id: string | null }) => n.reference_id).filter((id: string | null): id is string => !!id);
       if (checkIds.length === 0) return [];
       const { data: checks } = await supabase
         .from("quality_checks")
@@ -1380,7 +1360,7 @@ export default function QualityChecksPage() {
     queryKey: ["pending_resubmissions", branchId],
     enabled: !!branchId && userRole === "quality",
     queryFn: async () => {
-      const { data: notifications, error } = await supabase
+      const { data: notifications, error } = await (supabase as any)
         .from("notifications")
         .select("id, title, message, reference_id, created_at, is_read")
         .eq("branch_id", branchId!)
@@ -1391,21 +1371,22 @@ export default function QualityChecksPage() {
       const results: any[] = [];
       for (const n of notifications ?? []) {
         // Get the rejected quality check details
+        if (!n.reference_id || !branchId) continue;
         const { data: qc } = await supabase
           .from("quality_checks")
-          .select("product_id, rejected_qty, rejection_reason, checked_at, created_at")
+          .select("product_id, rejected_qty, rejection_reason, checked_at, created_at, production_entry_id")
           .eq("id", n.reference_id)
           .maybeSingle();
 
-        if (!qc) continue;
+        if (!qc?.production_entry_id) continue;
 
         // Check if a newer QC check exists for this product (resubmission already processed)
         const { data: newerCheck } = await supabase
           .from("quality_checks")
           .select("id, created_at")
-          .eq("product_id", qc.product_id)
+          .eq("production_entry_id", qc.production_entry_id)
           .eq("branch_id", branchId)
-          .gt("created_at", qc.created_at)
+          .gt("created_at", qc.created_at ?? "")
           .order("created_at", { ascending: false })
           .limit(1)
           .maybeSingle();
@@ -1444,6 +1425,7 @@ export default function QualityChecksPage() {
           notificationId: n.id,
           productName,
           productId: qc.product_id,
+          checkedAt: qc.checked_at,
           rejectionReason: qc.rejection_reason,
           previousRejectedQty: qc.rejected_qty,
           resubmittedBy,
@@ -1500,7 +1482,7 @@ export default function QualityChecksPage() {
 
     const resubmitMsg = `Product has been resubmitted for quality checking:\n\nProduct: ${productName}\nResubmitted by: ${userRole === "manager" ? "Manager" : "User"}\nPrevious Rejection Reason: ${check.rejection_reason || "Not specified"}\n\nPlease perform quality check.`;
 
-    const { error } = await supabase.from("notifications").insert({
+    const { error } = await (supabase as any).from("notifications").insert({
       branch_id: branchId,
       type: "quality_resubmission",
       title: `Resubmitted: ${productName}`,
@@ -1531,7 +1513,7 @@ export default function QualityChecksPage() {
         Status: c.rejected_qty === 0 ? "Pass" : "Fail",
         "Rejection Reason": c.rejection_reason ?? "",
         Notes: c.quality_notes ?? "",
-        "Checked By": userMap[c.checked_by] ?? "—",
+        "Checked By": c.checked_by ? userMap[c.checked_by] ?? "—" : "—",
       });
     }
     if (rows.length === 0) return toast.error("No data to export");
@@ -1586,8 +1568,7 @@ export default function QualityChecksPage() {
     queryKey: ["entries", "quality-check", branchId, formProduct, formSubProduct, formDate],
     enabled: !!formProduct && !!formDate && !!branchId,
     queryFn: async () => {
-      const ids = [formProduct];
-      if (formSubProduct) ids.push(formSubProduct);
+      const ids = [formSubProduct || formProduct];
 
       const { data } = await (supabase as any)
         .from("production_entries")
@@ -1637,18 +1618,12 @@ export default function QualityChecksPage() {
   };
 
   const uploadFile = async (file: File): Promise<string | null> => {
-    const ext = file.name.split(".").pop() || "jpg";
-    const fileName = `qc-upload-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
-    const filePath = `quality-checks/${fileName}`;
-    const { error } = await supabase.storage
-      .from("qc-photos")
-      .upload(filePath, file, { contentType: file.type });
-    if (error) {
+    try {
+      return await uploadQcImage(file, file.name);
+    } catch {
       toast.error("Failed to upload photo");
       return null;
     }
-    const { data } = supabase.storage.from("qc-photos").getPublicUrl(filePath);
-    return data?.publicUrl ?? null;
   };
 
   const handleFileUpload = async (
@@ -1714,7 +1689,7 @@ export default function QualityChecksPage() {
             .eq("entry_date", formDate)
             .eq("branch_id", branchId!)
             .order("completed_qty", { ascending: false });
-          const spEntry = spEntryData && spEntryData.length > 0 ? spEntryData[0] : null;
+          const spEntry = spEntryData?.find((entry: { product_id: string }) => entry.product_id === sp.id);
 
           if (!spEntry) {
             toast.error(`No production entry found for ${sp.name}. QC not recorded.`);
@@ -1722,7 +1697,7 @@ export default function QualityChecksPage() {
           }
 
           await recordCheck.mutateAsync({
-            product_id: sp.id,
+            product_id: spEntry.product_id,
             production_entry_id: spEntry.id,
             total_produced: data.total,
             passed_qty: data.passed,
@@ -1770,7 +1745,9 @@ export default function QualityChecksPage() {
         return toast.error("At least one rejection photo is required when items are rejected");
     }
 
-    const effectiveProductId = formSubProduct || formProduct;
+    if (![total, passed, rejected, delivered].every(Number.isSafeInteger) || total <= 0 || passed + rejected !== total || delivered > passed)
+      return toast.error("Enter whole quantities. Passed and rejected must equal the total, and delivered cannot exceed passed.");
+    const effectiveProductId = todayProdEntry?.product_id ?? formProduct;
 
     // Safeguard: never submit a QC check when no production entry is expected/resolved.
     if (!todayProdEntry) {
@@ -2021,7 +1998,7 @@ export default function QualityChecksPage() {
                   <div className="flex flex-wrap gap-2 mb-2">
                     {photosBefore.map((url, i) => (
                       <div key={i} className="relative">
-                        <img
+                        <QcImage
                           src={url}
                           alt={`Before ${i + 1}`}
                           className="w-20 h-20 object-cover rounded-lg border"
@@ -2072,7 +2049,7 @@ export default function QualityChecksPage() {
                   <div className="flex flex-wrap gap-2 mb-2">
                     {photosAfter.map((url, i) => (
                       <div key={i} className="relative">
-                        <img
+                        <QcImage
                           src={url}
                           alt={`After ${i + 1}`}
                           className="w-20 h-20 object-cover rounded-lg border"
@@ -2188,7 +2165,7 @@ export default function QualityChecksPage() {
                     <div className="flex flex-wrap gap-2 mb-2">
                       {photosRejection.map((url, i) => (
                         <div key={i} className="relative">
-                          <img
+                          <QcImage
                             src={url}
                             alt={`Rejection ${i + 1}`}
                             className="w-20 h-20 object-cover rounded-lg border border-destructive/30"
@@ -2499,7 +2476,7 @@ export default function QualityChecksPage() {
                     setFormNotes(
                       `Resubmission from ${r.resubmittedBy} — Previous rejection: ${r.rejectionReason || "Not specified"}`,
                     );
-                    setFormDate(todayISO());
+                    setFormDate(r.checkedAt ?? todayISO());
                     setPhotosBefore([]);
                     setPhotosAfter([]);
                     setPhotosRejection([]);

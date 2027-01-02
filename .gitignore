@@ -34,9 +34,3 @@ dist-ssr
 .env
 node_modules/
 dist/
-
-# Supabase local temporary files
-/supabase/.temp/
-# Local environment folders
-**/env/
-

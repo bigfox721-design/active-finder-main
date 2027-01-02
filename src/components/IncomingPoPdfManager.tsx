@@ -58,18 +58,22 @@ export function IncomingPoPdfManager({
     if (fileRef.current) fileRef.current.value = "";
   };
 
-  const handleUpload = async () => {
-    if (!file) {
+  const handleUpload = async (selected = file) => {
+    if (!selected) {
       toast.error("Select a PDF first.");
       return;
     }
-    if (!isPdfFile(file)) {
+    if (!isPdfFile(selected)) {
       toast.error("Only PDF files up to 25 MB are accepted.");
       return;
     }
 
     try {
-      const result = await uploadMutation.mutateAsync({ orderId, file });
+      const result = await uploadMutation.mutateAsync({
+        orderId,
+        file: selected,
+        expectedDocumentId: document?.id ?? null,
+      });
       resetFile();
       if (result?.cleanupWarning) {
         toast.warning(result.cleanupWarning);
@@ -106,6 +110,7 @@ export function IncomingPoPdfManager({
     <>
       {document ? (
         <IncomingPoPdfViewer
+          orderId={orderId}
           document={document}
           documentsLoading={documentsLoading}
           documentsError={documentsError}
@@ -117,11 +122,27 @@ export function IncomingPoPdfManager({
                 </Button>
               )}
               {canChangePdf && (
+                <>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  hidden
+                  accept="application/pdf,.pdf"
+                  onChange={(event) => {
+                    const selected = event.target.files?.[0];
+                    event.target.value = "";
+                    if (selected) void handleUpload(selected);
+                  }}
+                />
+                <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()}
+                  disabled={uploadMutation.isPending || deleteMutation.isPending}>
+                  {uploadMutation.isPending ? "Replacing…" : "Replace PDF"}
+                </Button>
                 <Button
                   variant="destructive"
                   size="sm"
                   onClick={() => setDeleteOpen(true)}
-                  disabled={deleteMutation.isPending}
+                  disabled={deleteMutation.isPending || uploadMutation.isPending}
                 >
                   {deleteMutation.isPending ? (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -130,6 +151,7 @@ export function IncomingPoPdfManager({
                   )}
                   Delete PDF
                 </Button>
+                </>
               )}
             </>
           }
@@ -177,6 +199,7 @@ export function IncomingPoPdfManager({
         </Card>
       ) : (
         <IncomingPoPdfViewer
+          orderId={orderId}
           document={null}
           documentsLoading={documentsLoading}
           documentsError={documentsError}
@@ -196,7 +219,7 @@ export function IncomingPoPdfManager({
           </DialogHeader>
           <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>The PDF file and its document record are deleted. This cannot be undone.</span>
+            <span>The PDF is removed from this order. Linked document history is retained.</span>
           </div>
           <DialogFooter>
             <Button

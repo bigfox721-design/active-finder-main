@@ -3,6 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { useBranch } from "@/hooks/useBranch";
 import { todayISO } from "@/lib/format";
 import { Loader2, Clock, CheckCircle2, AlertTriangle, Package, Truck } from "lucide-react";
@@ -73,8 +74,9 @@ export function ProductionStatus({ date }: { date?: string }) {
 
   const { data: statuses = [], isLoading } = useQuery({
     queryKey: ["production_status", branchId, targetDate],
+    enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc("get_production_status_summary", {
+      const { data, error } = await (supabase as SupabaseClient).rpc("get_production_status_summary", {
         p_date: targetDate,
       });
       if (error) throw error;

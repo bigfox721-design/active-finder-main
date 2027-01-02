@@ -24,17 +24,8 @@ export function summary(items) {
 }
 
 async function rpc(name, args = {}) {
-  const { SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY: key } = process.env;
-  if (!SUPABASE_URL || !key) throw new Error("Missing Supabase credentials");
-  const res = await fetch(new URL("/rest/v1/rpc/" + name, SUPABASE_URL), {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(30000),
-    headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
-    body: JSON.stringify(args),
-  });
-  if (!res.ok) throw new Error(name + " failed with HTTP " + res.status);
-  return res.status === 204 ? null : res.json();
+  const { delivery } = await import("../mysql/alerts.mjs");
+  return delivery(name, args);
 }
 
 async function send(config, message) {
@@ -89,4 +80,11 @@ export async function run(call = rpc, deliver = send) {
   if (failures) throw new Error(failures + " delivery attempts failed. Check Settings.");
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await run();
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const { pool } = await import("../mysql/database.mjs");
+  try {
+    await run();
+  } finally {
+    await pool.end();
+  }
+}

@@ -31,8 +31,10 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [ready, setReady] = useState(false);
 
   useEffect(() => {
+    setReady(true);
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: "power3.out" } });
 
@@ -185,7 +187,7 @@ export default function Login() {
             <button
               ref={btnRef}
               type="submit"
-              disabled={loading}
+              disabled={!ready || loading}
               className="w-full bg-gradient-primary text-primary-foreground hover:opacity-90 shadow-glow-primary font-semibold rounded-md py-2.5 text-sm flex items-center justify-center gap-2 disabled:opacity-70 transition-opacity"
             >
               {loading && <Loader2 className="h-4 w-4 animate-spin" />}

@@ -139,6 +139,8 @@ function ReworkOrdersPanel({ branchId }: { branchId: string | null }) {
     onSuccess: () => {
       toast.success("Rework started — production can begin.");
       qc.invalidateQueries({ queryKey: ["rework_orders_production"] });
+      qc.invalidateQueries({ queryKey: ["finished_goods_reinspection"] });
+      qc.invalidateQueries({ queryKey: ["finished_goods"] });
       qc.invalidateQueries({ queryKey: ["rework_orders"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to start rework"),
@@ -336,22 +338,17 @@ function MaterialRequirementPanel({
       if (error) throw error;
       return data;
     },
-    onSuccess: async (data: any) => {
+    onSuccess: () => {
       toast.success("Materials issued and stock deducted.");
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "MATERIAL_ISSUE_CONFIRMED",
-        description: `Materials issued for production order (${orderProductName}). Ref: ${data?.reference_number ?? "N/A"}`,
-        metadata: {
-          order_id: orderId,
-          quantity: orderQty,
-          reference_number: data?.reference_number,
-        },
-      });
       qc.invalidateQueries({ queryKey: ["production_orders"] });
       qc.invalidateQueries({ queryKey: ["material_requirements"] });
       qc.invalidateQueries({ queryKey: ["material_consumption"] });
       qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       qc.invalidateQueries({ queryKey: ["inventory_logs"] });
     },
     onError: (e: any) => {
@@ -376,22 +373,17 @@ function MaterialRequirementPanel({
       if (error) throw error;
       return data;
     },
-    onSuccess: async (data: any) => {
+    onSuccess: () => {
       toast.success("Material issue cancelled. Stock restored.");
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "MATERIAL_ISSUE_CANCELLED",
-        description: `Material issue cancelled for production order (${orderProductName}). Ref: ${data?.reference_number ?? "N/A"}`,
-        metadata: {
-          order_id: orderId,
-          reference_number: data?.reference_number,
-          materials_reversed: data?.materials_reversed,
-        },
-      });
       qc.invalidateQueries({ queryKey: ["production_orders"] });
       qc.invalidateQueries({ queryKey: ["material_requirements"] });
       qc.invalidateQueries({ queryKey: ["material_consumption"] });
       qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       qc.invalidateQueries({ queryKey: ["inventory_logs"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to cancel material issue"),
@@ -562,7 +554,6 @@ export default function ProductionOrderPage() {
   const { branchId } = useBranch();
   const { role } = useRole();
   const isManager = role?.role === "manager";
-  const logActivity = useCreateActivityLog();
 
   const [formProductId, setFormProductId] = useState("");
   const [formSubProductId, setFormSubProductId] = useState("ALL");
@@ -612,7 +603,7 @@ export default function ProductionOrderPage() {
   const targetCol = formSubProductId !== "ALL" ? "sub_product_id" : "product_id";
 
   const { data: bomMaterials = [] } = useQuery({
-    queryKey: ["bom_check", targetId, formSubProductId],
+    queryKey: ["bom_check", branchId, targetId, formSubProductId],
     enabled: !!targetId,
     queryFn: async () => {
       const { data: bom, error: bomErr } = await (supabase as any)
@@ -620,9 +611,21 @@ export default function ProductionOrderPage() {
         .select("raw_material_id, quantity")
         .eq(targetCol, targetId);
       if (bomErr) throw bomErr;
-      if (!bom || bom.length === 0) return [];
-
-      const materialIds = bom.map((b: any) => b.raw_material_id);
+      const combined = new Map<string, number>();
+      const addMaterials = (rows: {raw_material_id: string; quantity: number}[]) => {
+        for (const row of rows) {
+          combined.set(row.raw_material_id, (combined.get(row.raw_material_id) ?? 0) + Number(row.quantity));
+        }
+      };
+      addMaterials(bom ?? []);
+      if (formSubProductId !== "ALL") {
+        const { data: base, error } = await (supabase as any)
+          .from("product_materials").select("raw_material_id, quantity").eq("product_id", formProductId);
+        if (error) throw error;
+        addMaterials(base ?? []);
+      }
+      const materialIds = [...combined.keys()];
+      if (!materialIds.length) return [];
       const { data: rmData } = await supabase
         .from("raw_materials")
         .select("id, name, unit")
@@ -643,7 +646,8 @@ export default function ProductionOrderPage() {
       const stockMap = new Map<string, number>();
       (stockData ?? []).forEach((s: any) => stockMap.set(s.raw_material_id, s.quantity));
 
-      return bom.map((b: any) => {
+      return [...combined].map(([raw_material_id, quantity]) => {
+        const b = { raw_material_id, quantity };
         const info = nameMap.get(b.raw_material_id) ?? { name: "Unknown", unit: "pcs" };
         const stock = stockMap.get(b.raw_material_id) ?? 0;
         return {
@@ -747,7 +751,7 @@ export default function ProductionOrderPage() {
       if (!branchId) throw new Error("No branch selected.");
       if (!formProductId) throw new Error("Select a product.");
       const q = Number(formQty);
-      if (!Number.isFinite(q) || q <= 0) throw new Error("Enter a valid quantity.");
+      if (!Number.isSafeInteger(q) || q <= 0) throw new Error("Enter a valid quantity.");
 
       const user = (await supabase.auth.getUser()).data.user;
       const { error } = await (supabase as any).from("production_orders").insert({
@@ -764,16 +768,7 @@ export default function ProductionOrderPage() {
     },
     onSuccess: () => {
       toast.success("Production order created.");
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "MATERIAL_ISSUE_CREATED",
-        description: `Production order created (${products.find((p) => p.id === formProductId)?.name ?? "Unknown"}, Qty: ${formQty})`,
-        metadata: {
-          product_id: formProductId,
-          quantity: Number(formQty),
-          sub_product_id: formSubProductId !== "ALL" ? formSubProductId : null,
-        },
-      });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       setFormProductId("");
       setFormSubProductId("ALL");
       setFormQty("");
@@ -794,14 +789,14 @@ export default function ProductionOrderPage() {
     },
     onSuccess: () => {
       toast.success("Materials issued and stock deducted.");
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "MATERIAL_ISSUE_CONFIRMED",
-        description: "Materials issued for production order",
-      });
       qc.invalidateQueries({ queryKey: ["production_orders"] });
       qc.invalidateQueries({ queryKey: ["material_consumption"] });
       qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       qc.invalidateQueries({ queryKey: ["inventory_logs"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to issue materials"),
@@ -818,11 +813,7 @@ export default function ProductionOrderPage() {
     },
     onSuccess: () => {
       toast.success("Production started.");
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "PRODUCTION_STARTED",
-        description: "Production started for order",
-      });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       qc.invalidateQueries({ queryKey: ["production_orders"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to start production"),
@@ -841,34 +832,24 @@ export default function ProductionOrderPage() {
         batch_number: string;
         planned_qty: number;
         actual_qty: number;
+        remaining_qty: number;
         variance: number;
         yield_pct: number;
         finished_goods_id: string;
       };
     },
     onSuccess: (data) => {
-      const variance = data?.variance ?? 0;
       const yieldPct = data?.yield_pct ?? 100;
       toast.success(
         `Production completed. Batch ${data?.batch_number ?? "N/A"} created (${data?.actual_qty} units, Yield: ${yieldPct}%).`,
       );
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "PRODUCTION_COMPLETED",
-        description: `Production completed. Batch ${data?.batch_number ?? "N/A"}: ${data?.actual_qty} units produced (Planned: ${data?.planned_qty}, Variance: ${variance}, Yield: ${yieldPct}%). Sent to QA.`,
-        metadata: {
-          batch_number: data?.batch_number,
-          planned_qty: data?.planned_qty,
-          actual_qty: data?.actual_qty,
-          variance,
-          yield_pct: yieldPct,
-          finished_goods_id: data?.finished_goods_id,
-        },
-      });
       setCompleteDialog(null);
       setActualQtyInput("");
       qc.invalidateQueries({ queryKey: ["production_orders"] });
       qc.invalidateQueries({ queryKey: ["finished_goods"] });
+      qc.invalidateQueries({ queryKey: ["finished_goods_pending"] });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to complete order"),
   });
@@ -876,15 +857,14 @@ export default function ProductionOrderPage() {
   // Cancel order mutation
   const cancelOrder = useMutation({
     mutationFn: async (orderId: string) => {
-      const { error } = await (supabase as any)
-        .from("production_orders")
-        .update({ status: "cancelled", updated_at: new Date().toISOString() })
-        .eq("id", orderId)
-        .in("status", ["pending", "in_progress"]);
+      const { error } = await (supabase as any).rpc("cancel_production_order", {
+        p_order_id: orderId,
+      });
       if (error) throw error;
     },
     onSuccess: () => {
       toast.success("Production order cancelled.");
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       qc.invalidateQueries({ queryKey: ["production_orders"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to cancel order"),
@@ -1231,7 +1211,7 @@ export default function ProductionOrderPage() {
                         {order.quantity}
                         {order.status === "completed" && order.actual_qty != null && (
                           <span className="text-xs text-muted-foreground ml-1">
-                            (produced: {order.actual_qty})
+                            (produced: {order.actual_qty}, remaining: {order.quantity - order.actual_qty})
                           </span>
                         )}
                       </TableCell>

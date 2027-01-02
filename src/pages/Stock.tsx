@@ -65,6 +65,16 @@ export default function StockPage() {
   const { role } = useRole();
   const { data: products = [] } = useProducts();
   const { data: inventory = [] } = useInventory();
+  const { data: released = [] } = useQuery({
+    queryKey: ["approved_stock_summary", branchId],
+    enabled: !!branchId && ["manager", "user", "quality", "accounts"].includes(role?.role ?? ""),
+    queryFn: async () => {
+      const { data, error } = await (supabase as any).from("approved_stock_summary")
+        .select("product_id,approved_qty").eq("branch_id", branchId);
+      if (error) throw error;
+      return data as { product_id: string; approved_qty: number }[];
+    },
+  });
   const { data: accessories = [] } = useAccessories();
   const { data: accessoryInv = [] } = useAccessoryInventory();
   const qc = useQueryClient();
@@ -115,6 +125,7 @@ export default function StockPage() {
 
       if (addType === "add") {
         const { error } = await (supabase as any).rpc("add_raw_material_stock", {
+          p_idempotency_key: crypto.randomUUID(),
           p_raw_material_id: addMaterialId,
           p_branch_id: branchId,
           p_quantity: qty,
@@ -122,6 +133,7 @@ export default function StockPage() {
         if (error) throw error;
       } else {
         const { error } = await (supabase as any).rpc("deduct_raw_material_stock", {
+          p_idempotency_key: crypto.randomUUID(),
           p_raw_material_id: addMaterialId,
           p_branch_id: branchId,
           p_quantity: qty,
@@ -132,6 +144,13 @@ export default function StockPage() {
     onSuccess: () => {
       toast.success(addType === "add" ? "Stock added" : "Stock deducted");
       qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["inventory_logs"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["material_requirements"] });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
       setShowAddStock(false);
       setAddMaterialId("");
       setAddQuantity("");
@@ -149,15 +168,17 @@ export default function StockPage() {
 
   const { data: stockHistory = [] } = useQuery({
     queryKey: ["stock_history", branchId, historyDate],
-    enabled: !!branchId && tab === "history",
+    enabled: !!branchId && !!historyDate && tab === "history",
     queryFn: async () => {
+      const start = new Date(historyDate + "T00:00:00");
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
       const { data, error } = await (supabase as any)
         .from("inventory_logs")
-        .select("*, raw_material:raw_materials(name, unit)")
+        .select("*, raw_material:raw_materials(name, unit), product:products(name, unit)")
         .eq("branch_id", branchId)
-        .not("raw_material_id", "is", null)
-        .gte("created_at", historyDate + "T00:00:00")
-        .lte("created_at", historyDate + "T23:59:59")
+        .gte("created_at", start.toISOString())
+        .lt("created_at", end.toISOString())
         .order("created_at", { ascending: false });
       if (error) throw error;
       // UI-only hide list for specific stock history log IDs (display-only;
@@ -176,10 +197,14 @@ export default function StockPage() {
       const dateStr = d.toLocaleDateString();
       const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const secStr = d.getSeconds().toString().padStart(2, "0");
-      const key = `${dateStr}_${timeStr}_${secStr}`;
+      const key = `${dateStr}_${timeStr}_${secStr}_${log.change_type}`;
       if (!groups[key]) {
         let typeLabel = log.change_type;
-        if (log.change_type === "production" || log.change_type === "PRODUCTION_CONSUMPTION") {
+        if (log.change_type === "QC_PASS") {
+          typeLabel = "Approved batch release";
+        } else if (log.change_type === "production") {
+          typeLabel = "Daily production";
+        } else if (log.change_type === "PRODUCTION_CONSUMPTION") {
           typeLabel = "Production Consumption";
         } else if (log.change_type === "PURCHASE_RECEIPT") {
           typeLabel = "Purchase Receipt";
@@ -205,7 +230,7 @@ export default function StockPage() {
   }, [stockHistory]);
 
   const productRows = useMemo(() => {
-    return inventory
+    const physical = inventory
       .filter((i) => i.quantity > 0)
       .map((i) => {
         const product = products.find((p) => p.id === i.product_id);
@@ -215,7 +240,12 @@ export default function StockPage() {
           : (product?.name ?? i.product_name ?? "—");
         return { name, stock: i.quantity };
       });
-  }, [inventory, products, subProducts]);
+    const approved = released.filter(item => item.approved_qty > 0).map(item => ({
+      name: (products.find(p => p.id === item.product_id)?.name ?? item.product_id) + " · Approved batches",
+      stock: Number(item.approved_qty),
+    }));
+    return [...physical, ...approved];
+  }, [inventory, products, subProducts, released]);
 
   const rawMaterialRows = useMemo(() => {
     return rawMaterialStock.map((r) => ({
@@ -425,7 +455,7 @@ export default function StockPage() {
                 <strong>{lowStockCount - outOfStockCount}</strong> low on stock
               </>
             )}
-            {" — threshold: {LOW_STOCK_THRESHOLD} units"}
+            {" — threshold: "}{LOW_STOCK_THRESHOLD} units
           </span>
         </div>
       )}
@@ -436,7 +466,7 @@ export default function StockPage() {
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-base font-semibold">Product Stock</h2>
-              <p className="text-xs text-muted-foreground">Current finished goods inventory</p>
+              <p className="text-xs text-muted-foreground">Daily inventory and QA-released batches</p>
             </div>
             <div className="relative w-[220px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -610,7 +640,7 @@ export default function StockPage() {
                     <table className="w-full">
                       <thead>
                         <tr className="border-b text-xs font-medium text-muted-foreground">
-                          <th className="text-left py-2 px-4">Material</th>
+                          <th className="text-left py-2 px-4">Item</th>
                           <th className="text-right py-2 px-4">Before</th>
                           <th className="text-right py-2 px-4">Change</th>
                           <th className="text-right py-2 px-4">After</th>
@@ -623,7 +653,7 @@ export default function StockPage() {
                           return (
                             <tr key={log.id} className="border-b last:border-0">
                               <td className="py-2 px-4 font-medium text-sm">
-                                {log.raw_material?.name ?? "—"}
+                                {log.raw_material?.name ?? log.product?.name ?? log.product_name ?? "—"}
                               </td>
                               <td className="py-2 px-4 text-right tabular-nums text-sm">
                                 {log.previous_stock ?? "—"}
@@ -638,7 +668,7 @@ export default function StockPage() {
                                 {log.new_stock ?? "—"}
                               </td>
                               <td className="py-2 px-4 text-muted-foreground text-sm">
-                                {log.raw_material?.unit ?? "pcs"}
+                                {log.raw_material?.unit ?? log.product?.unit ?? "pcs"}
                               </td>
                             </tr>
                           );

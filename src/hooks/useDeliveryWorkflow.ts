@@ -40,9 +40,7 @@ export const useDispatches = (opts?: { branch_id?: string; sale_id?: string }) =
     queryKey: ["dispatches", opts?.branch_id ?? null, opts?.sale_id ?? null],
     enabled: !!(opts?.branch_id || opts?.sale_id),
     queryFn: async () => {
-      let query = (supabase as any)
-        .from("dispatches")
-        .select("*");
+      let query = (supabase as any).from("dispatches").select("*");
       if (opts?.branch_id) query = query.eq("branch_id", opts.branch_id);
       if (opts?.sale_id) query = query.eq("sale_id", opts.sale_id);
       const { data, error } = await query.order("created_at", { ascending: false });
@@ -57,9 +55,7 @@ export const useStockAllocations = (opts?: { branch_id?: string; sale_id?: strin
     queryKey: ["stock_allocations", opts?.branch_id ?? null, opts?.sale_id ?? null],
     enabled: !!(opts?.branch_id || opts?.sale_id),
     queryFn: async () => {
-      let query = (supabase as any)
-        .from("stock_allocations")
-        .select("*");
+      let query = (supabase as any).from("stock_allocations").select("*");
       if (opts?.branch_id) query = query.eq("branch_id", opts.branch_id);
       if (opts?.sale_id) query = query.eq("sale_id", opts.sale_id);
       const { data, error } = await query.order("created_at", { ascending: false });
@@ -81,43 +77,13 @@ export const useCreateDispatch = () => {
       finished_goods_id?: string | null;
       invoice_number?: string | null;
     }) => {
-      const { data: sale, error: saleError } = await (supabase as any)
-        .from("sales_entries")
-        .select(
-          "id, branch_id, product_id, finished_goods_id, customer_id, quantity, status, workflow_type",
-        )
-        .eq("id", input.sale_id)
-        .single();
-      if (saleError) throw saleError;
-      if (!sale) throw new Error("Sale not found");
-
-      const { data: dispatch, error } = await (supabase as any)
-        .from("dispatches")
-        .insert({
-          branch_id: sale.branch_id,
-          sale_id: input.sale_id,
-          customer_id: input.customer_id ?? sale.customer_id ?? null,
-          product_id: sale.product_id,
-          finished_goods_id: input.finished_goods_id ?? sale.finished_goods_id ?? null,
-          invoice_number: input.invoice_number ?? null,
-          dispatch_quantity: input.quantity,
-          dispatch_date: input.dispatch_date ?? new Date().toISOString().slice(0, 10),
-          delivery_quantity: input.delivery_quantity ?? 0,
-          verified_delivery_quantity: 0,
-          verification_status: "pending",
-          cancelled: false,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-
-      const validation = await (supabase as any).rpc("validate_dispatch_quantities", {
+      const { data, error } = await supabase.rpc("create_account_dispatch", {
         p_sale_id: input.sale_id,
-        p_dispatch_id: dispatch.id,
-        p_delivered_qty: input.delivery_quantity ?? 0,
+        p_quantity: input.quantity,
+        p_dispatch_date: input.dispatch_date ?? null,
       });
-
-      return { dispatch, validation };
+      if (error) throw error;
+      return data;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["dispatches"] });
@@ -137,38 +103,14 @@ export const useVerifyDelivery = () => {
       actual_delivered_qty: number;
       signed_triplicate_invoice_url?: string | null;
     }) => {
-      if (input.signed_triplicate_invoice_url) {
-        const { error: updateError } = await (supabase as any)
-          .from("dispatches")
-          .update({
-            signed_triplicate_invoice_url: input.signed_triplicate_invoice_url,
-            verification_status: "verified",
-          })
-          .eq("id", input.dispatch_id);
-        if (updateError) throw updateError;
-      }
-
-      const { data, error } = await (supabase as any).rpc("deduct_stock_on_verified_delivery", {
+      const { data, error } = await supabase.rpc("deduct_stock_on_verified_delivery", {
         p_dispatch_id: input.dispatch_id,
-        p_idempotency_key: input.idempotency_key ?? null,
         p_actual_delivered_qty: input.actual_delivered_qty,
+        p_idempotency_key: input.idempotency_key ?? null,
+        p_signed_triplicate_invoice_url: input.signed_triplicate_invoice_url ?? null,
       });
       if (error) throw error;
-
-      const result = (data ?? {}) as Record<string, any>;
-      if (result.success === false) {
-        throw new Error(result.error ?? "Delivery verification failed");
-      }
-
-      await (supabase as any)
-        .from("dispatches")
-        .update({
-          delivery_quantity: input.actual_delivered_qty,
-          verified_delivery_quantity: input.actual_delivered_qty,
-        })
-        .eq("id", input.dispatch_id);
-
-      return result;
+      return data;
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["dispatches"] });

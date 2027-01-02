@@ -66,6 +66,7 @@ import {
   formatCustomerName,
   isPdfFile,
   statusClass,
+  type IncomingOrder,
   type IncomingPoStatus,
 } from "@/lib/incoming-po";
 import { groupPrimaryIncomingPoDocumentsByOrder } from "@/lib/incoming-po-workflow";
@@ -96,6 +97,7 @@ const statusText: Record<IncomingPoStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   rejected: "Rejected",
+  confirmed: "Confirmed",
 };
 
 const dateOnly = (value: string | null | undefined) => {
@@ -128,7 +130,10 @@ export default function IncomingProductionOrdersPage() {
   const [dateFilter, setDateFilter] = useState("");
   const [page, setPage] = useState(1);
   const [createOpen, setCreateOpen] = useState(false);
-  const [deleteTarget, setDeleteTarget] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<{
+    order: IncomingOrder;
+    documentId: string | null;
+  } | null>(null);
   const [createCustomerOpen, setCreateCustomerOpen] = useState(false);
   const [createCustomerName, setCreateCustomerName] = useState("");
   const [form, setForm] = useState(emptyForm);
@@ -275,10 +280,9 @@ export default function IncomingProductionOrdersPage() {
   };
 
   const handleDeleteOrder = async () => {
-    const orderId = deleteTarget;
-    if (!orderId) return;
+    if (!deleteTarget) return;
     try {
-      const result = await deleteOrderMutation.mutateAsync(orderId);
+      const result = await deleteOrderMutation.mutateAsync(deleteTarget);
       if (!result.success) {
         toast.error(result.message);
         return;
@@ -455,6 +459,7 @@ export default function IncomingProductionOrdersPage() {
                       <SelectItem value="draft">Draft</SelectItem>
                       <SelectItem value="sent">Sent</SelectItem>
                       <SelectItem value="rejected">Rejected</SelectItem>
+                      <SelectItem value="confirmed">Confirmed</SelectItem>
                     </SelectContent>
                   </Select>
                   <Popover>
@@ -663,7 +668,7 @@ export default function IncomingProductionOrdersPage() {
                                         size="sm"
                                         onClick={(event) => {
                                           event.stopPropagation();
-                                          setDeleteTarget(order.id);
+                                          setDeleteTarget({order, documentId: document?.id ?? null});
                                         }}
                                         disabled={deleteOrderMutation.isPending}
                                       >
@@ -953,15 +958,14 @@ export default function IncomingProductionOrdersPage() {
           <DialogHeader>
             <DialogTitle>Delete this Incoming PO permanently?</DialogTitle>
             <DialogDescription>
-              This will delete the selected PO, its associated records and uploaded PDF files. The
-              customer record and other POs will not be affected. This action cannot be undone.
+              This permanently removes the selected order and its line items. PDF files and audit
+              history are retained for review.
             </DialogDescription>
           </DialogHeader>
           <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-xs text-warning">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              The incoming production order, its PDF records, line items and uploaded files will be
-              permanently deleted. The customer master record and other POs are not affected.
+              Orders referenced by a later revision cannot be deleted. Delete the newest revision first.
             </span>
           </div>
           <DialogFooter>

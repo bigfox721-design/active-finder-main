@@ -24,15 +24,14 @@ import {
 import { useProfile, useUpdateProfile } from "@/hooks/useProfile";
 import { useTheme } from "@/hooks/useTheme";
 import { saveSmtpConfig, getSmtpConfig, sendTestEmail } from "@/lib/smtp.functions";
-import {
-  type ClearAllDataStorageFailure,
-  getClearAllDataStatus,
-  clearAllData,
-  retryClearAllDataStorage,
-  acceptClearAllDataStorageFailures,
-} from "@/lib/clear-all-data.functions";
-
 import { ProductionAlerts } from "@/components/ProductionAlerts";
+import { supabase } from "@/integrations/supabase/client";
+import type { MaintenanceStatus } from "@/integrations/supabase/mysql-client";
+import { useQueryClient } from "@tanstack/react-query";
+
+function settingsError(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message.trim() || fallback : fallback;
+}
 
 type SmtpForm = {
   smtp_email: string;
@@ -61,19 +60,12 @@ export default function Settings() {
   const [savingSmtp, setSavingSmtp] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [testTo, setTestTo] = useState("");
-  const [clearConfirm, setClearConfirm] = useState(false);
+  const cache = useQueryClient();
+  const [maintenance, setMaintenance] = useState<MaintenanceStatus>();
   const [clearTyped, setClearTyped] = useState("");
   const [clearAccept, setClearAccept] = useState(false);
-  const [clearStorageFailures, setClearStorageFailures] = useState<ClearAllDataStorageFailure[]>(
-    [],
-  );
-  const [clearing, setClearing] = useState(false);
-  const [clearFencingToken, setClearFencingToken] = useState<number | null>(null);
-  const [clearOperationId, setClearOperationId] = useState<string | null>(null);
-  const fetchStatus = useServerFn(getClearAllDataStatus);
-  const runClearAllData = useServerFn(clearAllData);
-  const runRetryStorage = useServerFn(retryClearAllDataStorage);
-  const runAcceptFailures = useServerFn(acceptClearAllDataStorageFailures);
+  const [pending, setPending] = useState("");
+  const [resetError, setResetError] = useState("");
 
   const fetchSmtp = useServerFn(getSmtpConfig);
   const persistSmtp = useServerFn(saveSmtpConfig);
@@ -109,7 +101,7 @@ export default function Settings() {
       await updateProfile.mutateAsync({ display_name: name });
       toast.success("Username updated");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update");
+      toast.error(settingsError(e, "Failed to update"));
     }
   };
 
@@ -145,99 +137,47 @@ export default function Settings() {
       setSmtpDirty(false);
       toast.success("Email configuration saved");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save");
+      toast.error(settingsError(e, "Failed to save SMTP configuration"));
     } finally {
       setSavingSmtp(false);
     }
   };
 
   useEffect(() => {
-    fetchStatus()
-      .then((r) => {
-        const s = r?.status;
-        if (s) {
-          setClearOperationId(s.operation_id ?? null);
-          setClearFencingToken(s.fencing_token ?? null);
-          setClearStorageFailures(Array.isArray(s.failed_paths) ? s.failed_paths : []);
-        }
-      })
-      .catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let active = true;
+    supabase.maintenance("status").then(({ data, error }) => {
+      if (!active) return;
+      if (error) setResetError(settingsError(error, "Could not check maintenance status"));
+      else setMaintenance(data);
+    });
+    return () => { active = false; };
   }, []);
 
-  const handleClearAllData = async () => {
-    if (clearTyped !== "DELETE" || !clearAccept) return;
-    setClearStorageFailures([]);
-    setClearing(true);
+  const resetAction = async (action: "prepare" | "release" | "execute") => {
+    if (pending || !maintenance?.enabled) return;
+    setPending(action);
+    setResetError("");
     try {
-      const res = await runClearAllData({
-        data: { confirmPhrase: "DELETE" },
+      const { data, error } = await supabase.maintenance(action, {
+        operationId: maintenance.operationId,
+        fencingToken: maintenance.fencingToken,
+        confirmPhrase: clearTyped,
+        confirmed: clearAccept,
       });
-      setClearOperationId(res?.operationId ?? null);
-      setClearFencingToken(res?.fencingToken ?? null);
-      setClearStorageFailures(res?.storage?.failed ?? []);
-      if ((res?.storage?.failed?.length ?? 0) === 0) {
-        toast.success("All data cleared");
-        setClearConfirm(false);
-        setClearTyped("");
-        setClearAccept(false);
-      } else {
-        toast.warning(
-          "Database cleared, but some Storage files failed. Retry cleanup or accept remaining failures.",
-        );
-      }
-    } catch (error) {
-      const e = error as {
-        message?: string;
-        stage?: string;
-        details?: string;
-        code?: string;
-        releaseError?: unknown;
-      } | null;
-      const stage = e?.stage ? ` [stage: ${e.stage}]` : "";
-      const details = e?.details ? ` — ${e.details}` : "";
-      const code = e?.code ? ` (${e.code})` : "";
-      toast.error(`${e?.message ?? "Failed to clear data"}${stage}${code}${details}`);
-      if (e?.releaseError) {
-        console.error("[ClearAllData] release also failed:", e.releaseError);
-      }
-    } finally {
-      setClearing(false);
-    }
-  };
-
-  const handleRetryStorage = async () => {
-    if (!clearOperationId || clearFencingToken === null) return;
-    try {
-      const res = await runRetryStorage({
-        data: { operationId: clearOperationId, fencingToken: clearFencingToken },
-      });
-      setClearStorageFailures(res?.failed ?? []);
-      if ((res?.failed?.length ?? 0) === 0) {
-        toast.success("Storage cleanup completed");
-      } else {
-        toast.warning("Some Storage files still failed.");
-      }
-    } catch (e) {
-      toast.error((e as { message?: string } | null)?.message ?? "Failed to retry Storage cleanup");
-    }
-  };
-
-  const handleAcceptStorageFailures = async () => {
-    if (!clearOperationId || clearFencingToken === null) return;
-    try {
-      await runAcceptFailures({
-        data: { operationId: clearOperationId, fencingToken: clearFencingToken },
-      });
-      toast.success("Maintenance mode released");
-      setClearConfirm(false);
+      if (error) throw error;
+      if (action === "execute" && data.status !== "completed") throw new Error("Reset completion could not be verified.");
+      setMaintenance(data);
       setClearTyped("");
       setClearAccept(false);
-      setClearStorageFailures([]);
-    } catch (e) {
-      toast.error(
-        (e as { message?: string } | null)?.message ?? "Failed to release maintenance mode",
-      );
+      if (data.status === "completed") {
+        toast.success("Business data and approved attachments cleared.");
+        void cache.invalidateQueries();
+      }
+    } catch (error) {
+      setResetError(settingsError(error, "Could not verify the reset. Refresh to check maintenance status."));
+      setMaintenance(undefined);
+    } finally {
+      setPending("");
     }
   };
 
@@ -249,7 +189,7 @@ export default function Settings() {
       await sendTest({ data: { to: testTo.trim() } });
       toast.success(`Test email sent to ${testTo}`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to send test email");
+      toast.error(settingsError(e, "Failed to send test email"));
     } finally {
       setSendingTest(false);
     }
@@ -496,85 +436,71 @@ export default function Settings() {
           <Trash2 className="h-5 w-5 text-destructive" />
           <h2 className="font-display text-lg font-semibold text-destructive">Danger Zone</h2>
         </div>
-        <p className="text-sm text-muted-foreground mb-4">
-          This permanently deletes all current and historical business data and business
-          attachments. User accounts, credentials, roles, permissions, profiles, application
-          configuration, notification system, database structure, RLS policies, and Storage buckets
-          are preserved. Existing notification messages are deleted.
-        </p>
-
-        {!clearConfirm ? (
-          <Button variant="destructive" onClick={() => setClearConfirm(true)}>
-            <AlertTriangle className="h-4 w-4 mr-2" />
-            Clear All Data
-          </Button>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-sm font-semibold text-destructive">
-              Type <span className="font-mono bg-destructive/10 px-1.5 py-0.5 rounded">DELETE</span>{" "}
-              below, confirm the checkbox, then click Confirm to proceed.
+        {resetError && <p role="alert" className="text-sm text-destructive">{resetError}</p>}
+        {!maintenance && !resetError && <p role="status">Checking maintenance status…</p>}
+        {maintenance && !maintenance.enabled && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Clear All Data is disabled for this database. Reset is available only in the verified local test environment.
+          </p>
+        )}
+        {maintenance?.enabled && (
+          <div className="space-y-3 text-sm">
+            <p className="text-muted-foreground">
+              This clears business records and their approved attachments across all branches.
+              Accounts, roles, branch assignments and configuration are preserved.
             </p>
-            <div className="flex gap-2">
-              <Input
-                value={clearTyped}
-                onChange={(e) => setClearTyped(e.target.value)}
-                placeholder="Type DELETE to confirm"
-                className="max-w-xs"
-              />
-            </div>
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                checked={clearAccept}
-                onChange={(e) => setClearAccept(e.target.checked)}
-              />
-              I understand this permanently deletes all business data and attachments.
-            </label>
-            {clearing && (
-              <p className="text-sm text-muted-foreground">
-                Reset in progress. Do not close this page.
+            <p role="status">
+              {pending === "prepare" ? "Preparing the preview and verifying the backup…" :
+                pending === "execute" ? "Resetting and verifying records and attachments…" :
+                pending === "release" ? "Releasing maintenance…" :
+                maintenance.status === "completed" ? "Reset completed. Maintenance released." :
+                maintenance.status === "running" ? "Maintenance active. Business writes are paused." :
+                maintenance.status === "storage_failed" || maintenance.status === "storage_pending"
+                  ? "Maintenance requires review." : "Maintenance inactive."}
+            </p>
+            {maintenance.status === "running" && (
+              <p className="text-muted-foreground">
+                {maintenance.expired ? "Lease expired. Prepare a new preview." :
+                  maintenance.owned ? "Lock held by your account." : "Another manager holds the lock."}
+                {" "}Expires {maintenance.expiresAt} UTC
               </p>
             )}
-            <div className="flex flex-wrap gap-2">
-              <Button
-                variant="destructive"
-                disabled={clearTyped !== "DELETE" || !clearAccept || clearing}
-                onClick={handleClearAllData}
-              >
-                <Trash2 className="h-4 w-4 mr-2" />
-                Confirm
+            {maintenance.summary && maintenance.status === "running" && maintenance.backupVerified && (
+              <>
+                <p className="font-semibold">Backup verified. Preview only.</p>
+                <details>
+                  <summary className="cursor-pointer">Affected tables</summary>
+                  <div className="max-h-52 overflow-auto">
+                    {Object.entries(maintenance.summary.counts).map(([name, count]) => (
+                      <div key={name} className="flex justify-between gap-3"><span>{name}</span><span>{count}</span></div>
+                    ))}
+                  </div>
+                </details>
+                <p>{maintenance.summary.files} attachments to delete · {maintenance.summary.retained} retained · {maintenance.summary.missing} missing references</p>
+                {Object.entries(maintenance.summary.buckets).map(([name, counts]) => (
+                  <p key={name}>{name} · {counts.remove} to delete · {counts.protected} protected · {counts.unreferenced} unreferenced</p>
+                ))}
+                <p className="font-semibold text-destructive">Type DELETE and confirm to proceed.</p>
+                <Input value={clearTyped} onChange={(e) => setClearTyped(e.target.value)}
+                  placeholder="Type DELETE to confirm" className="max-w-xs" disabled={!!pending} />
+                <label className="flex items-center gap-2">
+                  <input type="checkbox" checked={clearAccept} disabled={!!pending}
+                    onChange={(e) => setClearAccept(e.target.checked)} />
+                  I understand this permanently deletes the listed business data and attachments.
+                </label>
+                <Button variant="destructive" disabled={!!pending || clearTyped !== "DELETE" || !clearAccept}
+                  onClick={() => resetAction("execute")}>
+                  <Trash2 className="h-4 w-4 mr-2" />Confirm
+                </Button>
+              </>
+            )}
+            {maintenance.status === "running" && maintenance.owned && (
+              <Button variant="outline" disabled={!!pending} onClick={() => resetAction("release")}>Cancel</Button>
+            )}
+            {(maintenance.expired || ["idle","released","completed"].includes(maintenance.status ?? "")) && (
+              <Button variant="destructive" disabled={!!pending} onClick={() => resetAction("prepare")}>
+                <AlertTriangle className="h-4 w-4 mr-2" />Clear All Data
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setClearConfirm(false);
-                  setClearTyped("");
-                  setClearAccept(false);
-                }}
-              >
-                Cancel
-              </Button>
-            </div>
-
-            {clearStorageFailures.length > 0 && (
-              <div className="rounded-lg border p-3 text-xs space-y-2">
-                <p className="text-destructive font-semibold">Failed Storage files</p>
-                <ul className="max-h-32 overflow-auto font-mono">
-                  {clearStorageFailures.map((f, i) => (
-                    <li key={i}>
-                      {f.bucket}/{f.path} — {f.error}
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex gap-2">
-                  <Button variant="outline" size="sm" onClick={handleRetryStorage}>
-                    Retry Storage cleanup
-                  </Button>
-                  <Button variant="destructive" size="sm" onClick={handleAcceptStorageFailures}>
-                    Accept failures and release maintenance
-                  </Button>
-                </div>
-              </div>
             )}
           </div>
         )}

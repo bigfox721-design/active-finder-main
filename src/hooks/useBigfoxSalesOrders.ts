@@ -602,53 +602,10 @@ export function useCreateBigfoxSalesOrderRevision() {
   });
 }
 
-export async function uploadBigfoxSoPdf(
-  branchId: string,
-  orderId: string,
-  file: File,
-): Promise<{ path: string; fileName: string; sha256: string; size: number }> {
-  const suffix =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  const path = `${branchId}/${orderId}/${suffix}.pdf`;
-  const { error } = await supabase.storage.from(BIGFOX_SO_BUCKET).upload(path, file, {
-    contentType: "application/pdf",
-    cacheControl: "3600",
-    upsert: false,
-  });
-  if (error) throw error;
-  const buf = await file.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buf);
-  const sha256 = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-  return { path, fileName: file.name, sha256, size: file.size };
-}
-
 export function useRegisterBigfoxSoDocument() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: {
-      orderId: string;
-      branchId: string;
-      path: string;
-      fileName: string;
-      sha256: string;
-      size: number;
-    }) => {
-      // Documents are registered through a validated SECURITY DEFINER RPC.
-      // Direct table inserts are not permitted (read-only RLS + SELECT grant).
-      const { data, error } = await db.rpc("register_bigfox_so_document", {
-        p_order_id: input.orderId,
-        p_storage_path: input.path,
-        p_file_name: input.fileName,
-        p_sha256: input.sha256,
-        p_size_bytes: input.size,
-      });
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (input: {orderId:string;file:File}) => supabase.salesOrderPdf(input),
     onSuccess: (_d, v) => {
       qc.invalidateQueries({ queryKey: ["bfso-docs", v.orderId] });
     },

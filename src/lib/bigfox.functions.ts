@@ -2,32 +2,16 @@ import { createServerFn } from "@tanstack/react-start";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { BIGFOX_SO_BUCKET } from "@/lib/bigfox-sales-order";
 
-/**
- * Client-side `storage.createSignedUrl()` evaluates EVERY SELECT policy on
- * storage.objects. One legacy policy (incoming_po_storage_select) subqueries
- * public.incoming_production_order_documents as the caller, and the
- * `authenticated` role no longer has column privileges for the columns that
- * policy reads. Postgres therefore aborts the whole query with
- * "permission denied for table incoming_production_order_documents" — even
- * though the object belongs to the BIGFOX bucket.
- *
- * Signing on the server with the service-role client bypasses storage RLS, so
- * we re-implement the authorization check here: resolve the owning branch from
- * the registered document row, then ask the same database helper the storage
- * policy uses (bigfox_so_user_can_view_documents) whether this caller may read
- * it. No schema, grant or policy changes are required.
- */
 
-const admin = supabaseAdmin as unknown as SupabaseClient;
+
 
 const SIGNED_URL_TTL_SECONDS = 300;
 
 type DocumentOwnerRow = { id: string; branch_id: string | null };
 
-async function findDocumentBranch(bucket: string, path: string): Promise<string | null> {
+async function findDocumentBranch(admin: SupabaseClient,bucket: string, path: string): Promise<string | null> {
   const sources: Array<"bigfox_sales_order_documents" | "bigfox_sales_order_invoice_documents"> = [
     "bigfox_sales_order_documents",
     "bigfox_sales_order_invoice_documents",
@@ -64,14 +48,15 @@ export const getBigfoxSoDocumentUrlServer = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase } = context;
+    const { supabase,serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
 
     const bucket = data.bucket ?? BIGFOX_SO_BUCKET;
     if (bucket !== BIGFOX_SO_BUCKET) {
       throw new Error("Refusing to sign a document outside the BIGFOX storage bucket.");
     }
 
-    const branchId = await findDocumentBranch(bucket, data.path);
+    const branchId = await findDocumentBranch(admin,bucket, data.path);
     if (!branchId) throw new Error("Document not found.");
 
     // SECURITY DEFINER helper, granted to authenticated. It is the same rule

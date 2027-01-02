@@ -56,8 +56,8 @@ export const useUpsertStockEntry = () => {
         .select("id")
         .eq("branch_id", branchId)
         .eq("entry_date", input.entry_date)
-        .eq("product_id", input.product_id ?? null)
-        .eq("accessory_id", input.accessory_id ?? null)
+        .is(input.product_id ? "accessory_id" : "product_id", null)
+        .eq(input.product_id ? "product_id" : "accessory_id", input.product_id ?? input.accessory_id)
         .maybeSingle();
 
       const payload: Record<string, any> = {
@@ -90,7 +90,7 @@ export const useUpsertStockEntry = () => {
       logActivity.mutate({
         action: "inventory_adjust",
         description: `${label} stock entry for ${input.entry_date}: Plan ${input.plan_qty}, Actual ${input.actual_complete_qty}, Stock ${input.stock_qty}`,
-        branch_id: branchId,
+        branch_id: branchId ?? undefined,
       });
     },
   });

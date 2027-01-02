@@ -67,7 +67,7 @@ export async function requestUser(
       status,
       code: "ACCOUNT_UNVERIFIED",
       error:
-        "Creation could not be confirmed. Ask an administrator to check this email in Supabase Authentication and User Management before retrying.",
+        "Creation could not be confirmed. Ask an administrator to check the account in User Management before retrying.",
     };
   }
   const userId =

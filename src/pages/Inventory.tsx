@@ -77,7 +77,7 @@ export default function InventoryPage() {
   const printRef = useRef<HTMLDivElement>(null);
 
   const { data: subProducts = [] } = useQuery({
-    queryKey: ["sub_products"],
+    queryKey: ["sub_products", branchId],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("sub_products")
@@ -87,7 +87,7 @@ export default function InventoryPage() {
     },
   });
   const { data: productMaterials = [] } = useQuery({
-    queryKey: ["product_materials"],
+    queryKey: ["product_materials", branchId],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("product_materials")
@@ -97,7 +97,7 @@ export default function InventoryPage() {
     },
   });
   const { data: subProductMaterials = [] } = useQuery({
-    queryKey: ["sub_product_materials"],
+    queryKey: ["sub_product_materials", branchId],
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("sub_product_materials")
@@ -117,7 +117,7 @@ export default function InventoryPage() {
   }, [filterProduct, subProducts]);
 
   const { data: productionEntries = [], isLoading } = useQuery({
-    queryKey: ["production_entries_inventory", branchId, filterDate, filterProduct],
+    queryKey: ["production_entries_inventory", branchId, filterDate, filterProduct, subProducts.map(s => s.id)],
     enabled: !!branchId,
     queryFn: async () => {
       let q = (supabase as any)
@@ -129,12 +129,37 @@ export default function InventoryPage() {
         .order("entry_date", { ascending: false });
 
       if (filterProduct !== "all") {
-        q = q.eq("product_id", filterProduct);
+        const ids = [filterProduct, ...subProducts.filter(sub => sub.product_id === filterProduct).map(sub => sub.id)];
+        q = q.in("product_id", ids);
       }
 
       const { data, error } = await q;
       if (error) throw error;
       return data as ProductionEntry[];
+    },
+  });
+
+  const { data: issues = [] } = useQuery({
+    queryKey: ["material_consumption", "inventory", branchId, filterDate],
+    enabled: !!branchId && !!filterDate,
+    queryFn: async () => {
+      const start = new Date(filterDate + "T00:00:00");
+      const end = new Date(start);
+      end.setDate(end.getDate() + 1);
+      const { data, error } = await (supabase as any).from("material_consumption")
+        .select("production_order_id,product_id,sub_product_id,quantity,unit,raw_material:raw_materials(name),production_order:production_orders(quantity,actual_qty)")
+        .eq("branch_id", branchId).is("cancelled_at", null)
+        .gte("consumed_at", start.toISOString()).lt("consumed_at", end.toISOString());
+      if (error) throw error;
+      return data as {
+        production_order_id: string;
+        product_id: string;
+        sub_product_id: string | null;
+        quantity: number;
+        unit: string;
+        raw_material: { name: string } | null;
+        production_order: { quantity: number; actual_qty: number | null } | null;
+      }[];
     },
   });
 
@@ -144,7 +169,7 @@ export default function InventoryPage() {
       entries = entries.filter((e) => e.product_id === filterSubProduct);
     }
 
-    return entries.map((entry) => {
+    const rows = entries.map((entry) => {
       const product = products.find((p) => p.id === entry.product_id);
       const sub = subProducts.find((s) => s.id === entry.product_id);
       const productName = sub
@@ -156,7 +181,7 @@ export default function InventoryPage() {
 
       const prodMats = productMaterials.filter((pm) => pm.product_id === entry.product_id);
       const subMats = subProductMaterials.filter((spm) => spm.sub_product_id === entry.product_id);
-      const mats = prodMats.length > 0 ? prodMats : subMats;
+      const mats = [...prodMats, ...subMats];
 
       for (const m of mats) {
         const rm = m.raw_material;
@@ -177,7 +202,25 @@ export default function InventoryPage() {
         materials,
       };
     });
+    const byOrder = new Map<string, (typeof rows)[number]>();
+    for (const issue of issues) {
+      if (!issue.production_order || (filterProduct !== "all" && issue.product_id !== filterProduct) ||
+        (filterSubProduct !== "all" && issue.sub_product_id !== filterSubProduct)) continue;
+      const id = issue.production_order_id;
+      if (!byOrder.has(id)) {
+        const name = products.find(p => p.id === issue.product_id)?.name ?? issue.product_id;
+        const variant = subProducts.find(s => s.id === issue.sub_product_id);
+        byOrder.set(id, { id, date: filterDate, productName: variant ? name + " — " + variant.name : name,
+          target: issue.production_order.quantity, completed: issue.production_order.actual_qty ?? 0, materials: [] });
+      }
+      byOrder.get(id)!.materials.push({
+        name: issue.raw_material?.name ?? "Unknown", unit: issue.unit, qtyPerUnit: Number(issue.quantity) / issue.production_order.quantity,
+        totalConsumed: Number(issue.quantity),
+      });
+    }
+    return [...rows, ...byOrder.values()];
   }, [
+    issues, filterDate, filterProduct,
     productionEntries,
     products,
     subProducts,

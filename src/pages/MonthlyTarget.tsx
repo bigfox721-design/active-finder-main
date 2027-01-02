@@ -357,11 +357,12 @@ export default function MonthlyTarget() {
       const effectiveProductId = targetProductId !== "ALL" ? targetProductId : null;
 
       // Duplicate check: find existing active requests for same product + raw_material
-      const { data: existingRows } = await (supabase as any)
+      const { data: existingRows, error: requestError } = await (supabase as any)
         .from("purchase_requests")
         .select("raw_material_id, product_id, quantity, status")
         .eq("branch_id", branchId)
         .in("status", ["pending", "approved", "purchased"]);
+      if (requestError) throw requestError;
 
       const existingSet = new Set(
         (existingRows ?? []).map((r: any) => `${r.raw_material_id}|||${r.product_id ?? ""}`),
@@ -378,17 +379,17 @@ export default function MonthlyTarget() {
 
       const today = new Date();
       const weekStart = new Date(today);
-      weekStart.setDate(today.getDate() - today.getDay() + 1);
+      weekStart.setDate(today.getDate() - ((today.getDay() + 6) % 7));
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6);
-      const ws = weekStart.toISOString().split("T")[0];
-      const we = weekEnd.toISOString().split("T")[0];
+      const ws = toISO(weekStart);
+      const we = toISO(weekEnd);
 
       const rows = newItems.map((m) => ({
         branch_id: branchId,
         raw_material_id: m.rawMaterialId,
         product_id: effectiveProductId,
-        quantity: m.shortage,
+        quantity: Math.ceil(m.shortage),
         unit: m.unit,
         week_start: ws,
         week_end: we,
@@ -406,8 +407,9 @@ export default function MonthlyTarget() {
       // Send notification to Purchase role (non-blocking)
       // WhatsApp is auto-queued by database trigger on notifications table
       try {
-        const materialList = newItems.map((m) => `${m.name} - ${m.shortage} ${m.unit}`).join("\n");
-        const productName = targetProduct?.name ?? "Unknown";
+        const materialList = newItems.map((m) => `${m.name} - ${Math.ceil(m.shortage)} ${m.unit}`).join("\n");
+        const productName = filteredSubs.find((s) => s.id === subProductId)?.name ??
+          products.find((p) => p.id === targetProduct)?.name ?? "Unknown";
         await (supabase as any).rpc("create_notification", {
           p_branch_id: branchId,
           p_type: "purchase_request",
@@ -431,6 +433,7 @@ export default function MonthlyTarget() {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["purchase_requests"] });
+      qc.invalidateQueries({ queryKey: ["workflow_stats"] });
     },
     onError: (e: any) => toast.error(e?.message ?? "Failed to create purchase requests"),
   });

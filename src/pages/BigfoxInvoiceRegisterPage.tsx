@@ -47,7 +47,6 @@ import {
   useBigfoxOrderReceipts,
   useCreateBigfoxInvoice,
   useRegisterBigfoxInvoiceDocument,
-  uploadBigfoxInvoicePdf,
 } from "@/hooks/useBigfoxInvoices";
 import type { BigfoxSalesOrderLine } from "@/lib/bigfox-sales-order";
 import {
@@ -233,20 +232,11 @@ export default function BigfoxInvoiceRegisterPage() {
       let uploadError: string | null = null;
       if (invoiceFile && result?.invoice_id) {
         try {
-          const uploaded = await uploadBigfoxInvoicePdf(
-            order.branch_id,
-            order.id,
-            "original",
-            invoiceFile,
-          );
           await registerInvoiceDocument.mutateAsync({
             invoiceId: result.invoice_id,
             orderId: order.id,
             documentType: "original",
-            path: uploaded.path,
-            fileName: uploaded.fileName,
-            sha256: uploaded.sha256,
-            size: uploaded.size,
+            file: invoiceFile,
           });
         } catch (error) {
           uploadError = errorText(error);

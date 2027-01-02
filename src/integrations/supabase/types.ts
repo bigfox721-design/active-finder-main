@@ -1786,6 +1786,29 @@ export type Database = {
     };
     Views: { [_ in never]: never };
     Functions: {
+      create_account_dispatch: {
+        Args: {p_sale_id:string;p_quantity:number;p_dispatch_date:string|null};
+        Returns: {dispatch:{id:string};validation:{success:boolean}};
+      };
+      deduct_stock_on_verified_delivery: {
+        Args: {p_dispatch_id:string;p_actual_delivered_qty:number;p_idempotency_key:string|null;p_signed_triplicate_invoice_url:string|null};
+        Returns: {success:boolean;delivered_qty:number;status?:string};
+      };
+      sync_zoho_stock_invoice: {
+        Args: {
+          invoice_id: string;
+          invoice_number: string;
+          invoice_date: string | null;
+          customer_name: string | null;
+          total: number | null;
+          items: {name:string;quantity:number;rate:number;sku?:string;item_id?:string}[];
+        };
+        Returns: {success:boolean;processed:number;unchanged?:boolean};
+      };
+      void_zoho_stock_invoice: {
+        Args: {invoice_id:string};
+        Returns: {success:boolean;itemsRestored:number};
+      };
       set_updated_at: { Args: Record<string, never>; Returns: "trigger" };
       is_manager: { Args: Record<string, never>; Returns: "boolean" };
       reduce_stock: {
@@ -1905,12 +1928,12 @@ export type Database = {
         Returns: void;
       };
       notify_qc_via_whatsapp: {
-        Args: { p_check_id: string };
-        Returns: void;
+        Args: { p_entry_id: string };
+        Returns: Json;
       };
       notify_daily_summary_via_whatsapp: {
-        Args: Record<string, never>;
-        Returns: void;
+        Args: { p_date?: string };
+        Returns: Json;
       };
       approve_purchase_request: {
         Args: { p_request_id: string; p_approved_by: string };

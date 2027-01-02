@@ -24,7 +24,6 @@ import {
   useUpdateBigfoxSalesOrder,
   useRegisterBigfoxSoDocument,
   useSetBigfoxSalesOrderPoReference,
-  uploadBigfoxSoPdf,
 } from "@/hooks/useBigfoxSalesOrders";
 import {
   extractAndParseBigfoxSalesOrder,
@@ -307,15 +306,7 @@ export default function BigfoxSalesOrdersPage() {
       }
       if (file && orderId) {
         try {
-          const uploaded = await uploadBigfoxSoPdf(branchId, orderId, file);
-          await registerMutation.mutateAsync({
-            orderId,
-            branchId,
-            path: uploaded.path,
-            fileName: uploaded.fileName,
-            sha256: uploaded.sha256,
-            size: uploaded.size,
-          });
+          await registerMutation.mutateAsync({orderId,file});
         } catch (e) {
           toast.warning(
             `Draft saved, but PDF upload failed: ${e instanceof Error ? e.message : "unknown"}`,

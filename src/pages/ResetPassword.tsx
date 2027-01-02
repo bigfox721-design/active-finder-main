@@ -17,14 +17,7 @@ export default function ResetPassword() {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    // Supabase auto-handles the recovery hash; wait for session
-    const { data: sub } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "PASSWORD_RECOVERY" || event === "SIGNED_IN") setReady(true);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) setReady(true);
-    });
-    return () => sub.subscription.unsubscribe();
+    setReady(/^#[a-f0-9]{64}$/.test(location.hash));
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -36,7 +29,7 @@ export default function ResetPassword() {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       toast.success("Password updated");
-      navigate("/", { replace: true });
+      navigate("/login", { replace: true });
     } catch (err: any) {
       toast.error(err.message);
     } finally {

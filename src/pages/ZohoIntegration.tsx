@@ -99,7 +99,7 @@ export default function ZohoIntegration() {
   const hasCredentials = isManager ? (creds?.hasCredentials ?? false) : true;
 
   const handleSaveCredentials = async () => {
-    if (!form.client_id.trim() || !form.client_secret.trim() || !form.refresh_token.trim()) {
+    if (!form.client_secret.trim() || (!creds?.hasCredentials && (!form.client_id.trim() || !form.refresh_token.trim()))) {
       toast.error("Client ID, Client Secret, and Refresh Token are required");
       return;
     }
@@ -112,10 +112,14 @@ export default function ZohoIntegration() {
         redirect_uri: form.redirect_uri.trim() || undefined,
         domain: form.domain,
       });
-      toast.success("Credentials saved successfully");
+      const result = await testConn.mutateAsync();
+      if (!result.success) {
+        toast.error(result.error || "Could not connect to Zoho Books.");
+        return;
+      }
       setShowCredentials(false);
-      // Auto test connection after saving
-      await testConn.mutateAsync();
+      setForm({ ...form, client_secret: "", refresh_token: "" });
+      toast.success(`Connected to Zoho Books: ${result.orgName}`);
     } catch (err) {
       toast.error(`Save failed: ${err instanceof Error ? err.message : "Unknown error"}`);
     }
@@ -247,7 +251,14 @@ export default function ZohoIntegration() {
           <>
             {isManager && (
               <>
-                <Button onClick={() => setShowCredentials(!showCredentials)} variant="outline">
+                <Button onClick={() => {
+                  setForm({
+                    client_id: "", client_secret: "", refresh_token: "",
+                    org_id: creds?.orgId ?? "", domain: creds?.domain ?? "com",
+                    redirect_uri: creds?.redirectUri ?? "",
+                  });
+                  setShowCredentials(!showCredentials);
+                }} variant="outline">
                   <Save className="h-4 w-4 mr-2" />
                   Edit Credentials
                 </Button>
@@ -296,8 +307,8 @@ export default function ZohoIntegration() {
             <div>
               <Label className="text-xs">Client ID *</Label>
               <Input
-                placeholder="e.g. 1000.XXXXXXXXXX"
-                value={form.client_id || (creds?.clientId ? "••••" + creds.clientId.slice(-4) : "")}
+                placeholder={creds?.clientId ? "Saved ••••" + creds.clientId : "e.g. 1000.XXXXXXXXXX"}
+                value={form.client_id}
                 onChange={(e) => setForm({ ...form, client_id: e.target.value })}
                 className="h-9 mt-1"
               />
@@ -326,7 +337,7 @@ export default function ZohoIntegration() {
               <div className="relative">
                 <Input
                   type={showRefreshToken ? "text" : "password"}
-                  placeholder="Enter refresh token"
+                  placeholder={creds?.hasCredentials ? "Leave blank to keep the saved token" : "Enter refresh token"}
                   value={form.refresh_token}
                   onChange={(e) => setForm({ ...form, refresh_token: e.target.value })}
                   className="h-9 mt-1 pr-10"
@@ -361,7 +372,9 @@ export default function ZohoIntegration() {
                 <option value="eu">zoho.eu (Europe)</option>
                 <option value="com.au">zoho.com.au (Australia)</option>
                 <option value="jp">zoho.jp (Japan)</option>
-                <option value="uk">zoho.uk (UK)</option>
+                <option value="ca">zoho.ca (Canada)</option>
+                <option value="sa">zoho.sa (Saudi Arabia)</option>
+                <option value="com.cn">zoho.com.cn (China)</option>
               </select>
             </div>
             <div>
@@ -375,7 +388,7 @@ export default function ZohoIntegration() {
             </div>
           </div>
           <div className="flex gap-3 mt-4">
-            <Button onClick={handleSaveCredentials} disabled={saveCreds.isPending}>
+            <Button onClick={handleSaveCredentials} disabled={saveCreds.isPending || testConn.isPending}>
               {saveCreds.isPending ? (
                 <Loader2 className="h-4 w-4 animate-spin mr-2" />
               ) : (
@@ -388,7 +401,7 @@ export default function ZohoIntegration() {
             </Button>
           </div>
           <p className="text-[10px] text-muted-foreground mt-3">
-            Credentials are stored securely in your Supabase database. Never exposed to the browser.
+            The server stores your Zoho credentials in MySQL.
           </p>
         </Card>
       )}
@@ -824,7 +837,7 @@ function WebhookTab() {
                           onClick={async () => {
                             try {
                               await retryWebhook.mutateAsync(log.id);
-                              toast.success("Webhook requeued for processing");
+                              toast.success("Webhook processed");
                             } catch (e: any) {
                               toast.error(e?.message || "Retry failed");
                             }
@@ -921,7 +934,7 @@ function OutboundInvoicesTab() {
 
   const handleRetry = async (saleId: string) => {
     try {
-      const result = await zohoRetry.mutateAsync({ sale_id: saleId });
+      const result = await zohoRetry.mutateAsync(saleId);
       if (result.success) {
         toast.success(
           `Retry succeeded — Invoice #${result.zoho_invoice_number ?? result.zoho_invoice_id}`,

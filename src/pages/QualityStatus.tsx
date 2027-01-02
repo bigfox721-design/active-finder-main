@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { QcImage } from "@/components/QcImage";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
@@ -8,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { useQualityChecks, useQualityDashboard } from "@/hooks/useQualityChecks";
 import { useBranch } from "@/hooks/useBranch";
 import { useRole } from "@/hooks/useRole";
-import { useNavigate } from "@/lib/router-shim";
+import { useLocation } from "@/lib/router-shim";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import {
@@ -302,10 +303,14 @@ export default function QualityStatusPage() {
   const { branches, branchId } = useBranch();
   const { role } = useRole();
   const userRole = role?.role;
-  const navigate = useNavigate();
+  const { search } = useLocation();
   const { data: checks = [] } = useQualityChecks();
   const { data: dashboard, isLoading: dashLoading } = useQualityDashboard(todayISO());
   const [listDate, setListDate] = useState(todayISO());
+  useEffect(() => {
+    const date = new URLSearchParams(search).get("date");
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) setListDate(date);
+  }, [search]);
   const [photoViewer, setPhotoViewer] = useState<{
     before: string[];
     after: string[];
@@ -317,13 +322,13 @@ export default function QualityStatusPage() {
     queryKey: ["resubmitted_products_status", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await (supabase as any)
         .from("notifications")
         .select("reference_id")
         .eq("branch_id", branchId!)
         .eq("type", "quality_resubmission");
       if (error) return [];
-      const checkIds = (data ?? []).map((n) => n.reference_id).filter(Boolean);
+      const checkIds = (data ?? []).map((n: { reference_id: string | null }) => n.reference_id).filter((id: string | null): id is string => !!id);
       if (checkIds.length === 0) return [];
       const { data: checks } = await supabase
         .from("quality_checks")
@@ -447,7 +452,7 @@ export default function QualityStatusPage() {
 
     const resubmitMsg = `Product has been resubmitted for quality checking:\n\nProduct: ${productName}\nResubmitted by: Manager\nPrevious Rejection Reason: ${check.rejection_reason || "Not specified"}\n\nPlease perform quality check.`;
 
-    const { error } = await supabase.from("notifications").insert({
+    const { error } = await (supabase as any).from("notifications").insert({
       branch_id: branchId,
       type: "quality_resubmission",
       title: `Resubmitted: ${productName}`,
@@ -920,27 +925,6 @@ export default function QualityStatusPage() {
         </Card>
       )}
 
-      {/* Manager entry point to the QC Approvals queue */}
-      {userRole === "manager" && (
-        <Card className="rounded-xl border border-primary/20 bg-primary/5 p-5 mt-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-semibold flex items-center gap-2">
-                <ShieldCheck className="h-4 w-4 text-primary" />
-                QC Approvals
-              </h2>
-              <p className="text-xs text-muted-foreground mt-1">
-                Review pending finished-goods approvals and the QC inspection history, with
-                quantities and QC photos.
-              </p>
-            </div>
-            <Button type="button" className="gap-1.5" onClick={() => navigate("/qc-approvals")}>
-              <ClipboardCheck className="h-4 w-4" /> Open QC Approvals
-            </Button>
-          </div>
-        </Card>
-      )}
-
       {/* Photo Viewer Dialog */}
       <Dialog open={!!photoViewer} onOpenChange={() => setPhotoViewer(null)}>
         <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
@@ -956,8 +940,7 @@ export default function QualityStatusPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.before.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`Before ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border cursor-pointer hover:opacity-80"
@@ -965,7 +948,6 @@ export default function QualityStatusPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>
@@ -977,8 +959,7 @@ export default function QualityStatusPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.after.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`After ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border cursor-pointer hover:opacity-80"
@@ -986,7 +967,6 @@ export default function QualityStatusPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>
@@ -998,8 +978,7 @@ export default function QualityStatusPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.rejection.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`Rejection ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border border-destructive/30 cursor-pointer hover:opacity-80"
@@ -1007,7 +986,6 @@ export default function QualityStatusPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>

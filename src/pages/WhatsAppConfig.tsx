@@ -59,7 +59,7 @@ export default function WhatsAppConfig() {
   const { branchId } = useBranch();
 
   // Config form
-  const [provider, setProvider] = useState("twilio");
+  const [provider, setProvider] = useState("meta");
   const [apiKey, setApiKey] = useState("");
   const [phoneNumberId, setPhoneNumberId] = useState("");
   const [businessAccountId, setBusinessAccountId] = useState("");
@@ -193,10 +193,7 @@ export default function WhatsAppConfig() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="twilio">Twilio</SelectItem>
                 <SelectItem value="meta">Meta (WhatsApp Business)</SelectItem>
-                <SelectItem value="360dialog">360dialog</SelectItem>
-                <SelectItem value="wati">WATI</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -214,7 +211,7 @@ export default function WhatsAppConfig() {
             <Input
               value={phoneNumberId}
               onChange={(e) => setPhoneNumberId(e.target.value)}
-              placeholder="e.g., +14155238886"
+              placeholder="Meta phone number ID"
             />
           </div>
           <div>

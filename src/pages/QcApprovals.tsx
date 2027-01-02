@@ -1,3 +1,4 @@
+import { QcImage, qcPhotoIds } from "@/components/QcImage";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PageHeading } from "@/components/PageHeading";
@@ -17,7 +18,6 @@ import {
 } from "@/components/ui/dialog";
 import { useLocation } from "@/lib/router-shim";
 import { useBranch } from "@/hooks/useBranch";
-import { useCreateActivityLog } from "@/hooks/useActivityLog";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
 import { fmtNum, todayISO } from "@/lib/format";
@@ -40,21 +40,7 @@ type ActionKind = "approve" | "reject" | "rework";
 type PendingAction = { kind: ActionKind; batch: any } | null;
 type QcAction = { kind: "approved" | "rejected"; check: any } | null;
 
-const parsePhotos = (value: any): string[] => {
-  if (!value) return [];
-  let arr = value;
-  if (typeof arr === "string") {
-    try {
-      arr = JSON.parse(arr);
-    } catch {
-      return [];
-    }
-  }
-  if (!Array.isArray(arr)) {
-    return typeof arr === "string" && arr.startsWith("http") ? [arr] : [];
-  }
-  return arr.flat(Infinity).filter((url: any) => typeof url === "string" && url.startsWith("http"));
-};
+const parsePhotos = qcPhotoIds;
 
 const formatDateTime = (value?: string | null) => {
   if (!value) return "—";
@@ -103,7 +89,6 @@ export default function QcApprovalsPage() {
   const [reworkQty, setReworkQty] = useState(0);
   const [qcAction, setQcAction] = useState<QcAction>(null);
   const [qcReason, setQcReason] = useState("");
-  const logActivity = useCreateActivityLog();
   const today = todayISO();
   const [photoViewer, setPhotoViewer] = useState<
     (PhotoSet & { title: string; caption?: string }) | null
@@ -136,6 +121,8 @@ export default function QcApprovalsPage() {
     };
 
     try {
+      const previous = await readBack();
+      if (previous) return { ok: true, createdAt: previous.created_at };
       const { error } = await (supabase as any).rpc("create_notification", {
         p_branch_id: branchId,
         p_type: "qa_approved_billing",
@@ -405,7 +392,7 @@ export default function QcApprovalsPage() {
     () =>
       historyRows.filter(
         (row: any) =>
-          (row.passed_qty ?? 0) > 0 &&
+          (row.passed_qty ?? 0) > 0 && !row.rejected_qty &&
           !row.decision &&
           (!!row.notification || row.checked_at === today),
       ),
@@ -431,6 +418,9 @@ export default function QcApprovalsPage() {
     queryClient.invalidateQueries({ queryKey: ["finished_goods_reinspection_status"] });
     queryClient.invalidateQueries({ queryKey: ["finished_goods"] });
     queryClient.invalidateQueries({ queryKey: ["approved_stock_summary"] });
+    queryClient.invalidateQueries({ queryKey: ["stock_history"] });
+    queryClient.invalidateQueries({ queryKey: ["inventory_logs"] });
+    queryClient.invalidateQueries({ queryKey: ["rejected_stock"] });
     queryClient.invalidateQueries({ queryKey: ["rework_orders"] });
     queryClient.invalidateQueries({ queryKey: ["notifications"] });
   };
@@ -512,55 +502,13 @@ export default function QcApprovalsPage() {
     mutationFn: async (input: { check: any; decision: "approved" | "rejected"; note?: string }) => {
       const { check, decision, note } = input;
 
-      // Mirror the existing QC status transition when a production entry is
-      // linked. No quantities, stock, or finished-goods rows are changed.
-      if (check.production_entry_id) {
-        const { error } = await (supabase as any)
-          .from("production_entries")
-          .update({
-            status: decision === "approved" ? "qc_passed" : "qc_rejected",
-            quality_check_id: check.id,
-          })
-          .eq("id", check.production_entry_id);
-        if (error) throw error;
-      }
-
-      await logActivity.mutateAsync({
-        branch_id: branchId ?? undefined,
-        product_id: check.product_id,
-        action: decision === "approved" ? "qc_manager_approved" : "qc_manager_rejected",
-        description:
-          decision === "approved"
-            ? `Manager approved QC for ${check.productName ?? "product"} (${fmtNum(
-                check.passed_qty ?? 0,
-              )} passed)`
-            : `Manager rejected QC for ${check.productName ?? "product"}${note ? `: ${note}` : ""}`,
-        metadata: {
-          quality_check_id: check.id,
-          production_entry_id: check.production_entry_id ?? null,
-          decision,
-          note: note ?? null,
-          checked_at: check.checked_at,
-          passed_qty: check.passed_qty ?? 0,
-          rejected_qty: check.rejected_qty ?? 0,
-        },
+      const { data, error } = await (supabase as any).rpc("decide_quality_check", {
+        p_quality_check_id: check.id,
+        p_decision: decision,
+        p_notes: note ?? null,
       });
-
-      // Accounts needs to know an approved result is billable. The decision
-      // above is already durable, so a failed alert is reported, not thrown.
-      const accountsResult =
-        decision === "approved"
-          ? await notifyAccountsOfApproval(check)
-          : { ok: false, error: "Not applicable" };
-
-      if (check.notification?.id) {
-        await (supabase as any)
-          .from("notifications")
-          .update({ is_read: true })
-          .eq("id", check.notification.id);
-      }
-
-      return { decision, accountsResult };
+      if (error) throw error;
+      return data;
     },
     onSuccess: (data: any, variables) => {
       if (variables.decision === "approved") {
@@ -579,6 +527,8 @@ export default function QcApprovalsPage() {
       setQcAction(null);
       setQcReason("");
       queryClient.invalidateQueries({ queryKey: ["qc_manager_decisions"] });
+      queryClient.invalidateQueries({ queryKey: ["entries"] });
+      queryClient.invalidateQueries({ queryKey: ["qc_approval_inspection"] });
       queryClient.invalidateQueries({ queryKey: ["qc_approval_history"] });
       queryClient.invalidateQueries({ queryKey: ["qc_accounts_notifications"] });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
@@ -1516,8 +1466,7 @@ export default function QcApprovalsPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.before.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`Before ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border cursor-pointer hover:opacity-80"
@@ -1525,7 +1474,6 @@ export default function QcApprovalsPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>
@@ -1537,8 +1485,7 @@ export default function QcApprovalsPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.after.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`After ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border cursor-pointer hover:opacity-80"
@@ -1546,7 +1493,6 @@ export default function QcApprovalsPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>
@@ -1558,8 +1504,7 @@ export default function QcApprovalsPage() {
                   </h3>
                   <div className="flex flex-wrap gap-2">
                     {photoViewer.rejection.map((url, i) => (
-                      <a key={i} href={url} target="_blank" rel="noopener noreferrer">
-                        <img
+                      <QcImage key={i} open
                           src={url}
                           alt={`Rejection ${i + 1}`}
                           className="h-40 w-40 object-cover rounded-lg border border-destructive/30 cursor-pointer hover:opacity-80"
@@ -1567,7 +1512,6 @@ export default function QcApprovalsPage() {
                             (e.target as HTMLImageElement).style.display = "none";
                           }}
                         />
-                      </a>
                     ))}
                   </div>
                 </div>

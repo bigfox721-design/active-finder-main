@@ -202,18 +202,13 @@ async function resolveInvoiceTargetForNotification(
       }
     }
 
-    const filters: string[] = [];
-    if (productIds.size > 0) filters.push(`product_id.in.(${Array.from(productIds).join(",")})`);
-    if (subProductIds.size > 0) {
-      filters.push(`sub_product_id.in.(${Array.from(subProductIds).join(",")})`);
-    }
-    if (filters.length === 0) return null;
-
-    const { data: linesData } = await db
+    const lineQuery = db
       .from("bigfox_sales_order_lines")
       .select("id, sales_order_id, ordered_qty, line_no")
-      .eq("branch_id", branchId)
-      .or(filters.join(","));
+      .eq("branch_id", branchId);
+    const { data: linesData } = await (subProductIds.size
+      ? lineQuery.in("sub_product_id", Array.from(subProductIds))
+      : lineQuery.in("product_id", Array.from(productIds)));
     const lines = (linesData ?? []) as InvoiceTargetLine[];
     if (lines.length === 0) return null;
 
@@ -376,21 +371,14 @@ export const NotificationBell = () => {
       return;
     }
 
-    // Manager approval notifications for a recorded QC inspection open the
-    // QC Approvals page focused on that exact inspection (reference_id is the
-    // quality_checks.id for notifications created by useQualityChecks).
-    // Outcome notifications created by process_qa_result keep their existing
-    // routing because their reference_id is a finished_goods.id.
-    if (n.type === "quality_passed" && n.reference_id && userRole === "manager") {
+    if (n.type === "quality_passed" && n.reference_id && (userRole === "manager" || userRole === "user")) {
       const { data } = await db
         .from("quality_checks")
-        .select("id")
+        .select("checked_at")
         .eq("id", n.reference_id)
         .maybeSingle();
-      if (data?.id) {
-        navigate(`/qc-approvals?qc=${data.id}`);
-        return;
-      }
+      navigate(data?.checked_at ? `/quality-status?date=${data.checked_at.slice(0, 10)}` : "/quality-status");
+      return;
     }
 
     // Accounts clicks a QA-approved / quality-passed notification to raise the

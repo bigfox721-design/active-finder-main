@@ -315,16 +315,16 @@ export default function QualityDashboard() {
   });
 
   const { data: managerReviews = [] } = useQuery({
-    queryKey: ["manager_exceptions", branchId, "quality_pending"],
+    queryKey: ["rejected_stock", branchId, "quality_pending"],
     enabled: !!branchId,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("manager_exceptions")
-        .select("id, exception_type, module, product_id, quantity, reason, status")
-        .eq("branch_id", branchId!)
+        .from("rejected_stock")
+        .select("id")
+        .eq("branch_id", branchId)
         .eq("status", "pending");
       if (error) throw error;
-      return (data ?? []).filter((e: any) => e?.module === "quality");
+      return data ?? [];
     },
   });
 

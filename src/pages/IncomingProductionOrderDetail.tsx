@@ -3,6 +3,7 @@ import { Link } from "@/lib/router-shim";
 import { ArrowLeft, ArrowRight, FileSearch, FileText, Loader2 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { IncomingPoPdfManager } from "@/components/IncomingPoPdfManager";
+import { IncomingPoLifecycle } from "@/components/IncomingPoLifecycle";
 import { PageTitle } from "@/components/PageTitle";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -32,6 +33,7 @@ const statusLabel: Record<IncomingPoStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   rejected: "Rejected",
+  confirmed: "Confirmed",
 };
 
 function SummaryField({ label, value }: { label: string; value: string }) {
@@ -232,6 +234,7 @@ export default function IncomingProductionOrderDetailPage() {
                   {order.notes}
                 </div>
               )}
+              <IncomingPoLifecycle key={order.id} order={order} customers={customers} canManage={canManage} />
             </CardContent>
           </Card>
 
@@ -255,8 +258,8 @@ export default function IncomingProductionOrderDetailPage() {
               }}
             />
             <p className="text-xs text-muted-foreground">
-              One PDF is active per order. Delete the PDF and upload another if the wrong file was
-              attached. Deleting the PDF never deletes the order or customer.
+              One PDF is active per order. Use Replace PDF to keep the previous version in history.
+              Deleting the PDF never deletes the order or customer.
             </p>
           </div>
         </div>

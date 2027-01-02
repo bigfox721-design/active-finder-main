@@ -39,8 +39,6 @@ const BranchCtx = createContext<Ctx>({
   loading: true,
 });
 
-const STORAGE_KEY = "selected_branch_id";
-
 /**
  * Query keys that describe the user/branch context itself. They must not be
  * invalidated when the active branch changes, otherwise the selector would
@@ -51,15 +49,6 @@ const CONTEXT_QUERY_KEYS = new Set(["branches", "user-branch-selection", "app-us
 export const BranchProvider = ({ children }: { children: ReactNode }) => {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const storageKey = user?.id ? `${STORAGE_KEY}_${user.id}` : STORAGE_KEY;
-
-  const readStored = () =>
-    typeof window !== "undefined" ? window.localStorage.getItem(storageKey) : null;
-
-  const safeSet = (id: string) => {
-    if (typeof window !== "undefined") window.localStorage.setItem(storageKey, id);
-  };
-
   const { role: account, loading: roleLoading } = useRole();
   const manager = account?.role === "manager";
   const switching = useRef(false);
@@ -92,13 +81,7 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
         .eq("user_id", user!.id)
         .maybeSingle();
       if (error) throw error;
-      const current = branches.find((b) => b.id === data?.selected_branch_id);
-      if (current) return current.id;
-      const candidate = branches.find((b) => b.id === readStored()) ?? branches[0];
-      const result = await db.rpc("set_selected_branch", { p_branch_id: candidate.id });
-      if (result.error) throw result.error;
-      safeSet(candidate.id);
-      return candidate.id;
+      return branches.find((b) => b.id === data?.selected_branch_id)?.id ?? null;
     },
   });
   const setBranchId = async (id: string) => {
@@ -110,7 +93,6 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
       if (error) throw error;
       if ((await supabase.auth.getSession()).data.session?.user.id !== user.id) return;
       queryClient.setQueryData(selectionKey, id);
-      safeSet(id);
       await queryClient.invalidateQueries({
         predicate: (q) => !CONTEXT_QUERY_KEYS.has(String(q.queryKey[0] ?? "")),
       });
@@ -131,7 +113,7 @@ export const BranchProvider = ({ children }: { children: ReactNode }) => {
       : account &&
           !authoritativeLoading &&
           !authoritativeBranchId &&
-          (!manager || branches.length > 0)
+          !manager
         ? "Your assigned branch is unavailable. Ask a manager to review your access."
         : null;
 

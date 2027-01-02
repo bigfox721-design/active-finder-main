@@ -22,7 +22,10 @@ export const useEditOverrides = () => {
         .select("*, user:user_id(name), product:product_id(name)")
         .order("created_at", { ascending: false });
       if (error) throw error;
-      return data as any[];
+      return (data ?? []).map((row: EditOverride & { sub_product_id?: string }) => ({
+        ...row,
+        product_id: row.sub_product_id ?? row.product_id,
+      }));
     },
   });
 };
@@ -40,7 +43,10 @@ export const useMyActiveOverrides = () => {
         .eq("user_id", user!.id)
         .gt("expires_at", now);
       if (error) throw error;
-      return data as any[];
+      return (data ?? []).map((row: EditOverride & { sub_product_id?: string }) => ({
+        ...row,
+        product_id: row.sub_product_id ?? row.product_id,
+      }));
     },
   });
 };

@@ -111,7 +111,6 @@ const PRIORITY_CONFIG: Record<string, string> = {
   urgent: "bg-red-500",
 };
 
-const sectionLabel = "text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground";
 const summaryTones = {
   pending: "warning",
   approved: "accent",
@@ -199,8 +198,7 @@ export default function PurchaseRequest() {
     <AppShell>
       <div className={styles.page}>
         <header>
-          <p className={sectionLabel}>Materials &amp; procurement</p>
-          <h1 className="mt-1.5 flex items-center gap-3 font-display text-3xl font-bold tracking-tight md:text-4xl">
+          <h1 className="flex items-center gap-3 font-display text-3xl font-bold tracking-tight md:text-4xl">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/15 text-primary">
               <ShoppingCart className="size-5" aria-hidden="true" />
             </span>

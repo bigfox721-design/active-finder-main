@@ -8,7 +8,6 @@ import type {
   BigfoxStockMovement,
   BigfoxWorkflowSetting,
 } from "@/lib/bigfox-sales-order";
-import { BIGFOX_SO_BUCKET } from "@/lib/bigfox-sales-order";
 
 // The generated Database type does not include the BigFox workflow tables yet.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -314,62 +313,15 @@ export function useCancelBigfoxInvoice() {
   });
 }
 
-export async function uploadBigfoxInvoicePdf(
-  branchId: string,
-  orderId: string,
-  documentType: BigfoxInvoiceDocumentType,
-  file: File,
-): Promise<{ path: string; fileName: string; sha256: string; size: number }> {
-  const suffix =
-    typeof crypto !== "undefined" && "randomUUID" in crypto
-      ? crypto.randomUUID()
-      : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
-
-  // The storage policy requires exactly {branch}/{order}/{file}.pdf.
-  const path = `${branchId}/${orderId}/${documentType}-${suffix}.pdf`;
-  const { error } = await supabase.storage.from(BIGFOX_SO_BUCKET).upload(path, file, {
-    contentType: "application/pdf",
-    cacheControl: "3600",
-    upsert: false,
-  });
-  if (error) throw error;
-
-  const buf = await file.arrayBuffer();
-  const digest = await crypto.subtle.digest("SHA-256", buf);
-  const sha256 = Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-
-  return { path, fileName: file.name, sha256, size: file.size };
-}
-
 export function useRegisterBigfoxInvoiceDocument() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (input: {
+    mutationFn: (input: {
       invoiceId: string;
       orderId: string;
       documentType: BigfoxInvoiceDocumentType;
-      path: string;
-      fileName: string;
-      sha256: string;
-      size: number;
-    }) => {
-      const { data, error } = await db.rpc("register_bigfox_invoice_document", {
-        p_invoice_id: input.invoiceId,
-        p_document_type: input.documentType,
-        p_storage_path: input.path,
-        p_file_name: input.fileName,
-        p_sha256: input.sha256,
-        p_size_bytes: input.size,
-      });
-      if (error) throw error;
-      return data as {
-        document_id: string;
-        version: number;
-        document_type: BigfoxInvoiceDocumentType;
-      };
-    },
+      file: File;
+    }) => supabase.invoicePdf(input),
     onSuccess: (_data, input) => {
       invalidateInvoiceWorkflow(qc, { orderId: input.orderId, invoiceId: input.invoiceId });
     },

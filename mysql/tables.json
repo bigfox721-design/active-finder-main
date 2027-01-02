@@ -1,0 +1,5046 @@
+{
+  "accessories": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "name": "text",
+      "code": "text",
+      "unit": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "accessory_inventory": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "accessory_id": "uuid",
+      "plan_qty": "integer",
+      "actual_complete_qty": "integer",
+      "stock_qty": "integer",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "accessory_id"
+        ],
+        "table": "accessories",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "activity_logs": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "action": "text",
+      "description": "text",
+      "user_id": "uuid",
+      "user_name": "text",
+      "metadata": "jsonb",
+      "created_at": "timestamp with time zone",
+      "user_role": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "approved_stock": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "quantity": "integer",
+      "approved_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "approved_stock_summary": {
+    "columns": {
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "approved_qty": "bigint"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "bigfox_sales_order_audit_events": {
+    "columns": {
+      "id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "entity_type": "text",
+      "entity_id": "uuid",
+      "action": "text",
+      "actor_id": "uuid",
+      "before_json": "jsonb",
+      "after_json": "jsonb",
+      "reason": "text",
+      "metadata": "jsonb",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "actor_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_documents": {
+    "columns": {
+      "id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "storage_bucket": "text",
+      "storage_path": "text",
+      "file_name": "text",
+      "mime_type": "text",
+      "size_bytes": "bigint",
+      "sha256": "text",
+      "is_primary": "boolean",
+      "uploaded_by": "uuid",
+      "uploaded_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_invoice_documents": {
+    "columns": {
+      "id": "uuid",
+      "invoice_id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "document_type": "text",
+      "storage_bucket": "text",
+      "storage_path": "text",
+      "file_name": "text",
+      "mime_type": "text",
+      "size_bytes": "bigint",
+      "sha256": "text",
+      "version": "integer",
+      "is_current": "boolean",
+      "uploaded_by": "uuid",
+      "uploaded_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "invoice_id"
+        ],
+        "table": "bigfox_sales_order_invoices",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_invoice_links": {
+    "columns": {
+      "id": "uuid",
+      "sales_order_id": "uuid",
+      "sales_order_line_id": "uuid",
+      "branch_id": "uuid",
+      "order_root_id": "uuid",
+      "line_no": "integer",
+      "invoice_number": "text",
+      "sales_entry_id": "uuid",
+      "dispatch_id": "uuid",
+      "invoiced_qty": "integer",
+      "idempotency_key": "uuid",
+      "status": "text",
+      "cancel_reason": "text",
+      "cancelled_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "sales_order_line_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_order_lines",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "dispatch_id"
+        ],
+        "table": "dispatches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "order_root_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_entry_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_invoice_receipts": {
+    "columns": {
+      "id": "uuid",
+      "receipt_reference": "text",
+      "invoice_id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "document_id": "uuid",
+      "received_date": "date",
+      "received_by_name": "text",
+      "confirmed_qty": "integer",
+      "confirmed_by": "uuid",
+      "confirmed_at": "timestamp with time zone",
+      "idempotency_key": "uuid",
+      "notes": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "confirmed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "document_id"
+        ],
+        "table": "bigfox_sales_order_invoice_documents",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "invoice_id"
+        ],
+        "table": "bigfox_sales_order_invoices",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_invoices": {
+    "columns": {
+      "id": "uuid",
+      "sales_order_id": "uuid",
+      "sales_order_line_id": "uuid",
+      "branch_id": "uuid",
+      "invoice_link_id": "uuid",
+      "invoice_number": "text",
+      "invoice_date": "date",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "invoiced_qty": "integer",
+      "unit_price": "numeric",
+      "tax_rate": "numeric",
+      "subtotal": "numeric",
+      "tax_amount": "numeric",
+      "total_amount": "numeric",
+      "notes": "text",
+      "status": "text",
+      "cancel_reason": "text",
+      "cancelled_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "invoice_link_id"
+        ],
+        "table": "bigfox_sales_order_invoice_links",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_line_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_order_lines",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_line_summary": {
+    "columns": {
+      "line_id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "original_requested_qty": "integer",
+      "ordered_qty": "integer",
+      "invoiced_qty": "bigint",
+      "remaining_requirement_qty": "bigint"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "bigfox_sales_order_lines": {
+    "columns": {
+      "id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "line_no": "integer",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "unmatched_code": "text",
+      "unmatched_name": "text",
+      "original_requested_qty": "integer",
+      "ordered_qty": "integer",
+      "unit_price": "numeric",
+      "tax_rate": "numeric",
+      "line_subtotal": "numeric",
+      "line_total": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_order_stock_movements": {
+    "columns": {
+      "id": "uuid",
+      "movement_id": "text",
+      "receipt_id": "uuid",
+      "invoice_id": "uuid",
+      "sales_order_id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "product_name": "text",
+      "inventory_id": "uuid",
+      "so_number": "text",
+      "invoice_number": "text",
+      "previous_stock": "integer",
+      "deducted_qty": "integer",
+      "new_stock": "integer",
+      "transaction_date": "timestamp with time zone",
+      "confirmed_by": "uuid",
+      "triplicate_receipt_reference": "text",
+      "created_at": "timestamp with time zone",
+      "movement_kind": "text",
+      "quantity_change": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "sales_order_id",
+          "branch_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "confirmed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "inventory_id"
+        ],
+        "table": "inventory",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "invoice_id"
+        ],
+        "table": "bigfox_sales_order_invoices",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "receipt_id"
+        ],
+        "table": "bigfox_sales_order_invoice_receipts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_sales_orders": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "customer_id": "uuid",
+      "customer_name": "text",
+      "customer_gstin": "text",
+      "so_number": "text",
+      "order_date": "date",
+      "status": "text",
+      "subtotal": "numeric",
+      "tax_total": "numeric",
+      "grand_total": "numeric",
+      "notes": "text",
+      "original_pdf_bucket": "text",
+      "original_pdf_path": "text",
+      "extracted_payload": "jsonb",
+      "created_by": "uuid",
+      "confirmed_by": "uuid",
+      "confirmed_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "cancelled_at": "timestamp with time zone",
+      "cancel_reason": "text",
+      "cancellation_requested_by": "uuid",
+      "cancellation_requested_at": "timestamp with time zone",
+      "cancellation_request_reason": "text",
+      "revision_of": "uuid",
+      "revision_no": "integer",
+      "root_order_id": "uuid",
+      "is_current": "boolean",
+      "superseded_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "customer_po_number": "text",
+      "po_number_key": "text",
+      "incoming_order_id": "uuid",
+      "sent_at": "timestamp with time zone",
+      "sent_by": "uuid",
+      "sent_reopened_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancellation_requested_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "confirmed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "incoming_order_id"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "revision_of"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "root_order_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sent_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "superseded_by"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "bigfox_workflow_settings": {
+    "columns": {
+      "setting_key": "text",
+      "setting_value": "numeric",
+      "description": "text",
+      "updated_by": "uuid",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "updated_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "branches": {
+    "columns": {
+      "id": "uuid",
+      "name": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "cancellation_events": {
+    "columns": {
+      "id": "uuid",
+      "idempotency_key": "text",
+      "sale_id": "uuid",
+      "branch_id": "uuid",
+      "released_qty": "integer",
+      "status": "text",
+      "created_at": "timestamp with time zone",
+      "completed_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "customer_fulfillment_summary": {
+    "columns": {
+      "requirement_id": "uuid",
+      "branch_id": "uuid",
+      "customer_id": "uuid",
+      "customer_name": "text",
+      "product_id": "uuid",
+      "product_name": "text",
+      "product_unit": "text",
+      "required_qty": "integer",
+      "production_required": "integer",
+      "fulfilled_qty": "integer",
+      "remaining_qty": "integer",
+      "status": "text",
+      "is_overdue": "boolean",
+      "confirmed_fulfilled": "bigint",
+      "pending_fulfilled": "bigint"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "customer_fulfillments": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "requirement_id": "uuid",
+      "customer_id": "uuid",
+      "product_id": "uuid",
+      "fulfilled_qty": "integer",
+      "batch_number": "text",
+      "finished_goods_id": "uuid",
+      "sale_id": "uuid",
+      "invoice_number": "text",
+      "status": "text",
+      "fulfilled_by": "uuid",
+      "fulfilled_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "fulfilled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "requirement_id"
+        ],
+        "table": "customer_requirements",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "customer_fulfillments_view": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "requirement_id": "uuid",
+      "customer_id": "uuid",
+      "product_id": "uuid",
+      "fulfilled_qty": "integer",
+      "batch_number": "text",
+      "finished_goods_id": "uuid",
+      "sale_id": "uuid",
+      "invoice_number": "text",
+      "status": "text",
+      "fulfilled_by": "uuid",
+      "fulfilled_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "customer_name": "text",
+      "customer_gst": "text",
+      "product_name": "text",
+      "product_unit": "text",
+      "product_code": "text",
+      "requirement_qty": "integer",
+      "requirement_month": "integer",
+      "requirement_year": "integer",
+      "requirement_status": "text",
+      "fulfilled_by_name": "text",
+      "invoice_created_at": "timestamp with time zone",
+      "invoice_status": "text"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "customer_requirements": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "customer_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "required_qty": "integer",
+      "requirement_month": "integer",
+      "requirement_year": "integer",
+      "status": "text",
+      "fulfilled_qty": "integer",
+      "remaining_qty": "integer",
+      "production_required": "integer",
+      "approved_stock_snapshot": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "customer_requirements_view": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "customer_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "required_qty": "integer",
+      "requirement_month": "integer",
+      "requirement_year": "integer",
+      "status": "text",
+      "fulfilled_qty": "integer",
+      "remaining_qty": "integer",
+      "production_required": "integer",
+      "approved_stock_snapshot": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "customer_name": "text",
+      "customer_contact": "text",
+      "customer_phone": "text",
+      "customer_gst": "text",
+      "product_name": "text",
+      "product_unit": "text",
+      "product_code": "text",
+      "sub_product_name": "text",
+      "created_by_name": "text",
+      "current_approved_stock": "bigint",
+      "produced_approved_qty": "bigint",
+      "is_overdue": "boolean"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "customers": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "name": "text",
+      "contact_person": "text",
+      "phone": "text",
+      "email": "text",
+      "address": "text",
+      "gst_number": "text",
+      "status": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "daily_inventory_snapshot": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "snapshot_date": "date",
+      "opening_stock": "integer",
+      "closing_stock": "integer",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "delivery_verification_events": {
+    "columns": {
+      "id": "uuid",
+      "idempotency_key": "text",
+      "dispatch_id": "uuid",
+      "sale_id": "uuid",
+      "branch_id": "uuid",
+      "total_quantity": "integer",
+      "status": "text",
+      "created_at": "timestamp with time zone",
+      "completed_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "dispatch_id"
+        ],
+        "table": "dispatches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "dispatches": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "sale_id": "uuid",
+      "customer_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "invoice_number": "text",
+      "invoice_date": "date",
+      "invoice_document_url": "text",
+      "eway_bill_applicable": "boolean",
+      "eway_bill_number": "text",
+      "eway_bill_document_url": "text",
+      "eway_bill_date": "date",
+      "dispatch_quantity": "integer",
+      "dispatch_date": "date",
+      "delivery_quantity": "integer",
+      "verified_delivery_quantity": "integer",
+      "signed_triplicate_invoice_url": "text",
+      "verification_status": "text",
+      "discrepancy_reason": "text",
+      "discrepancy_quantity": "integer",
+      "discrepancy_authorized": "boolean",
+      "discrepancy_authorized_by": "uuid",
+      "discrepancy_authorized_at": "timestamp with time zone",
+      "cancelled": "boolean",
+      "cancelled_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "cancel_reason": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "discrepancy_authorized_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "edit_overrides": {
+    "columns": {
+      "sub_product_id": "uuid",
+      "id": "uuid",
+      "user_id": "uuid",
+      "granted_by": "uuid",
+      "product_id": "uuid",
+      "reason": "text",
+      "expires_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "target_date": "date"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "granted_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "finished_goods": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "production_order_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "quantity": "integer",
+      "qa_status": "text",
+      "notes": "text",
+      "produced_by": "uuid",
+      "produced_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "batch_number": "text",
+      "billable": "boolean"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "produced_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "production_order_id"
+        ],
+        "table": "production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "incoming_po_deletion_jobs": {
+    "columns": {
+      "id": "uuid",
+      "order_id": "uuid",
+      "branch_id": "uuid",
+      "bucket": "text",
+      "paths": "jsonb",
+      "status": "text",
+      "attempt_count": "integer",
+      "max_attempts": "integer",
+      "last_error": "text",
+      "next_attempt_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "processed_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "incoming_production_order_audit": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "order_id": "uuid",
+      "entity_type": "text",
+      "entity_id": "uuid",
+      "action": "text",
+      "actor_id": "uuid",
+      "actor_name": "text",
+      "actor_role": "text",
+      "before": "jsonb",
+      "after": "jsonb",
+      "reason": "text",
+      "metadata": "jsonb",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "order_id"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "actor_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "incoming_production_order_documents": {
+    "columns": {
+      "id": "uuid",
+      "order_id": "uuid",
+      "branch_id": "uuid",
+      "storage_bucket": "text",
+      "storage_path": "text",
+      "file_name": "text",
+      "mime_type": "text",
+      "size_bytes": "bigint",
+      "sha256": "text",
+      "is_primary": "boolean",
+      "uploaded_by": "uuid",
+      "uploaded_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "verification_status": "text",
+      "verified_at": "timestamp with time zone",
+      "verified_by": "uuid",
+      "verified_sha256": "text",
+      "status": "text",
+      "superseded_at": "timestamp with time zone",
+      "superseded_by_document_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "order_id",
+          "branch_id"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "superseded_by_document_id"
+        ],
+        "table": "incoming_production_order_documents",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "verified_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "incoming_production_order_items": {
+    "columns": {
+      "id": "uuid",
+      "order_id": "uuid",
+      "branch_id": "uuid",
+      "line_no": "integer",
+      "raw_code": "text",
+      "raw_description": "text",
+      "raw_quantity": "numeric",
+      "raw_unit": "text",
+      "raw_rate": "numeric",
+      "raw_payload": "jsonb",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "match_status": "text",
+      "match_confidence": "numeric",
+      "quantity": "numeric",
+      "unit": "text",
+      "unit_price": "numeric",
+      "notes": "text",
+      "confirmed_product_code": "text",
+      "confirmed_product_name": "text",
+      "confirmed_sub_product_code": "text",
+      "confirmed_sub_product_name": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "order_id",
+          "branch_id"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "incoming_production_orders": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "customer_id": "uuid",
+      "customer_name_raw": "text",
+      "po_number": "text",
+      "po_date": "date",
+      "required_delivery_date": "date",
+      "status": "text",
+      "revision_of": "uuid",
+      "revision_no": "integer",
+      "extraction_status": "text",
+      "extraction_source": "text",
+      "extraction_payload": "jsonb",
+      "currency": "text",
+      "subtotal": "numeric",
+      "tax_total": "numeric",
+      "grand_total": "numeric",
+      "notes": "text",
+      "created_by": "uuid",
+      "uploaded_by": "uuid",
+      "uploaded_at": "timestamp with time zone",
+      "last_edited_by": "uuid",
+      "last_edited_at": "timestamp with time zone",
+      "edit_count": "integer",
+      "confirmed_by": "uuid",
+      "confirmed_at": "timestamp with time zone",
+      "confirmed_customer_name": "text",
+      "rejected_by": "uuid",
+      "rejected_at": "timestamp with time zone",
+      "rejection_reason": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "revision_source_id": "uuid",
+      "baseline_revision_no": "integer",
+      "baseline_document_id": "uuid",
+      "baseline_storage_path": "text",
+      "baseline_file_name": "text",
+      "baseline_size_bytes": "bigint",
+      "baseline_sha256": "text",
+      "baseline_verified_sha256": "text",
+      "baseline_captured_at": "timestamp with time zone",
+      "sent_at": "timestamp with time zone",
+      "sent_by": "uuid",
+      "sales_order_id": "uuid",
+      "sales_order_number": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "confirmed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "last_edited_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "rejected_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "revision_of"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "revision_source_id"
+        ],
+        "table": "incoming_production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sales_order_id"
+        ],
+        "table": "bigfox_sales_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sent_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "inventory": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "product_name": "text",
+      "quantity": "integer",
+      "unit": "text",
+      "updated_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "plan_qty": "integer",
+      "actual_complete_qty": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "updated_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "inventory_logs": {
+    "columns": {
+      "id": "uuid",
+      "product_id": "uuid",
+      "product_name": "text",
+      "change_type": "text",
+      "quantity_change": "numeric",
+      "previous_stock": "numeric",
+      "new_stock": "numeric",
+      "reference_id": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "branch_id": "uuid",
+      "notes": "text",
+      "raw_material_id": "uuid",
+      "reference_type": "text",
+      "purchase_order_id": "uuid",
+      "purchase_bill_id": "uuid",
+      "purchase_order_item_id": "uuid",
+      "purchase_line_received": "integer",
+      "purchase_receipt_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_bill_id"
+        ],
+        "table": "purchase_bills",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_order_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_order_item_id"
+        ],
+        "table": "purchase_order_items",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_receipt_id"
+        ],
+        "table": "raw_material_receipts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "inventory_monthly": {
+    "columns": {
+      "id": "uuid",
+      "material_id": "uuid",
+      "year": "integer",
+      "month": "integer",
+      "opening_stock": "numeric",
+      "used_stock": "numeric",
+      "closing_stock": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "invoice_line_items": {
+    "columns": {
+      "id": "uuid",
+      "processed_invoice_id": "uuid",
+      "zoho_item_id": "text",
+      "item_name": "text",
+      "sku": "text",
+      "product_id": "uuid",
+      "quantity": "integer",
+      "rate": "numeric",
+      "previous_stock": "integer",
+      "new_stock": "integer",
+      "status": "text",
+      "error_message": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "processed_invoice_id"
+        ],
+        "table": "processed_invoices",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "invoice_summary": {
+    "columns": {
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "status": "text",
+      "invoice_count": "bigint",
+      "total_qty": "bigint"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "material_consumption": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "production_order_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "numeric",
+      "unit": "text",
+      "consumed_by": "uuid",
+      "consumed_at": "timestamp with time zone",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "previous_stock": "numeric",
+      "new_stock": "numeric",
+      "reference_number": "text",
+      "cancelled_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "cancel_reason": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "consumed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "production_order_id"
+        ],
+        "table": "production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "material_transfers": {
+    "columns": {
+      "id": "uuid",
+      "source_branch_id": "uuid",
+      "dest_branch_id": "uuid",
+      "product_id": "uuid",
+      "product_name": "text",
+      "quantity": "integer",
+      "status": "text",
+      "notes": "text",
+      "requested_by": "uuid",
+      "completed_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "raw_material_id": "uuid",
+      "received_at": "timestamp with time zone",
+      "received_by": "uuid",
+      "source_debited": "boolean"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "completed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "dest_branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "received_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "requested_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "source_branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "monthly_targets": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "year": "integer",
+      "month": "integer",
+      "target_qty": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "customer_requirement": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "notifications": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "type": "text",
+      "title": "text",
+      "message": "text",
+      "reference_id": "uuid",
+      "is_read": "boolean",
+      "created_at": "timestamp with time zone",
+      "target_role": "text",
+      "priority": "text",
+      "module": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "outbound_invoices": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "quantity": "integer",
+      "sale_date": "date",
+      "reference_no": "text",
+      "invoice_status": "text",
+      "zoho_invoice_id": "text",
+      "zoho_sync_status": "text",
+      "zoho_synced_at": "timestamp with time zone",
+      "zoho_sync_error": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "product_name": "text",
+      "sku": "text",
+      "zoho_item_id": "text"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "payment_documents": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "sale_id": "uuid",
+      "document_url": "text",
+      "payment_reference": "text",
+      "payment_date": "date",
+      "amount": "numeric",
+      "verification_status": "text",
+      "verified_by": "uuid",
+      "verified_at": "timestamp with time zone",
+      "verification_notes": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "verified_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "process_tracking": {
+    "columns": {
+      "id": "uuid",
+      "product_id": "uuid",
+      "branch_from": "uuid",
+      "branch_to": "uuid",
+      "process_stage": "text",
+      "status": "text",
+      "updated_by": "uuid",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_from"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_to"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "updated_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "processed_invoices": {
+    "columns": {
+      "id": "uuid",
+      "invoice_id": "text",
+      "status": "text",
+      "error_message": "text",
+      "processed_at": "timestamp with time zone",
+      "invoice_number": "text",
+      "invoice_date": "date",
+      "total_amount": "numeric",
+      "customer_name": "text",
+      "branch_id": "uuid",
+      "synced_by": "uuid",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "product_materials": {
+    "columns": {
+      "id": "uuid",
+      "product_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "numeric",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "production_alert_deliveries": {
+    "columns": {
+      "user_id": "uuid",
+      "report_day": "date",
+      "recipient": "text",
+      "status": "text",
+      "attempts": "integer",
+      "due_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "error_code": "text"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "production_alert_settings",
+        "remote": [
+          "user_id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "production_alert_settings": {
+    "columns": {
+      "user_id": "uuid",
+      "enabled": "boolean",
+      "recipients": "ARRAY",
+      "check_at": "time without time zone",
+      "configured_on": "date"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "production_entries": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "entry_date": "date",
+      "target_qty": "integer",
+      "completed_qty": "integer",
+      "manpower": "integer",
+      "notes": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "delay_reason": "text",
+      "locked": "boolean",
+      "status": "text",
+      "quality_check_id": "uuid",
+      "stock_updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "quality_check_id"
+        ],
+        "table": "quality_checks",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "production_orders": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "quantity": "integer",
+      "status": "text",
+      "notes": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "actual_qty": "integer",
+      "material_status": "text",
+      "production_status": "text",
+      "production_started_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "production_updates": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "entry_date": "date",
+      "update_time": "time without time zone",
+      "quantity": "integer",
+      "notes": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "products": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "name": "text",
+      "unit": "text",
+      "product_name": "text",
+      "sub_product": "text",
+      "product_code": "text",
+      "code": "text",
+      "active": "boolean",
+      "materials": "jsonb",
+      "created_at": "timestamp with time zone",
+      "monthly_target": "integer",
+      "sku": "text",
+      "zoho_item_id": "text",
+      "zoho_sync_enabled": "boolean",
+      "zoho_last_synced_at": "timestamp with time zone",
+      "zoho_stock_source": "boolean",
+      "zoho_stock_on_hand": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "profiles": {
+    "columns": {
+      "id": "uuid",
+      "display_name": "text",
+      "avatar_url": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "purchase_bills": {
+    "columns": {
+      "id": "uuid",
+      "bill_number": "text",
+      "branch_id": "uuid",
+      "purchase_order_id": "uuid",
+      "supplier_id": "uuid",
+      "raw_material_id": "uuid",
+      "goods_receipt_id": "uuid",
+      "supplier_invoice_number": "text",
+      "supplier_invoice_date": "date",
+      "invoice_amount": "numeric",
+      "tax_percent": "numeric",
+      "total_amount": "numeric",
+      "due_date": "date",
+      "payment_reference": "text",
+      "payment_notes": "text",
+      "invoice_document_url": "text",
+      "status": "text",
+      "notes": "text",
+      "invoiced_qty": "integer",
+      "quantity_mismatch": "boolean",
+      "created_by": "uuid",
+      "finalized_by": "uuid",
+      "finalized_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "voided_at": "timestamp with time zone",
+      "voided_by": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finalized_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "goods_receipt_id"
+        ],
+        "table": "raw_material_receipts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_order_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "supplier_id"
+        ],
+        "table": "suppliers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "voided_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "purchase_bills_view": {
+    "columns": {
+      "id": "uuid",
+      "bill_number": "text",
+      "branch_id": "uuid",
+      "purchase_order_id": "uuid",
+      "supplier_id": "uuid",
+      "raw_material_id": "uuid",
+      "goods_receipt_id": "uuid",
+      "supplier_invoice_number": "text",
+      "supplier_invoice_date": "date",
+      "invoice_amount": "numeric",
+      "tax_percent": "numeric",
+      "total_amount": "numeric",
+      "due_date": "date",
+      "payment_reference": "text",
+      "payment_notes": "text",
+      "invoice_document_url": "text",
+      "status": "text",
+      "notes": "text",
+      "invoiced_qty": "integer",
+      "quantity_mismatch": "boolean",
+      "created_by": "uuid",
+      "finalized_by": "uuid",
+      "finalized_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "po_number": "text",
+      "po_status": "text",
+      "po_quantity": "integer",
+      "po_received_qty": "integer",
+      "supplier_name": "text",
+      "supplier_contact": "text",
+      "material_name": "text",
+      "material_unit": "text",
+      "receipt_number": "text",
+      "receipt_qty": "integer",
+      "receipt_date": "timestamp with time zone"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "purchase_order_items": {
+    "columns": {
+      "id": "uuid",
+      "purchase_order_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "integer",
+      "unit": "text",
+      "stock_posted_at": "timestamp with time zone",
+      "stock_posted_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "received_qty": "integer",
+      "purchase_request_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "purchase_order_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_request_id"
+        ],
+        "table": "purchase_requests",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "stock_posted_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "purchase_order_summary": {
+    "columns": {
+      "id": "uuid",
+      "po_number": "text",
+      "branch_id": "uuid",
+      "supplier_id": "uuid",
+      "purchase_request_id": "uuid",
+      "raw_material_id": "uuid",
+      "ordered_qty": "integer",
+      "unit": "text",
+      "unit_price": "numeric",
+      "tax_percent": "numeric",
+      "total_amount": "numeric",
+      "expected_delivery_date": "date",
+      "notes": "text",
+      "status": "text",
+      "received_qty": "integer",
+      "remaining_qty": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "supplier_name": "text",
+      "supplier_contact": "text",
+      "supplier_phone": "text",
+      "raw_material_name": "text",
+      "request_status": "text"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "purchase_orders": {
+    "columns": {
+      "id": "uuid",
+      "po_number": "text",
+      "branch_id": "uuid",
+      "supplier_id": "uuid",
+      "purchase_request_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "integer",
+      "unit": "text",
+      "unit_price": "numeric",
+      "tax_percent": "numeric",
+      "total_amount": "numeric",
+      "expected_delivery_date": "date",
+      "notes": "text",
+      "status": "text",
+      "received_qty": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "proforma_invoice_number": "text",
+      "proforma_invoice_date": "date",
+      "proforma_invoice_url": "text",
+      "proforma_uploaded_by": "uuid",
+      "proforma_uploaded_at": "timestamp with time zone",
+      "payment_status": "text",
+      "payment_submitted_by": "uuid",
+      "payment_submitted_at": "timestamp with time zone",
+      "payment_approved_by": "uuid",
+      "payment_approved_at": "timestamp with time zone",
+      "payment_rejection_reason": "text",
+      "payment_amount": "numeric",
+      "payment_date": "date",
+      "payment_method": "text",
+      "payment_reference": "text",
+      "payment_recorded_by": "uuid",
+      "payment_recorded_at": "timestamp with time zone",
+      "payment_notes": "text",
+      "stock_posted_at": "timestamp with time zone",
+      "stock_posted_by": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "payment_approved_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "payment_recorded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "payment_submitted_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "proforma_uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_request_id"
+        ],
+        "table": "purchase_requests",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "stock_posted_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "supplier_id"
+        ],
+        "table": "suppliers",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "purchase_requests": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "raw_material_id": "uuid",
+      "product_id": "uuid",
+      "quantity": "integer",
+      "unit": "text",
+      "week_start": "date",
+      "week_end": "date",
+      "status": "text",
+      "priority": "text",
+      "notes": "text",
+      "requested_by": "uuid",
+      "approved_by": "uuid",
+      "approved_at": "timestamp with time zone",
+      "purchased_at": "timestamp with time zone",
+      "received_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "received_qty": "integer",
+      "committed_qty": "bigint",
+      "supplier_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "approved_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "requested_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "supplier_id"
+        ],
+        "table": "suppliers",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "quality_checks": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "production_entry_id": "uuid",
+      "total_produced": "integer",
+      "passed_qty": "integer",
+      "rejected_qty": "integer",
+      "delivered_qty": "integer",
+      "rejection_reason": "text",
+      "quality_notes": "text",
+      "checked_by": "uuid",
+      "checked_at": "date",
+      "created_at": "timestamp with time zone",
+      "photo_before": "jsonb",
+      "photo_after": "jsonb",
+      "photo_rejection": "jsonb"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "checked_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "production_entry_id"
+        ],
+        "table": "production_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "raw_inventory": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "raw_material_receipts": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "purchase_request_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity_received": "integer",
+      "received_by": "uuid",
+      "notes": "text",
+      "created_at": "timestamp with time zone",
+      "purchase_order_id": "uuid",
+      "status": "text",
+      "receipt_number": "text",
+      "purchase_bill_id": "uuid",
+      "purchase_order_item_id": "uuid",
+      "stock_posted_at": "timestamp with time zone",
+      "stock_posted_by": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_order_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_request_id"
+        ],
+        "table": "purchase_requests",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "received_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_bill_id"
+        ],
+        "table": "purchase_bills",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "purchase_order_item_id"
+        ],
+        "table": "purchase_order_items",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "stock_posted_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "raw_material_stock": {
+    "columns": {
+      "id": "uuid",
+      "raw_material_id": "uuid",
+      "branch_id": "uuid",
+      "quantity": "numeric",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "raw_material_stock_summary": {
+    "columns": {
+      "raw_material_id": "uuid",
+      "raw_material_name": "text",
+      "unit": "text",
+      "current_stock": "numeric",
+      "total_purchased": "bigint",
+      "total_consumed": "bigint",
+      "available_stock": "numeric",
+      "last_receipt_date": "timestamp with time zone",
+      "branch_id": "uuid"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "raw_materials": {
+    "columns": {
+      "id": "uuid",
+      "name": "text",
+      "unit": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "rejected_stock": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "finished_goods_id": "uuid",
+      "production_order_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "batch_number": "text",
+      "quantity": "integer",
+      "rejection_reason": "text",
+      "rework_qty": "integer",
+      "status": "text",
+      "manager_decision": "text",
+      "manager_notes": "text",
+      "reviewed_by": "uuid",
+      "reviewed_at": "timestamp with time zone",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "production_order_id"
+        ],
+        "table": "production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "reviewed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "rejected_stock_view": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "finished_goods_id": "uuid",
+      "production_order_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "batch_number": "text",
+      "quantity": "integer",
+      "rejection_reason": "text",
+      "rework_qty": "integer",
+      "status": "text",
+      "manager_decision": "text",
+      "manager_notes": "text",
+      "reviewed_by": "uuid",
+      "reviewed_at": "timestamp with time zone",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "product_name": "text",
+      "product_unit": "text",
+      "sub_product_name": "text",
+      "original_qa_status": "text",
+      "original_notes": "text",
+      "reviewed_by_email": "character varying"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "rework_orders": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "finished_goods_id": "uuid",
+      "production_order_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "original_qty": "integer",
+      "rework_qty": "integer",
+      "rework_reason": "text",
+      "status": "text",
+      "completed_finished_goods_id": "uuid",
+      "created_by": "uuid",
+      "completed_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "completed_at": "timestamp with time zone",
+      "rework_cycle": "integer",
+      "parent_rework_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "completed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "completed_finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "parent_rework_id"
+        ],
+        "table": "rework_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "production_order_id"
+        ],
+        "table": "production_orders",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "rework_orders_view": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "finished_goods_id": "uuid",
+      "production_order_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "original_qty": "integer",
+      "rework_qty": "integer",
+      "rework_reason": "text",
+      "status": "text",
+      "completed_finished_goods_id": "uuid",
+      "created_by": "uuid",
+      "completed_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "completed_at": "timestamp with time zone",
+      "rework_cycle": "integer",
+      "parent_rework_id": "uuid",
+      "product_name": "text",
+      "product_unit": "text",
+      "sub_product_name": "text",
+      "order_quantity": "integer",
+      "original_qa_status": "text",
+      "original_batch_number": "text",
+      "original_notes": "text",
+      "reworked_qa_status": "text",
+      "reworked_batch_number": "text",
+      "reworked_quantity": "integer",
+      "created_by_email": "character varying",
+      "completed_by_email": "character varying"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "sales_entries": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "quantity": "integer",
+      "sale_date": "date",
+      "reference_no": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "reversed_at": "timestamp with time zone",
+      "reversed_by": "uuid",
+      "status": "text",
+      "zoho_invoice_id": "text",
+      "zoho_sync_status": "text",
+      "zoho_synced_at": "timestamp with time zone",
+      "zoho_sync_error": "text",
+      "workflow_type": "text",
+      "batch_number": "text",
+      "finished_goods_id": "uuid",
+      "customer_id": "uuid",
+      "unit_price": "numeric",
+      "tax_rate": "numeric",
+      "subtotal": "numeric",
+      "total_amount": "numeric",
+      "customer_name": "text",
+      "confirmed_at": "timestamp with time zone",
+      "confirmed_by": "uuid",
+      "cancelled_at": "timestamp with time zone",
+      "cancelled_by": "uuid",
+      "cancel_reason": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "reversed_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "customer_id"
+        ],
+        "table": "customers",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "confirmed_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "cancelled_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "smtp_config": {
+    "columns": {
+      "user_id": "uuid",
+      "smtp_email": "text",
+      "smtp_password": "text",
+      "smtp_host": "text",
+      "smtp_port": "integer",
+      "smtp_secure": "boolean",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "status_updates": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "message": "text",
+      "update_type": "text",
+      "user_id": "uuid",
+      "user_name": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "stock_allocations": {
+    "columns": {
+      "id": "uuid",
+      "sale_id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "allocated_qty": "integer",
+      "delivered_qty": "integer",
+      "released_qty": "integer",
+      "status": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "stock_entries": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "accessory_id": "uuid",
+      "entry_date": "date",
+      "plan_qty": "integer",
+      "actual_complete_qty": "integer",
+      "stock_qty": "integer",
+      "category": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "accessory_id"
+        ],
+        "table": "accessories",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "stock_movements": {
+    "columns": {
+      "id": "uuid",
+      "movement_id": "text",
+      "event_id": "uuid",
+      "dispatch_id": "uuid",
+      "sale_id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "movement_type": "text",
+      "quantity_change": "integer",
+      "previous_stock": "integer",
+      "new_stock": "integer",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "dispatch_id"
+        ],
+        "table": "dispatches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "event_id"
+        ],
+        "table": "delivery_verification_events",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "finished_goods_id"
+        ],
+        "table": "finished_goods",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "stock_override_requests": {
+    "columns": {
+      "id": "uuid",
+      "action_type": "text",
+      "product_id": "uuid",
+      "branch_id": "uuid",
+      "requested_quantity": "integer",
+      "current_stock": "integer",
+      "params": "jsonb",
+      "requested_by": "uuid",
+      "approved_by": "uuid",
+      "status": "text",
+      "reason": "text",
+      "created_at": "timestamp with time zone",
+      "reviewed_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "approved_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "requested_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "sub_product_materials": {
+    "columns": {
+      "id": "uuid",
+      "sub_product_id": "uuid",
+      "raw_material_id": "uuid",
+      "quantity": "numeric",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "raw_material_id"
+        ],
+        "table": "raw_materials",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "sub_products": {
+    "columns": {
+      "id": "uuid",
+      "product_id": "uuid",
+      "name": "text",
+      "code": "text",
+      "materials": "jsonb",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "suppliers": {
+    "columns": {
+      "id": "uuid",
+      "name": "text",
+      "contact_person": "text",
+      "phone": "text",
+      "email": "text",
+      "address": "text",
+      "gst_number": "text",
+      "status": "text",
+      "notes": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "system_maintenance": {
+    "columns": {
+      "id": "uuid",
+      "operation": "text",
+      "operation_id": "uuid",
+      "owner_user_id": "uuid",
+      "fencing_token": "bigint",
+      "status": "text",
+      "started_at": "timestamp with time zone",
+      "heartbeat_at": "timestamp with time zone",
+      "expires_at": "timestamp with time zone",
+      "database_reset_complete": "boolean",
+      "database_reset_at": "timestamp with time zone",
+      "storage_manifest": "jsonb",
+      "failed_paths": "jsonb",
+      "accepted_by": "uuid",
+      "accepted_at": "timestamp with time zone",
+      "details": "jsonb",
+      "created_at": "timestamp with time zone",
+      "reset_xact_id": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "accepted_by"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "owner_user_id"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "user_branch_selection": {
+    "columns": {
+      "user_id": "uuid",
+      "selected_branch_id": "uuid",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "selected_branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "users",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "users": {
+    "columns": {
+      "id": "uuid",
+      "name": "text",
+      "role": "text",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "email": "text",
+      "branch_id": "uuid"
+    },
+    "defaults": [],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "weekly_targets": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "sub_product_id": "uuid",
+      "year": "integer",
+      "week_number": "integer",
+      "week_start": "date",
+      "week_end": "date",
+      "target_qty": "integer",
+      "notes": "text",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "month": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "product_id"
+        ],
+        "table": "products",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sub_product_id"
+        ],
+        "table": "sub_products",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "whatsapp_config": {
+    "columns": {
+      "id": "uuid",
+      "provider": "text",
+      "api_key": "text",
+      "api_secret": "text",
+      "phone_number_id": "text",
+      "business_account_id": "text",
+      "webhook_url": "text",
+      "is_active": "boolean",
+      "created_by": "uuid",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "branch_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "created_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "whatsapp_contacts": {
+    "columns": {
+      "id": "uuid",
+      "user_id": "uuid",
+      "phone_number": "text",
+      "name": "text",
+      "role": "text",
+      "is_active": "boolean",
+      "created_at": "timestamp with time zone",
+      "branch_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "user_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "whatsapp_logs": {
+    "columns": {
+      "id": "uuid",
+      "queue_id": "uuid",
+      "recipient_phone": "text",
+      "recipient_name": "text",
+      "message_type": "text",
+      "message_content": "text",
+      "status": "text",
+      "external_id": "text",
+      "error_message": "text",
+      "created_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "queue_id"
+        ],
+        "table": "whatsapp_queue",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "whatsapp_queue": {
+    "columns": {
+      "id": "uuid",
+      "recipient_phone": "text",
+      "recipient_name": "text",
+      "message_type": "text",
+      "message_content": "text",
+      "template_name": "text",
+      "template_params": "jsonb",
+      "status": "text",
+      "error_message": "text",
+      "external_id": "text",
+      "attempts": "integer",
+      "max_attempts": "integer",
+      "scheduled_at": "timestamp with time zone",
+      "sent_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "reference_id": "uuid",
+      "branch_id": "uuid"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "workflow_stats_view": {
+    "columns": {
+      "branch_id": "uuid",
+      "pending_requirements": "bigint",
+      "production_required": "bigint",
+      "production_in_progress": "bigint",
+      "production_orders_ready": "bigint",
+      "qa_pending": "bigint",
+      "qa_pending_qty": "bigint",
+      "qa_rejected": "bigint",
+      "qa_rejected_qty": "bigint",
+      "rework_pending": "bigint",
+      "rework_pending_qty": "bigint",
+      "rejected_stock_pending": "bigint",
+      "billing_ready_count": "bigint",
+      "billing_ready_qty": "bigint",
+      "draft_invoices": "bigint",
+      "confirmed_invoices": "bigint",
+      "cancelled_invoices": "bigint",
+      "billing_blocked_count": "bigint",
+      "pending_approvals": "integer",
+      "zoho_pending": "bigint",
+      "zoho_failed": "bigint",
+      "pending_pr": "bigint",
+      "active_pos": "bigint",
+      "partially_received_pos": "bigint"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "zoho_config": {
+    "columns": {
+      "id": "uuid",
+      "org_name": "text",
+      "organization_id": "text",
+      "is_active": "boolean",
+      "last_sync_at": "timestamp with time zone",
+      "last_reconciliation_at": "timestamp with time zone",
+      "total_invoices_synced": "integer",
+      "total_errors": "integer",
+      "config": "jsonb",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "client_id": "text",
+      "client_secret": "text",
+      "refresh_token": "text",
+      "access_token": "text",
+      "access_token_expires_at": "timestamp with time zone",
+      "redirect_uri": "text",
+      "zoho_domain": "text"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "zoho_sync_log": {
+    "columns": {
+      "id": "uuid",
+      "sync_type": "text",
+      "status": "text",
+      "invoices_processed": "integer",
+      "invoices_skipped": "integer",
+      "stock_updates": "integer",
+      "errors": "jsonb",
+      "details": "jsonb",
+      "branch_id": "uuid",
+      "triggered_by": "uuid",
+      "started_at": "timestamp with time zone",
+      "completed_at": "timestamp with time zone",
+      "duration_ms": "integer"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "zoho_sync_queue": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "sale_id": "uuid",
+      "invoice_number": "text",
+      "customer_name": "text",
+      "product_name": "text",
+      "quantity": "integer",
+      "unit_price": "numeric",
+      "tax_rate": "numeric",
+      "total_amount": "numeric",
+      "zoho_invoice_id": "text",
+      "zoho_invoice_number": "text",
+      "status": "text",
+      "attempt_count": "integer",
+      "last_attempt_at": "timestamp with time zone",
+      "last_error": "text",
+      "synced_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "sale_id"
+        ],
+        "table": "sales_entries",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false
+  },
+  "zoho_sync_queue_view": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "sale_id": "uuid",
+      "invoice_number": "text",
+      "customer_name": "text",
+      "product_name": "text",
+      "quantity": "integer",
+      "unit_price": "numeric",
+      "tax_rate": "numeric",
+      "total_amount": "numeric",
+      "zoho_invoice_id": "text",
+      "zoho_invoice_number": "text",
+      "status": "text",
+      "attempt_count": "integer",
+      "last_attempt_at": "timestamp with time zone",
+      "last_error": "text",
+      "synced_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone",
+      "sale_date": "date",
+      "invoice_created_at": "timestamp with time zone",
+      "product_full_name": "text",
+      "branch_name": "text"
+    },
+    "defaults": [],
+    "references": [],
+    "view": true
+  },
+  "zoho_webhook_log": {
+    "columns": {
+      "branch_id": "uuid",
+      "id": "uuid",
+      "zoho_invoice_id": "text",
+      "zoho_invoice_number": "text",
+      "event_type": "text",
+      "status": "text",
+      "products_processed": "integer",
+      "total_quantity_deducted": "integer",
+      "error_message": "text",
+      "retry_count": "integer",
+      "invoice_date": "text",
+      "customer_name": "text",
+      "invoice_total": "numeric",
+      "raw_payload": "jsonb",
+      "processed_at": "timestamp with time zone",
+      "created_at": "timestamp with time zone",
+      "updated_at": "timestamp with time zone"
+    },
+    "defaults": [
+      "id"
+    ],
+    "references": [],
+    "view": false
+  },
+  "purchase_proformas": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "created_at": "timestamp with time zone",
+      "purchase_order_id": "uuid",
+      "version": "integer",
+      "invoice_number": "text",
+      "invoice_date": "date",
+      "total_amount": "numeric",
+      "document_path": "text",
+      "uploaded_by": "uuid"
+    },
+    "references": [
+      {
+        "local": [
+          "purchase_order_id",
+          "branch_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "uploaded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false,
+    "defaults": []
+  },
+  "purchase_payments": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "created_at": "timestamp with time zone",
+      "purchase_order_id": "uuid",
+      "amount": "numeric",
+      "payment_date": "date",
+      "payment_method": "text",
+      "payment_reference": "text",
+      "operation_key": "text",
+      "notes": "text",
+      "recorded_by": "uuid"
+    },
+    "references": [
+      {
+        "local": [
+          "purchase_order_id",
+          "branch_id"
+        ],
+        "table": "purchase_orders",
+        "remote": [
+          "id",
+          "branch_id"
+        ]
+      },
+      {
+        "local": [
+          "recorded_by"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false,
+    "defaults": []
+  },
+  "purchase_events": {
+    "columns": {
+      "id": "uuid",
+      "branch_id": "uuid",
+      "created_at": "timestamp with time zone",
+      "actor_id": "uuid",
+      "action": "text",
+      "entity_id": "uuid",
+      "request_id": "uuid",
+      "order_id": "uuid",
+      "details": "jsonb"
+    },
+    "references": [
+      {
+        "local": [
+          "branch_id"
+        ],
+        "table": "branches",
+        "remote": [
+          "id"
+        ]
+      },
+      {
+        "local": [
+          "actor_id"
+        ],
+        "table": "app_accounts",
+        "remote": [
+          "id"
+        ]
+      }
+    ],
+    "view": false,
+    "defaults": []
+  },
+  "billing_queue_view": {
+    "columns": {
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "product_name": "text",
+      "product_unit": "text",
+      "batch_number": "text",
+      "produced_at": "timestamp with time zone",
+      "product_code": "text",
+      "produced_qty": "integer",
+      "approved_qty": "integer",
+      "billed_qty": "integer",
+      "available_qty": "integer",
+      "qa_approved_at": "timestamp with time zone"
+    },
+    "references": [],
+    "defaults": [],
+    "view": true
+  },
+  "billing_blocked_view": {
+    "columns": {
+      "branch_id": "uuid",
+      "product_id": "uuid",
+      "finished_goods_id": "uuid",
+      "product_name": "text",
+      "product_unit": "text",
+      "batch_number": "text",
+      "produced_at": "timestamp with time zone",
+      "quantity": "integer",
+      "qa_status": "text",
+      "billable": "boolean",
+      "block_reason": "text"
+    },
+    "references": [],
+    "defaults": [],
+    "view": true
+  }
+}

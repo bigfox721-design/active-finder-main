@@ -21,6 +21,7 @@ const statusLabel: Record<IncomingPoStatus, string> = {
   draft: "Draft",
   sent: "Sent",
   rejected: "Rejected",
+  confirmed: "Confirmed",
 };
 
 export default function IncomingProductionOrderPdfPage() {

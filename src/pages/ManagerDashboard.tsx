@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import type { LucideIcon } from "lucide-react";
-import { PageHeading } from "@/components/PageHeading";
 import { AppShell } from "@/components/AppShell";
 import { ExportButtons } from "@/components/ExportButtons";
 import { BranchSelector } from "@/components/BranchSelector";
@@ -31,7 +30,6 @@ import { ManagerProductionChart } from "@/components/ManagerProductionChart";
 import { ProductCard } from "@/components/ProductCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import {
-  LayoutDashboard,
   Target,
   CheckCircle2,
   Loader2,
@@ -184,7 +182,7 @@ export default function ManagerDashboard() {
         .from("workflow_stats_view")
         .select("*")
         .eq("branch_id", branchId!)
-        .single();
+        .maybeSingle();
       if (error) throw error;
       return data;
     },
@@ -389,7 +387,7 @@ export default function ManagerDashboard() {
     <AppShell>
       {/* ============ HEADER ============ */}
       <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <PageHeading icon={<LayoutDashboard />}>
+        <div className="min-w-0">
           <div className="flex items-center gap-3 flex-wrap">
             <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">
               Production Control
@@ -413,7 +411,7 @@ export default function ManagerDashboard() {
               year: "numeric",
             })}
           </p>
-        </PageHeading>
+        </div>
         <div className="flex items-center gap-2 flex-wrap">
           <BranchSelector />
           <NotificationBell />

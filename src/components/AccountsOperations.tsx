@@ -605,7 +605,8 @@ export function AccountsOperations() {
                       (a: any, b: any) =>
                         new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
                     );
-                  const dispatch = saleDispatches[0];
+                  const dispatch = saleDispatches.find((d: {verification_status:string}) => d.verification_status !== "verified") ??
+                    (remainingQty === 0 ? saleDispatches[0] : undefined);
                   const draft = deliveryDrafts[dispatch?.id ?? ""];
                   const deliveredQtyValue = draft?.delivered_qty ?? remainingQty;
                   const signedUrlValue = draft?.signed_url ?? "";

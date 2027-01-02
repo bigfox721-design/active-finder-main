@@ -1,5 +1,5 @@
 import { useEffect, useRef, useCallback } from "react";
-import { supabase } from "@/integrations/supabase/client";
+import { supabase, supportsWhatsAppQueue } from "@/integrations/supabase/client";
 
 const POLL_INTERVAL = 5000;
 
@@ -77,6 +77,7 @@ export const useWhatsAppProcessor = () => {
   }, []);
 
   useEffect(() => {
+    if (!supportsWhatsAppQueue) return;
     const interval = setInterval(processQueue, POLL_INTERVAL);
     processQueue();
     return () => clearInterval(interval);

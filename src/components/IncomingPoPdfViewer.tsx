@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Clock,
@@ -19,6 +19,7 @@ import {
 } from "@/lib/incoming-po-workflow";
 
 type Props = {
+  orderId: string;
   document: IncomingPoSafeDocument | null;
   documentsLoading?: boolean;
   documentsError?: string | null;
@@ -39,6 +40,7 @@ const formatUploadedAt = (value: string | null | undefined) => {
 };
 
 export function IncomingPoPdfViewer({
+  orderId,
   document,
   documentsLoading = false,
   documentsError = null,
@@ -47,8 +49,16 @@ export function IncomingPoPdfViewer({
   actions,
 }: Props) {
   const documentId = document?.id ?? null;
-  const urlQuery = useIncomingPoDocumentUrl(documentId);
-  const signedUrl = urlQuery.data?.signedUrl ?? null;
+  const urlQuery = useIncomingPoDocumentUrl(orderId, documentId);
+  const pdf = urlQuery.data?.pdf;
+  const [localUrl, setLocalUrl] = useState<string | null>(null);
+  const signedUrl = pdf ? localUrl : urlQuery.data?.signedUrl ?? null;
+  useEffect(() => {
+    if (!pdf) return;
+    const url = URL.createObjectURL(pdf);
+    setLocalUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pdf]);
   const urlError = (urlQuery.error as Error | null)?.message ?? null;
 
   const openInNewTab = () => {
@@ -59,7 +69,8 @@ export function IncomingPoPdfViewer({
   const download = () => {
     if (!signedUrl || !document) return;
     const anchor = window.document.createElement("a");
-    anchor.href = withDownloadParam(signedUrl, document.file_name);
+    anchor.href = signedUrl.startsWith("blob:") ? signedUrl : withDownloadParam(signedUrl, document.file_name);
+    if (signedUrl.startsWith("blob:")) anchor.download = document.file_name;
     anchor.rel = "noreferrer";
     anchor.target = "_blank";
     window.document.body.appendChild(anchor);

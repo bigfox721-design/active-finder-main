@@ -26,7 +26,7 @@ export default function ForgotPassword() {
       });
       if (error) throw error;
       setSent(true);
-      toast.success("Reset link sent — check your email");
+      toast.success("Password reset requested");
     } catch (err: any) {
       toast.error(err.message);
     } finally {
@@ -50,7 +50,7 @@ export default function ForgotPassword() {
               ✓
             </div>
             <p className="text-sm">
-              If an account exists for <b>{email}</b>, a reset link is on its way.
+              If your account is eligible, check your inbox for a reset link.
             </p>
           </div>
         ) : (

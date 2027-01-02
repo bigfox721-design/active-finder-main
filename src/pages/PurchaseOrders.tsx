@@ -142,6 +142,8 @@ const STOCK_RELATED_QUERY_KEYS = [
   "raw_inventory",
   "inventory_logs",
   "stock_history",
+  "material_requirements",
+  "workflow_stats",
   "raw_material_receipts",
   "stock_entries",
   "activity_logs",
@@ -241,6 +243,7 @@ export default function PurchaseOrders() {
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
   // Create form
+  const [editingOrder, setEditingOrder] = useState<PurchaseOrderRow | null>(null);
   const [selectedSupplierId, setSelectedSupplierId] = useState<string>("");
   const [poNumber, setPoNumber] = useState<string>("");
   const [expectedDeliveryDate, setExpectedDeliveryDate] = useState<string>("");
@@ -285,6 +288,7 @@ export default function PurchaseOrders() {
   };
 
   const resetCreateForm = useCallback(() => {
+    setEditingOrder(null);
     setLinked(null);
     setSelectedSupplierId("");
     setPoNumber("");
@@ -499,16 +503,31 @@ export default function PurchaseOrders() {
       )
         throw new Error("Check the requested material and outstanding balance.");
       const params = {
+        p_idempotency_key: crypto.randomUUID(),
+        p_branch_id: branchId,
         p_supplier_id: selectedSupplierId,
         p_items: items,
         p_expected_delivery_date: expectedDeliveryDate || null,
         p_po_number: poNumber.trim() || null,
       };
+      if (editingOrder) {
+        const { error } = await db.rpc("update_purchase_order", {
+          p_po_id: editingOrder.id,
+          p_branch_id: branchId,
+          p_supplier_id: selectedSupplierId,
+          p_expected_delivery_date: expectedDeliveryDate || null,
+          p_items: getOrderItems(editingOrder).map((item, index) => ({
+            item_id: item.id,
+            ...items[index],
+          })),
+        });
+        if (error) throw error;
+        return { edited: true } as const;
+      }
       const { data, error } = linked
         ? await db.rpc("create_requested_purchase_order", {
             ...params,
             p_request_id: linked.id,
-            p_branch_id: branchId,
           })
         : await db.rpc("create_purchase_order_with_items", params);
       if (error) throw error;
@@ -529,7 +548,15 @@ export default function PurchaseOrders() {
         itemsForMessage,
       };
     },
-    onSuccess: async ({ result, supplier, itemsForMessage }) => {
+    onSuccess: async (saved) => {
+      if ("edited" in saved) {
+        invalidateQueries(["purchase_orders", "purchase_requests", "activity_logs"]);
+        setCreateOpen(false);
+        resetCreateForm();
+        toast.success("Purchase order updated.");
+        return;
+      }
+      const { result, supplier, itemsForMessage } = saved;
       const poId = result.po_id;
       const createdPoNumber = result.po_number ?? "Unknown";
       const supplierName = supplier?.name ?? "Unknown Supplier";
@@ -557,40 +584,6 @@ export default function PurchaseOrders() {
           p_module: "purchase",
         });
 
-        if (supplier?.phone && poId) {
-          const materialLines = itemsForMessage
-            .map((item) => `- ${item.name}: ${item.quantity} ${item.unit}`)
-            .join("\n");
-          const waMessage = [
-            "*New Purchase Order*",
-            "",
-            `PO Number: ${createdPoNumber}`,
-            `Supplier: ${supplierName}`,
-            "Materials:",
-            materialLines,
-          ]
-            .filter(Boolean)
-            .join("\n");
-
-          const { error: queueError } = await db.from("whatsapp_queue").insert({
-            recipient_phone: supplier.phone,
-            recipient_name: supplierName,
-            message_type: "purchase_order",
-            message_content: waMessage,
-            template_name: "purchase_order_to_supplier",
-            template_params: {
-              po_id: poId,
-              po_number: createdPoNumber,
-              items: itemsForMessage,
-            },
-            branch_id: branchId,
-            reference_id: poId,
-            status: "pending",
-          });
-          if (queueError) {
-            console.error("Supplier WhatsApp queue insert failed:", queueError);
-          }
-        }
       } catch (error) {
         console.error("PO post-creation notification error:", error);
       }
@@ -1106,7 +1099,7 @@ export default function PurchaseOrders() {
       >
         <DialogContent className="max-w-3xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Create Purchase Order</DialogTitle>
+            <DialogTitle>{editingOrder ? "Edit Purchase Order" : "Create Purchase Order"}</DialogTitle>
             {linked && (
               <p className="text-sm text-muted-foreground">
                 First material linked to request {linked.id.slice(0, 8)} · Up to{" "}
@@ -1150,6 +1143,7 @@ export default function PurchaseOrders() {
               <Label className="mb-1.5 block">PO Number (optional)</Label>
               <Input
                 value={poNumber}
+                disabled={!!editingOrder}
                 onChange={(event) => setPoNumber(event.target.value)}
                 placeholder="Auto-generated if left blank"
                 maxLength={64}
@@ -1174,7 +1168,9 @@ export default function PurchaseOrders() {
                   variant="outline"
                   size="sm"
                   onClick={addMaterialRow}
-                  disabled={rawMaterials.length === 0 || materialRows.length >= rawMaterials.length}
+                  disabled={
+                    !!editingOrder || rawMaterials.length === 0 || materialRows.length >= rawMaterials.length
+                  }
                 >
                   <Plus className="h-3.5 w-3.5" />
                   Add Material
@@ -1208,7 +1204,7 @@ export default function PurchaseOrders() {
                       <div key={row.key} className="grid grid-cols-12 gap-2 items-start">
                         <div className="col-span-12 sm:col-span-6">
                           <Select
-                            disabled={!!linked && row === materialRows[0]}
+                            disabled={!!editingOrder || (!!linked && row === materialRows[0])}
                             value={row.rawMaterialId}
                             onValueChange={(value) =>
                               updateMaterialRow(row.key, { rawMaterialId: value })
@@ -1253,7 +1249,7 @@ export default function PurchaseOrders() {
                             size="icon"
                             onClick={() => removeMaterialRow(row.key)}
                             disabled={
-                              materialRows.length <= 1 || (!!linked && row === materialRows[0])
+                              !!editingOrder || materialRows.length <= 1 || (!!linked && row === materialRows[0])
                             }
                             aria-label="Remove material"
                           >
@@ -1302,7 +1298,7 @@ export default function PurchaseOrders() {
               }
             >
               {createPoMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Create Purchase Order
+              {editingOrder ? "Save Changes" : "Create Purchase Order"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -1322,6 +1318,28 @@ export default function PurchaseOrders() {
                       {selectedOrderStatus.label}
                     </Badge>
                   </DialogTitle>
+                  {detailCanManage && selectedOrder.status === "draft" && !selectedOrderBill && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        handleDetailOpenChange(false);
+                        resetCreateForm();
+                        setEditingOrder(selectedOrder);
+                        setSelectedSupplierId(selectedOrder.supplier_id);
+                        setPoNumber(selectedOrder.po_number);
+                        setExpectedDeliveryDate(selectedOrder.expected_delivery_date ?? "");
+                        setMaterialRows(
+                          selectedOrderItems.map((item) =>
+                            newMaterialRow(item.raw_material_id, String(item.quantity)),
+                          ),
+                        );
+                        setCreateOpen(true);
+                      }}
+                    >
+                      Edit
+                    </Button>
+                  )}
                 </div>
               </DialogHeader>
 

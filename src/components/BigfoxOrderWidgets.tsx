@@ -32,7 +32,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 
 import {
-  uploadBigfoxInvoicePdf,
   useConfirmBigfoxTriplicateReceipt,
   useRegisterBigfoxInvoiceDocument,
 } from "@/hooks/useBigfoxInvoices";
@@ -611,20 +610,11 @@ function TriplicateInvoiceForm({
     if (!sealedFile || sealedBusy) return;
     setSealedBusy(true);
     try {
-      const uploaded = await uploadBigfoxInvoicePdf(
-        order.branch_id,
-        order.id,
-        "triplicate_sealed",
-        sealedFile,
-      );
       await registerMutation.mutateAsync({
         invoiceId: invoice.id,
         orderId: order.id,
         documentType: "triplicate_sealed",
-        path: uploaded.path,
-        fileName: uploaded.fileName,
-        sha256: uploaded.sha256,
-        size: uploaded.size,
+        file: sealedFile,
       });
       toast.success("Customer-sealed triplicate uploaded");
       setSealedFile(null);

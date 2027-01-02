@@ -23,18 +23,14 @@ const modes = [
   ["Line", LineChart],
   ["Manpower", Users],
 ] as const;
-const palette = ["#7955ed", "#00bfa5", "#ffac32", "#ec4899", "#2d9cff", "#fc655d", "#8fc83e"];
-const fallbackColor = "#7955ed";
-/** Always returns a valid hex colour for a slice/legend row (never undefined → black). */
-const colorAt = (index: number) => {
-  const color = palette[((index % palette.length) + palette.length) % palette.length];
-  return color && /^#[0-9a-f]{6}$/i.test(color) ? color : fallbackColor;
-};
+const actual = "hsl(var(--primary))";
+const plan = "hsl(var(--accent))";
+const people = plan;
+const palette = [actual, plan, "#159986", "#5286cc", "#83cbb2", "#5677a2", "#46b6c0"];
+const colorAt = (index: number) => palette[index % palette.length];
 /** Stable, document-unique ids so the pie gradient can never fail to resolve (→ black). */
 const gradientId = "manager-production-actual";
 const pieGradientId = "manager-production-pie";
-const colors = { Pie: palette[0], Bar: "#00bd91", Line: "#ef489c", Manpower: "#ff902d" };
-const people = colors.Manpower;
 const axis = {
   axisLine: false,
   tickLine: false,
@@ -79,8 +75,6 @@ export function ManagerProductionChart({ entries }: { entries: EntryWithProduct[
   const pie = mode === "Pie";
   const single = mode === "Bar" && days.length === 1;
   const slices = products.filter((p) => p.completed > 0);
-  const actual = staff ? "#9366f5" : colors[mode];
-  const plan = mode === "Line" ? "#0abbd7" : "#4188ff";
   const oneDayLine = mode === "Line" && days.length === 1;
   const plot = single
     ? products
@@ -114,11 +108,11 @@ export function ManagerProductionChart({ entries }: { entries: EntryWithProduct[
               className={cn(
                 "flex items-center gap-1.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors focus-visible:outline-foreground sm:px-3",
                 mode === name
-                  ? "bg-secondary text-foreground"
+                  ? "bg-primary/10 text-primary"
                   : "text-muted-foreground/75 hover:text-foreground hover:bg-secondary/50",
               )}
             >
-              <Icon size={15} color={colors[name]} className={styles.icon} />
+              <Icon size={15} className={styles.icon} />
               {name}
             </button>
           ))}
@@ -179,9 +173,8 @@ export function ManagerProductionChart({ entries }: { entries: EntryWithProduct[
               <>
                 <defs>
                   <linearGradient id={pieGradientId} x1="0" y1="0" x2="1" y2="1">
-                    <stop stopColor="#2388fc" />
-                    <stop offset="55%" stopColor="#7046ea" />
-                    <stop offset="100%" stopColor="#c135bd" />
+                    <stop stopColor={actual} />
+                    <stop offset="100%" stopColor={plan} />
                   </linearGradient>
                 </defs>
                 <circle cx="108" cy="108" r="106" fill={"url(#" + pieGradientId + ")"} />
@@ -191,11 +184,17 @@ export function ManagerProductionChart({ entries }: { entries: EntryWithProduct[
                   textAnchor="middle"
                   fontSize="32"
                   fontWeight="600"
-                  fill="white"
+                  fill="hsl(var(--primary-foreground))"
                 >
                   100%
                 </text>
-                <text x="108" y="132" textAnchor="middle" fontSize="17" fill="white">
+                <text
+                  x="108"
+                  y="132"
+                  textAnchor="middle"
+                  fontSize="17"
+                  fill="hsl(var(--primary-foreground))"
+                >
                   of output
                 </text>
               </>
@@ -206,7 +205,12 @@ export function ManagerProductionChart({ entries }: { entries: EntryWithProduct[
           <div className={cn(styles.legend, "divide-y divide-border/60")}>
             {slices.map((r, i) => (
               <div className={cn(styles.row, "text-xs tabular-nums")} key={i}>
-                <span className={styles.swatch} style={{ background: colorAt(i) }} />
+                <span
+                  className={styles.swatch}
+                  style={{
+                    background: slices.length === 1 ? "var(--gradient-primary)" : colorAt(i),
+                  }}
+                />
                 <span className="mr-auto min-w-0 break-words">{r.label}</span>
                 {slices.length > 1 && (
                   <>

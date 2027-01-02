@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireRole } from "@/integrations/supabase/role-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import { INCOMING_PO_BUCKET } from "@/lib/incoming-po";
 import {
   authorizeIncomingPoDocumentAction,
@@ -31,8 +30,6 @@ import type { UserRole } from "@/lib/types";
 
 // The generated Database type predates the Incoming PO draft tables, so the
 // service-role client is widened to the loosely-typed SupabaseClient shape.
-// Every read/write below is still constrained by explicit role/branch checks.
-const admin = supabaseAdmin as unknown as SupabaseClient;
 
 const INCOMING_PO_DOCUMENT_ACTIONS = ["manager", "user"] as const satisfies readonly UserRole[];
 const INCOMING_PO_VIEW_ACTIONS = [
@@ -67,7 +64,7 @@ async function assertIncomingPoBranchAccess(
   if (data !== true) throw new Error("You do not have access to this branch.");
 }
 
-async function loadOrderRow(orderId: string): Promise<IncomingPoOrderRef | null> {
+async function loadOrderRow(admin: SupabaseClient, orderId: string): Promise<IncomingPoOrderRef | null> {
   const { data, error } = await admin
     .from("incoming_production_orders")
     .select("id, branch_id, status")
@@ -127,7 +124,13 @@ type PrivilegedDocumentRow = IncomingPoDocumentRef & {
   uploaded_at: string | null;
 };
 
-async function loadDocumentRow(documentId: string): Promise<PrivilegedDocumentRow | null> {
+function assertOwnedPdfPath(order: IncomingPoOrderRef, path: string): void {
+  if (!isValidIncomingPoStoragePath(path, order.branch_id, order.id)) {
+    throw new Error("The PDF storage path does not belong to this order.");
+  }
+}
+
+async function loadDocumentRow(admin: SupabaseClient, documentId: string): Promise<PrivilegedDocumentRow | null> {
   const { data, error } = await admin
     .from("incoming_production_order_documents")
     .select(
@@ -148,7 +151,7 @@ async function loadDocumentRow(documentId: string): Promise<PrivilegedDocumentRo
  * document row. Returns `null` when the lookup itself failed so callers can
  * avoid deleting a possibly-live object.
  */
-async function loadStorageReferences(
+async function loadStorageReferences(admin: SupabaseClient,
   paths: readonly string[],
 ): Promise<IncomingPoStorageReference[] | null> {
   const uniquePaths = [...new Set(paths.filter((path) => !!path))];
@@ -170,8 +173,8 @@ async function loadStorageReferences(
  * when no registered document references the exact bucket/path. If the check
  * cannot be completed the object is kept as an abandoned upload.
  */
-async function removeUploadedObject(path: string): Promise<void> {
-  const references = await loadStorageReferences([path]);
+async function removeUploadedObject(admin: SupabaseClient, path: string): Promise<void> {
+  const references = await loadStorageReferences(admin, [path]);
   if (
     !canRemoveUnregisteredIncomingPoUpload({
       bucket: INCOMING_PO_BUCKET,
@@ -200,7 +203,7 @@ async function removeUploadedObject(path: string): Promise<void> {
  * revision ancestry (newer revisions of the same root). Deletion is refused when
  * such references exist so chains are never orphaned.
  */
-async function findIncomingPoOrderRevisions(orderId: string): Promise<string[]> {
+async function findIncomingPoOrderRevisions(admin: SupabaseClient, orderId: string): Promise<string[]> {
   const { data: directData, error: directError } = await admin
     .from("incoming_production_orders")
     .select("id")
@@ -256,7 +259,7 @@ function isDuplicateKeyError(
  * the branch-wide unique index on (branch_id, sha256) so the exact conflict
  * can be reported precisely.
  */
-async function findIncomingPoDocumentByBranchAndSha(
+async function findIncomingPoDocumentByBranchAndSha(admin: SupabaseClient,
   branchId: string,
   sha256: string,
 ): Promise<IncomingPoDuplicateDocumentRow | null> {
@@ -278,7 +281,7 @@ async function findIncomingPoDocumentByBranchAndSha(
  * Build the precise conflict message, naming the PO number of the order that
  * already owns the file.
  */
-async function describeIncomingPoDuplicateConflict(
+async function describeIncomingPoDuplicateConflict(admin: SupabaseClient,
   conflict: IncomingPoDuplicateDocumentRow,
 ): Promise<string> {
   let poNumber: string | null = null;
@@ -297,16 +300,16 @@ async function describeIncomingPoDuplicateConflict(
  * row is looked up so the message names the existing order's PO number
  * instead of the generic duplicate message.
  */
-async function registrationFailureMessage(
+async function registrationFailureMessage(admin: SupabaseClient,
   error: { code?: string | null; message?: string | null } | null | undefined,
   order: IncomingPoOrderRef,
   sha256: string,
   fallback: string,
 ): Promise<string> {
   if (isDuplicateKeyError(error)) {
-    const duplicate = await findIncomingPoDocumentByBranchAndSha(order.branch_id, sha256);
+    const duplicate = await findIncomingPoDocumentByBranchAndSha(admin, order.branch_id, sha256);
     if (duplicate && duplicate.order_id !== order.id) {
-      return describeIncomingPoDuplicateConflict(duplicate);
+      return describeIncomingPoDuplicateConflict(admin, duplicate);
     }
   }
   return friendlyRegistrationError(String(error?.message ?? fallback));
@@ -339,11 +342,13 @@ export const requestIncomingPoUploadServer = createServerFn({ method: "POST" })
           .positive()
           .max(25 * 1024 * 1024),
         mimeType: z.string().max(128).optional(),
+        expectedDocumentId: z.string().uuid().nullable().optional(),
       })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_DOCUMENT_ACTIONS);
 
     if (data.mimeType && data.mimeType !== "application/pdf") {
@@ -353,7 +358,7 @@ export const requestIncomingPoUploadServer = createServerFn({ method: "POST" })
       throw new Error("Only PDF files are accepted.");
     }
 
-    const order = await loadOrderRow(data.orderId);
+    const order = await loadOrderRow(admin, data.orderId);
     if (!order) throw new Error("Incoming production order not found.");
     await assertIncomingPoBranchAccess(supabase, order.branch_id);
 
@@ -365,6 +370,15 @@ export const requestIncomingPoUploadServer = createServerFn({ method: "POST" })
     });
     if (!decision.allowed) throw new Error(decision.message);
 
+    if (serverDb.incomingDocuments) {
+      const { data: ticket, error } = await serverDb.incomingDocuments.ticket(order.id, {
+        fileName: data.fileName,
+        sizeBytes: data.sizeBytes,
+        expectedDocumentId: data.expectedDocumentId,
+      });
+      if (error) throw error;
+      return ticket;
+    }
     const fileUuid = newUploadFileUuid();
     const path = buildIncomingPoStoragePath(order.branch_id, order.id, fileUuid);
 
@@ -398,10 +412,11 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_DOCUMENT_ACTIONS);
 
-    const order = await loadOrderRow(data.orderId);
+    const order = await loadOrderRow(admin, data.orderId);
     if (!order) throw new Error("Incoming production order not found.");
     await assertIncomingPoBranchAccess(supabase, order.branch_id);
 
@@ -413,6 +428,11 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
     });
     if (!decision.allowed) throw new Error(decision.message);
 
+    if (serverDb.incomingDocuments) {
+      const result = await serverDb.incomingDocuments.register(data);
+      if (result.error) throw result.error;
+      return result.data;
+    }
     if (!isValidIncomingPoStoragePath(data.path, order.branch_id, order.id)) {
       throw new Error("The upload path is not valid for this order.");
     }
@@ -422,14 +442,14 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
       .download(data.path);
     if (downloadError || !download) {
       console.error("[incoming-po] Could not read the uploaded object:", downloadError?.message);
-      await removeUploadedObject(data.path);
+      await removeUploadedObject(admin, data.path);
       throw new Error("The uploaded PDF could not be read from storage.");
     }
 
     const bytes = new Uint8Array(await download.arrayBuffer());
     const inspection = await inspectIncomingPoPdfBytes(bytes);
     if (!inspection.ok) {
-      await removeUploadedObject(data.path);
+      await removeUploadedObject(admin, data.path);
       throw new Error(inspection.message);
     }
 
@@ -442,13 +462,13 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
     // idempotent: the existing document row and storage object are kept and
     // the duplicate upload is removed. The same content to a different
     // order is rejected, with a message that names the existing order.
-    const duplicateContent = await findIncomingPoDocumentByBranchAndSha(
+    const duplicateContent = await findIncomingPoDocumentByBranchAndSha(admin,
       order.branch_id,
       inspection.sha256,
     );
     if (duplicateContent) {
       if (duplicateContent.order_id === order.id) {
-        await removeUploadedObject(data.path);
+        await removeUploadedObject(admin, data.path);
         return {
           success: true,
           documentId: duplicateContent.id,
@@ -459,28 +479,36 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
           cleanupWarning: null,
         };
       }
-      await removeUploadedObject(data.path);
-      throw new Error(await describeIncomingPoDuplicateConflict(duplicateContent));
+      await removeUploadedObject(admin, data.path);
+      throw new Error(await describeIncomingPoDuplicateConflict(admin, duplicateContent));
     }
 
     const { data: existingRows, error: existingError } = await admin
       .from("incoming_production_order_documents")
-      .select("id, storage_path, is_primary, uploaded_at")
+      .select("id, storage_bucket, storage_path, is_primary, uploaded_at")
       .eq("order_id", order.id)
       .order("is_primary", { ascending: false })
       .order("uploaded_at", { ascending: false });
     if (existingError) {
       console.error("[incoming-po] Could not check existing PDFs:", existingError.message);
-      await removeUploadedObject(data.path);
+      await removeUploadedObject(admin, data.path);
       throw new Error("Could not check the existing PDF for this order.");
     }
 
     const existing = (existingRows ?? []) as Array<{
       id: string;
+      storage_bucket: string;
       storage_path: string;
       is_primary: boolean;
       uploaded_at: string | null;
     }>;
+    for (const row of existing) {
+      if (row.storage_bucket !== INCOMING_PO_BUCKET ||
+          !isValidIncomingPoStoragePath(row.storage_path, order.branch_id, order.id)) {
+        await removeUploadedObject(admin, data.path);
+        throw new Error("The existing PDF storage path does not belong to this order.");
+      }
+    }
     // Server-side only: promote an existing row in place when possible so a
     // legacy non-primary row is repaired instead of left behind. The UI never
     // falls back to a non-primary document.
@@ -507,9 +535,9 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
         .select("id")
         .maybeSingle();
       if (updateError || !updated) {
-        await removeUploadedObject(data.path);
+        await removeUploadedObject(admin, data.path);
         throw new Error(
-          await registrationFailureMessage(
+          await registrationFailureMessage(admin,
             updateError ?? null,
             order,
             inspection.sha256,
@@ -525,9 +553,9 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
         .select("id")
         .single();
       if (insertError || !inserted) {
-        await removeUploadedObject(data.path);
+        await removeUploadedObject(admin, data.path);
         throw new Error(
-          await registrationFailureMessage(
+          await registrationFailureMessage(admin,
             insertError ?? null,
             order,
             inspection.sha256,
@@ -558,7 +586,7 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
       // Re-check references after the row cleanup above. If a document row
       // still points at an old path (for example because the delete failed),
       // its file must not be removed.
-      const references = await loadStorageReferences(oldPaths);
+      const references = await loadStorageReferences(admin, oldPaths);
       if (references === null) {
         cleanupWarning =
           "The new PDF is active, but older PDF files could not be checked for removal.";
@@ -594,14 +622,16 @@ export const registerIncomingPoDocumentServer = createServerFn({ method: "POST" 
 /** Create a short-lived signed viewing URL plus safe metadata only. */
 export const getIncomingPoDocumentUrlServer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ documentId: z.string().uuid() }).parse(input))
+  .inputValidator((input) => z.object({ orderId: z.string().uuid(), documentId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_VIEW_ACTIONS);
 
-    const document = await loadDocumentRow(data.documentId);
+    const document = await loadDocumentRow(admin, data.documentId);
     if (!document) throw new Error("PDF not found.");
-    const order = await loadOrderRow(document.order_id);
+    if (document.order_id !== data.orderId) throw new Error("The PDF does not belong to this order.");
+    const order = await loadOrderRow(admin, data.orderId);
     if (!order) throw new Error("Incoming production order not found.");
 
     await assertIncomingPoBranchAccess(supabase, order.branch_id);
@@ -618,11 +648,12 @@ export const getIncomingPoDocumentUrlServer = createServerFn({ method: "POST" })
     if (document.storage_bucket !== INCOMING_PO_BUCKET) {
       throw new Error("Refusing to sign a PDF outside the Incoming Production Orders storage.");
     }
+    assertOwnedPdfPath(order, document.storage_path);
 
     const expiresInSeconds = 300;
-    const { data: signed, error } = await admin.storage
-      .from(INCOMING_PO_BUCKET)
-      .createSignedUrl(document.storage_path, expiresInSeconds);
+    const { data: signed, error } = serverDb.incomingDocuments
+      ? await serverDb.incomingDocuments.sign(order.id, document.id)
+      : await admin.storage.from(INCOMING_PO_BUCKET).createSignedUrl(document.storage_path, expiresInSeconds);
     if (error || !signed?.signedUrl) {
       console.error("[incoming-po] Could not create a signed PDF link:", error?.message);
       throw new Error("Could not create a signed PDF link.");
@@ -643,19 +674,17 @@ export const getIncomingPoDocumentUrlServer = createServerFn({ method: "POST" })
   });
 
 /**
- * Delete only the registered PDF object and its document row. The order and
- * customer are never touched. Storage is removed first; if the database step
- * fails the response is explicitly marked as a partial failure so the UI can
- * tell the user to retry.
+ * Remove the active PDF while retaining files referenced by order history.
  */
 export const deleteIncomingPoDocumentServer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ documentId: z.string().uuid() }).parse(input))
+  .inputValidator((input) => z.object({ orderId: z.string().uuid(), documentId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_DOCUMENT_ACTIONS);
 
-    const document = await loadDocumentRow(data.documentId);
+    const document = await loadDocumentRow(admin, data.documentId);
     if (!document) {
       return {
         success: false,
@@ -668,7 +697,8 @@ export const deleteIncomingPoDocumentServer = createServerFn({ method: "POST" })
       };
     }
 
-    const order = await loadOrderRow(document.order_id);
+    if (document.order_id !== data.orderId) throw new Error("The PDF does not belong to this order.");
+    const order = await loadOrderRow(admin, data.orderId);
     if (!order) throw new Error("Incoming production order not found.");
     await assertIncomingPoBranchAccess(supabase, order.branch_id);
 
@@ -688,6 +718,12 @@ export const deleteIncomingPoDocumentServer = createServerFn({ method: "POST" })
       };
     }
 
+    assertOwnedPdfPath(order, document.storage_path);
+    if (serverDb.incomingDocuments) {
+      const result = await serverDb.incomingDocuments.remove(order.id, document.id);
+      if (result.error) throw result.error;
+      return result.data;
+    }
     const { error: storageError } = await admin.storage
       .from(INCOMING_PO_BUCKET)
       .remove([document.storage_path]);
@@ -716,19 +752,22 @@ export const deleteIncomingPoDocumentServer = createServerFn({ method: "POST" })
   });
 
 /**
- * Permanently delete one incoming production order together with its owned
- * documents, line items and uploaded Storage objects. The customer master record
- * and every other order are never touched. Storage is cleaned first; if it fails
- * the database rows are left untouched, otherwise failures are reported as partial.
+ * Delete the order and its children with an audit tombstone and private file retention.
  */
 export const deleteIncomingPoOrderServer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input) => z.object({ orderId: z.string().uuid() }).parse(input))
+  .inputValidator((input) => z.object({
+    orderId: z.string().uuid(),
+    editCount: z.number().int().nonnegative().optional(),
+    status: z.enum(["draft","sent","rejected","confirmed"]).optional(),
+    documentId: z.string().uuid().nullable().optional(),
+  }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_DOCUMENT_ACTIONS);
 
-    const order = await loadOrderRow(data.orderId);
+    const order = await loadOrderRow(admin, data.orderId);
     if (!order) {
       return buildIncomingPoOrderDeleteOutcome({ orderExists: false });
     }
@@ -742,7 +781,17 @@ export const deleteIncomingPoOrderServer = createServerFn({ method: "POST" })
     });
     if (!decision.allowed) throw new Error(decision.message);
 
-    const referencingOrders = await findIncomingPoOrderRevisions(data.orderId);
+    if (serverDb.incomingDocuments) {
+      const {data: result, error} = await admin.rpc("delete_incoming_production_order", {
+        p_order_id: data.orderId,
+        p_expected_edit_count: data.editCount,
+        p_expected_status: data.status,
+        p_expected_document_id: data.documentId,
+      });
+      if (error) throw new Error(error.message);
+      return result;
+    }
+    const referencingOrders = await findIncomingPoOrderRevisions(admin, data.orderId);
     if (referencingOrders.length > 0) {
       throw new Error(
         "This order is referenced by a later revision and cannot be deleted; delete the newest revision first.",
@@ -758,6 +807,7 @@ export const deleteIncomingPoOrderServer = createServerFn({ method: "POST" })
     }
 
     const paths = selectIncomingPoOrderStoragePathsToDelete(documents ?? [], INCOMING_PO_BUCKET);
+    for (const path of paths) assertOwnedPdfPath(order, path);
 
     let storageDeleteError: string | null = null;
     if (paths.length > 0) {
@@ -830,7 +880,8 @@ export const createIncomingCustomerServer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ name: z.string().trim().min(1).max(120) }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const role = await resolveCallerRole(supabase, userId, INCOMING_PO_CUSTOMER_ACTIONS);
 
     const branchId = await resolveIncomingPoCustomerBranch(supabase, userId, role);

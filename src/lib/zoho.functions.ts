@@ -1,17 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/integrations/supabase/types";
-import type { Json } from "@/integrations/supabase/types";
+
+import type { Database, Json } from "@/integrations/supabase/types";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireRole } from "@/integrations/supabase/role-middleware";
+import { readZohoToken, zohoDomains } from "./zoho-oauth";
 
 // ── Zoho API Types ──────────────────────────────────────────
-interface ZohoTokenResponse {
-  access_token: string;
-  expires_in: number;
-  token_type: string;
-}
-
 interface ZohoLineItem {
   name: string;
   quantity: number;
@@ -53,7 +47,7 @@ interface ZohoInvoiceDetailResponse {
 
 interface ZohoOrgResponse {
   code: number;
-  organizations: Array<{ organization_id: string; organization_name: string }>;
+  organizations: Array<{ organization_id: string; name?: string; organization_name?: string }>;
 }
 
 interface ZohoItem {
@@ -140,28 +134,7 @@ export interface ZohoConfig {
 }
 
 // ── Helpers ─────────────────────────────────────────────────
-function getSupabaseAdmin() {
-  const url = process.env.SUPABASE_URL;
-  const rawKey = process.env.SUPABASE_SECRET_KEY;
-  // Strip surrounding quotes in case the runtime does not strip them from .env
-  const key = rawKey ? rawKey.trim().replace(/^["']|["']$/g, "") : undefined;
-  if (!url || !key) throw new Error("Missing SUPABASE_URL or SUPABASE_SECRET_KEY");
-
-  // Safe validation: detect placeholder or malformed keys without exposing values.
-  const trimmed = key.trim();
-  const isJwt = trimmed.split(".").length >= 3;
-  const isSecretKey = trimmed.startsWith("sb_secret_");
-  if (
-    trimmed.length < 20 ||
-    trimmed === "YOUR_SERVICE_ROLE_KEY_HERE" ||
-    trimmed === "YOUR_SECRET_KEY" ||
-    (!isJwt && !isSecretKey)
-  ) {
-    throw new Error("SUPABASE_SECRET_KEY appears to be missing, a placeholder, or invalid. Set it to the secret key from Supabase Dashboard > Settings > API.");
-  }
-
-  return createClient<Database>(url, trimmed);
-}
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 async function assertNotMaintenance(supabase: any) {
   const { data, error } = await (supabase as any).rpc("is_maintenance_mode");
@@ -178,8 +151,9 @@ function getZohoAccountsUrl(domain: string = "com"): string {
 }
 
 // ── Load credentials from DB with env var fallback ──────────
-async function loadCredentials(supabase: ReturnType<typeof getSupabaseAdmin>) {
-  const { data: config } = await supabase.from("zoho_config").select("*").limit(1).single();
+async function loadCredentials(supabase: SupabaseClient<Database>) {
+  const { data: config, error } = await supabase.from("zoho_config").select("*").limit(1).maybeSingle();
+  if (error) throw new Error("Could not load the saved Zoho configuration.");
 
   const clientId = config?.client_id || process.env.ZOHO_CLIENT_ID;
   const clientSecret = config?.client_secret || process.env.ZOHO_CLIENT_SECRET;
@@ -193,6 +167,7 @@ async function loadCredentials(supabase: ReturnType<typeof getSupabaseAdmin>) {
     );
   }
 
+  if (!zohoDomains.includes(domain)) throw new Error("Invalid Zoho domain");
   return { clientId, clientSecret, refreshToken, orgId, domain, config };
 }
 
@@ -212,17 +187,13 @@ async function getZohoAccessToken(
 
   const res = await fetch(`${getZohoAccountsUrl(domain)}/oauth/v2/token`, {
     method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(15000),
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: params.toString(),
   });
 
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Zoho OAuth token refresh failed (${res.status}): ${body}`);
-  }
-
-  const data = (await res.json()) as ZohoTokenResponse;
-  if (!data.access_token) throw new Error("Zoho OAuth response missing access_token");
+  const data = await readZohoToken(res, domain);
   return data.access_token;
 }
 
@@ -246,15 +217,14 @@ async function zohoFetch<T>(
   });
 
   if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`Zoho Books API error (${res.status}) for ${path}: ${body}`);
+    throw new Error(`Zoho Books request failed (HTTP ${res.status}). Check organization access and token permissions.`);
   }
 
   return (await res.json()) as T;
 }
 
 // ── Zoho API Fetchers ───────────────────────────────────────
-async function fetchAllPaidInvoices(accessToken: string, domain: string): Promise<ZohoInvoice[]> {
+async function fetchAllPaidInvoices(accessToken: string, domain: string, orgId: string): Promise<ZohoInvoice[]> {
   const all: ZohoInvoice[] = [];
   let page = 1;
   let hasMore = true;
@@ -263,7 +233,7 @@ async function fetchAllPaidInvoices(accessToken: string, domain: string): Promis
     const data = await zohoFetch<ZohoInvoiceListResponse>(
       accessToken,
       "/invoices",
-      { status: "paid", page: String(page), per_page: "200" },
+      { organization_id: orgId, status: "paid", page: String(page), per_page: "200" },
       domain,
     );
     if (data.invoices) all.push(...data.invoices);
@@ -278,11 +248,12 @@ async function fetchInvoiceDetails(
   accessToken: string,
   invoiceId: string,
   domain: string,
+  orgId: string,
 ): Promise<ZohoInvoice> {
   const data = await zohoFetch<ZohoInvoiceDetailResponse>(
     accessToken,
     `/invoices/${invoiceId}`,
-    undefined,
+    { organization_id: orgId },
     domain,
   );
   return data.invoice;
@@ -291,13 +262,16 @@ async function fetchInvoiceDetails(
 async function fetchOrganizationInfo(
   accessToken: string,
   domain: string,
+  orgId?: string | null,
 ): Promise<{ id: string; name: string }> {
   const data = await zohoFetch<ZohoOrgResponse>(accessToken, "/organizations", undefined, domain);
-  const org = data.organizations?.[0];
-  return { id: org?.organization_id ?? "", name: org?.organization_name ?? "" };
+  const org = orgId ? data.organizations?.find(o => o.organization_id === orgId)
+    : data.organizations?.length === 1 ? data.organizations[0] : undefined;
+  if (!org?.organization_id) throw new Error("Enter the correct Zoho Books Organization ID in Edit Credentials.");
+  return { id: org.organization_id, name: org.name ?? org.organization_name ?? org.organization_id };
 }
 
-async function fetchAllItems(accessToken: string, domain: string): Promise<ZohoItem[]> {
+async function fetchAllItems(accessToken: string, domain: string, orgId: string): Promise<ZohoItem[]> {
   const all: ZohoItem[] = [];
   let page = 1;
   let hasMore = true;
@@ -306,7 +280,7 @@ async function fetchAllItems(accessToken: string, domain: string): Promise<ZohoI
     const data = await zohoFetch<ZohoItemListResponse>(
       accessToken,
       "/items",
-      { page: String(page), per_page: "200" },
+      { organization_id: orgId, page: String(page), per_page: "200" },
       domain,
     );
     if (data.items) all.push(...data.items);
@@ -321,12 +295,13 @@ async function fetchItemStockOnHand(
   accessToken: string,
   itemId: string,
   domain: string,
+  orgId: string,
 ): Promise<number | null> {
   try {
     const data = await zohoFetch<{ code: number; item: ZohoItem }>(
       accessToken,
       `/items/${itemId}`,
-      undefined,
+      { organization_id: orgId },
       domain,
     );
     return data.item?.stock_on_hand ?? null;
@@ -336,40 +311,6 @@ async function fetchItemStockOnHand(
 }
 
 // ── Product Matching ────────────────────────────────────────
-type ProductRow = { id: string; name: string; sku: string | null; zoho_item_id: string | null };
-
-function buildProductIndex(products: ProductRow[]) {
-  const byZohoId = new Map<string, ProductRow>();
-  const bySku = new Map<string, ProductRow>();
-  const byName = new Map<string, ProductRow>();
-
-  for (const p of products) {
-    if (p.zoho_item_id) byZohoId.set(p.zoho_item_id, p);
-    if (p.sku) bySku.set(p.sku.toLowerCase(), p);
-    byName.set(p.name.toLowerCase(), p);
-  }
-
-  return { byZohoId, bySku, byName };
-}
-
-function matchProduct(
-  lineItem: ZohoLineItem,
-  index: ReturnType<typeof buildProductIndex>,
-): ProductRow | null {
-  if (lineItem.item_id) {
-    const found = index.byZohoId.get(lineItem.item_id);
-    if (found) return found;
-  }
-  if (lineItem.sku) {
-    const found = index.bySku.get(lineItem.sku.toLowerCase());
-    if (found) return found;
-  }
-  if (lineItem.name) {
-    const found = index.byName.get(lineItem.name.toLowerCase());
-    if (found) return found;
-  }
-  return null;
-}
 
 // ── Save/Load Credentials ───────────────────────────────────
 export const saveZohoCredentials = createServerFn({ method: "POST" })
@@ -388,24 +329,35 @@ export const saveZohoCredentials = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
-    const { data: existing } = await supabase.from("zoho_config").select("id").limit(1).single();
-
+    const supabase = context.serverDb;
+    const { data: existing, error } = await supabase.from("zoho_config")
+      .select("id,client_id,zoho_domain,refresh_token").limit(1).maybeSingle();
+    if (error) throw new Error("Could not read Zoho configuration.");
+    const domain = data.domain || existing?.zoho_domain || "com";
+    if (!zohoDomains.includes(domain)) throw new Error("Invalid Zoho domain");
+    const clientId = data.client_id.trim() || existing?.client_id;
+    const sameClient = existing?.client_id === clientId && existing?.zoho_domain === domain;
+    const refreshToken = data.refresh_token.trim() || (sameClient ? existing?.refresh_token : null);
+    if (!clientId || !data.client_secret.trim() || !refreshToken) {
+      throw new Error("Enter the Client ID, Client Secret and refresh token for this Zoho region.");
+    }
     const updateData = {
-      client_id: data.client_id,
-      client_secret: data.client_secret,
-      refresh_token: data.refresh_token,
+      client_id: clientId,
+      client_secret: data.client_secret.trim(),
+      refresh_token: refreshToken,
       organization_id: data.org_id || null,
       redirect_uri: data.redirect_uri || null,
-      zoho_domain: data.domain || "com",
+      zoho_domain: domain,
+      is_active: false,
+      access_token: null,
+      access_token_expires_at: null,
       updated_at: new Date().toISOString(),
     };
 
-    if (existing?.id) {
-      await supabase.from("zoho_config").update(updateData).eq("id", existing.id);
-    } else {
-      await supabase.from("zoho_config").insert({ ...updateData, is_active: false });
-    }
+    const saved = existing?.id
+      ? await supabase.from("zoho_config").update(updateData).eq("id", existing.id)
+      : await supabase.from("zoho_config").insert(updateData);
+    if (saved.error) throw new Error("Could not save Zoho credentials.");
 
     return { success: true };
   });
@@ -416,7 +368,7 @@ export const getZohoCredentials = createServerFn({ method: "GET" })
     await requireRole(context.supabase, context.userId, ["manager"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const { data: config } = await supabase
       .from("zoho_config")
       .select(
@@ -430,7 +382,7 @@ export const getZohoCredentials = createServerFn({ method: "GET" })
       orgName: config?.org_name ?? null,
       orgId: config?.organization_id ?? null,
       isActive: config?.is_active ?? false,
-      clientId: config?.client_id ?? "",
+      clientId: config?.client_id?.slice(-4) ?? "",
       domain: config?.zoho_domain ?? "com",
       redirectUri: config?.redirect_uri ?? "",
     };
@@ -443,7 +395,7 @@ export const getZohoAuthUrl = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const creds = await loadCredentials(supabase);
 
     const scopes = ["ZohoBooks.fullaccess.all", "ZohoInventory.fullaccess.all"].join(" ");
@@ -466,7 +418,7 @@ export const handleZohoCallback = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const creds = await loadCredentials(supabase);
 
     const params = new URLSearchParams({
@@ -483,13 +435,7 @@ export const handleZohoCallback = createServerFn({ method: "POST" })
       body: params.toString(),
     });
 
-    if (!res.ok) {
-      const body = await res.text();
-      throw new Error(`Zoho OAuth token exchange failed (${res.status}): ${body}`);
-    }
-
-    const tokenData = (await res.json()) as ZohoTokenResponse & { refresh_token?: string };
-    if (!tokenData.access_token) throw new Error("No access_token in response");
+    const tokenData = await readZohoToken(res, creds.domain);
 
     // Save the refresh token if provided
     if (tokenData.refresh_token) {
@@ -511,7 +457,7 @@ export const handleZohoCallback = createServerFn({ method: "POST" })
     }
 
     // Fetch org info
-    const org = await fetchOrganizationInfo(tokenData.access_token, creds.domain);
+    const org = await fetchOrganizationInfo(tokenData.access_token, creds.domain, creds.orgId);
 
     const { data: existingConfig } = await supabase
       .from("zoho_config")
@@ -544,7 +490,7 @@ export const testZohoConnection = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     try {
       const creds = await loadCredentials(supabase);
@@ -554,27 +500,18 @@ export const testZohoConnection = createServerFn({ method: "POST" })
         creds.refreshToken,
         creds.domain,
       );
-      const org = await fetchOrganizationInfo(accessToken, creds.domain);
+      const org = await fetchOrganizationInfo(accessToken, creds.domain, creds.orgId);
 
-      const { data: existing } = await supabase.from("zoho_config").select("id").limit(1).single();
-
-      if (existing?.id) {
-        await supabase
-          .from("zoho_config")
-          .update({
-            org_name: org.name,
-            organization_id: org.id,
-            is_active: true,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", existing.id);
-      } else {
-        await supabase.from("zoho_config").insert({
-          org_name: org.name,
-          organization_id: org.id,
-          is_active: true,
-        });
-      }
+      const connection = {
+        org_name: org.name,
+        organization_id: org.id,
+        is_active: true,
+        updated_at: new Date().toISOString(),
+      };
+      const { error } = creds.config?.id
+        ? await supabase.from("zoho_config").update(connection).eq("id", creds.config.id)
+        : await supabase.from("zoho_config").insert(connection);
+      if (error) throw new Error("Could not save the Zoho Books connection.");
 
       return { success: true, orgName: org.name, orgId: org.id };
     } catch (err) {
@@ -599,7 +536,7 @@ export const getZohoSyncStatus = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     const { count } = await supabase
       .from("processed_invoices")
@@ -645,7 +582,7 @@ export const syncZohoItems = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const creds = await loadCredentials(supabase);
     const accessToken = await getZohoAccessToken(
       creds.clientId,
@@ -654,7 +591,8 @@ export const syncZohoItems = createServerFn({ method: "POST" })
       creds.domain,
     );
 
-    const items = await fetchAllItems(accessToken, creds.domain);
+    if (!creds.orgId) throw new Error("Run Test Connection to identify your Zoho Books organization.");
+    const items = await fetchAllItems(accessToken, creds.domain, creds.orgId);
 
     // Get website products
     const { data: products } = await supabase
@@ -723,7 +661,7 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
       details: [],
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const creds = await loadCredentials(supabase);
     const accessToken = await getZohoAccessToken(
       creds.clientId,
@@ -735,7 +673,8 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
     // Fetch all paid invoices
     let invoices: ZohoInvoice[];
     try {
-      invoices = await fetchAllPaidInvoices(accessToken, creds.domain);
+      if (!creds.orgId) throw new Error("Run Test Connection to identify your Zoho Books organization.");
+      invoices = await fetchAllPaidInvoices(accessToken, creds.domain, creds.orgId);
     } catch (err) {
       throw new Error(`Zoho API failure: ${err instanceof Error ? err.message : "Unknown error"}`);
     }
@@ -749,18 +688,6 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
       return { ...result, message: "No paid invoices found" };
     }
 
-    // Get already-processed invoices
-    const { data: processedRows } = await supabase
-      .from("processed_invoices")
-      .select("invoice_id, id");
-    const processedMap = new Map((processedRows ?? []).map((r) => [r.invoice_id, r.id]));
-
-    // Get all products for matching
-    const { data: products } = await supabase
-      .from("products")
-      .select("id, name, sku, zoho_item_id")
-      .eq("active", true);
-    const productIndex = buildProductIndex(products ?? []);
 
     // Process each invoice
     for (const invoice of invoices) {
@@ -774,7 +701,7 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
 
       let full: ZohoInvoice;
       try {
-        full = await fetchInvoiceDetails(accessToken, invoice.invoice_id, creds.domain);
+        full = await fetchInvoiceDetails(accessToken, invoice.invoice_id, creds.domain, creds.orgId);
       } catch (err) {
         result.errors.push(
           `Invoice ${invoice.invoice_number}: ${err instanceof Error ? err.message : "Unknown"}`,
@@ -784,180 +711,25 @@ export const syncZohoInvoices = createServerFn({ method: "POST" })
         continue;
       }
 
-      const lineItems = full.line_items ?? [];
-      if (!lineItems.length) {
-        if (!processedMap.has(invoice.invoice_id)) {
-          await supabase.from("processed_invoices").insert({
-            invoice_id: invoice.invoice_id,
-            invoice_number: invoice.invoice_number,
-            status: "skipped",
-            error_message: "No line items",
-            invoice_date: full.date || null,
-            total_amount: full.total ?? null,
-            customer_name: full.customer_name ?? null,
-          });
-        }
-        result.processed++;
+      const { data: outcome, error } = await supabase.rpc("sync_zoho_stock_invoice", {
+        invoice_id: invoice.invoice_id,
+        invoice_number: invoice.invoice_number,
+        invoice_date: full.date || null,
+        customer_name: full.customer_name ?? null,
+        total: full.total ?? null,
+        items: full.line_items ?? [],
+      });
+      if (error || !outcome) {
+        detailResult.status = "error";
+        result.errors.push(`Invoice ${invoice.invoice_number}: ${error?.message || "Stock update failed"}`);
+      } else if (outcome.unchanged || !outcome.processed) {
         detailResult.status = "skipped";
-        result.details.push(detailResult);
-        continue;
+        result.skipped++;
+      } else {
+        detailResult.items_processed = outcome.processed;
+        result.stock_updates += outcome.processed;
+        result.processed++;
       }
-
-      let invoiceHasError = false;
-      const lineItemRecords: Array<Database["public"]["Tables"]["invoice_line_items"]["Insert"]> =
-        [];
-
-      // Get or create processed_invoice record
-      let processedInvoiceId = processedMap.get(invoice.invoice_id);
-      if (!processedInvoiceId) {
-        const { data: inserted } = await supabase
-          .from("processed_invoices")
-          .insert({
-            invoice_id: invoice.invoice_id,
-            invoice_number: invoice.invoice_number,
-            status: "processing",
-            invoice_date: full.date || null,
-            total_amount: full.total ?? null,
-            customer_name: full.customer_name ?? null,
-          })
-          .select("id")
-          .single();
-        processedInvoiceId = inserted?.id;
-      }
-
-      // Reverse previous deductions for idempotent edit handling
-      if (processedInvoiceId) {
-        const { data: prevLineItems } = await supabase
-          .from("invoice_line_items")
-          .select("product_id, quantity")
-          .eq("processed_invoice_id", processedInvoiceId)
-          .eq("status", "processed");
-
-        if (prevLineItems?.length) {
-          for (const prev of prevLineItems) {
-            if (prev.product_id) {
-              // Actually restore
-              await supabase.rpc("zoho_restore_stock", {
-                p_product_id: prev.product_id,
-                p_qty: prev.quantity,
-                p_invoice_id: invoice.invoice_id,
-              });
-            }
-          }
-          await supabase
-            .from("invoice_line_items")
-            .delete()
-            .eq("processed_invoice_id", processedInvoiceId);
-        }
-      }
-
-      // Process each line item
-      for (const item of lineItems) {
-        if (!item.name || !item.quantity) {
-          detailResult.items_skipped++;
-          continue;
-        }
-
-        const matched = matchProduct(item, productIndex);
-
-        if (!matched) {
-          lineItemRecords.push({
-            processed_invoice_id: processedInvoiceId ?? "",
-            zoho_item_id: item.item_id ?? null,
-            item_name: item.name,
-            sku: item.sku ?? null,
-            product_id: null,
-            quantity: item.quantity,
-            rate: item.rate ?? null,
-            status: "error",
-            error_message: `No matching product (SKU: ${item.sku ?? "none"}, Zoho ID: ${item.item_id ?? "none"})`,
-          });
-          result.errors.push(
-            `Invoice ${invoice.invoice_number}, "${item.name}": no product mapping`,
-          );
-          invoiceHasError = true;
-          detailResult.items_skipped++;
-          continue;
-        }
-
-        // Deduct stock
-        const { data: rpcResult, error: rpcError } = await supabase
-          .rpc("zoho_reduce_stock", {
-            p_product_id: matched.id,
-            p_qty: item.quantity,
-            p_invoice_id: invoice.invoice_id,
-            p_invoice_number: invoice.invoice_number,
-            p_zoho_item_id: item.item_id ?? null,
-            p_item_name: item.name,
-          })
-          .single<{
-            success: boolean;
-            previous_stock: number;
-            new_stock: number;
-            message: string;
-          }>();
-
-        if (rpcError || !rpcResult?.success) {
-          lineItemRecords.push({
-            processed_invoice_id: processedInvoiceId ?? "",
-            zoho_item_id: item.item_id ?? null,
-            item_name: item.name,
-            sku: item.sku ?? matched.sku ?? null,
-            product_id: matched.id,
-            quantity: item.quantity,
-            rate: item.rate ?? null,
-            status: "error",
-            error_message: rpcError?.message ?? rpcResult?.message ?? "Deduction failed",
-          });
-          result.errors.push(
-            `Invoice ${invoice.invoice_number}, "${item.name}": ${rpcError?.message ?? "failed"}`,
-          );
-          invoiceHasError = true;
-        } else {
-          lineItemRecords.push({
-            processed_invoice_id: processedInvoiceId ?? "",
-            zoho_item_id: item.item_id ?? null,
-            item_name: item.name,
-            sku: item.sku ?? matched.sku ?? null,
-            product_id: matched.id,
-            quantity: item.quantity,
-            rate: item.rate ?? null,
-            previous_stock: rpcResult.previous_stock,
-            new_stock: rpcResult.new_stock,
-            status: "processed",
-            error_message: null,
-          });
-          result.stock_updates++;
-          detailResult.items_processed++;
-
-          await supabase
-            .from("products")
-            .update({ zoho_last_synced_at: new Date().toISOString() })
-            .eq("id", matched.id);
-        }
-      }
-
-      // Save line items
-      if (processedInvoiceId && lineItemRecords.length) {
-        const validRecords = lineItemRecords.filter((r) => r.processed_invoice_id);
-        if (validRecords.length) {
-          await supabase.from("invoice_line_items").insert(validRecords as any);
-        }
-      }
-
-      // Update processed invoice status
-      if (processedInvoiceId) {
-        await supabase
-          .from("processed_invoices")
-          .update({
-            status: invoiceHasError ? "partial" : "success",
-            error_message: invoiceHasError ? "Some items had errors" : null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", processedInvoiceId);
-      }
-
-      result.processed++;
       result.details.push(detailResult);
     }
 
@@ -992,7 +764,7 @@ export const getZohoInvoices = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     const { data: invoices } = await supabase
       .from("processed_invoices")
@@ -1024,7 +796,7 @@ export const getZohoReconciliation = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     const { data: products } = await supabase
       .from("products")
@@ -1047,7 +819,8 @@ export const getZohoReconciliation = createServerFn({ method: "GET" })
 
       for (const p of products) {
         if (p.zoho_item_id) {
-          const stock = await fetchItemStockOnHand(accessToken, p.zoho_item_id, creds.domain);
+          if (!creds.orgId) break;
+          const stock = await fetchItemStockOnHand(accessToken, p.zoho_item_id, creds.domain, creds.orgId);
           if (stock !== null) {
             zohoStockMap.set(p.id, stock);
           }
@@ -1088,7 +861,7 @@ export const getZohoSyncLog = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     const { data: logs } = await supabase
       .from("zoho_sync_log")
@@ -1107,43 +880,11 @@ export const handleInvoiceVoid = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
-    const { data: processedInvoice } = await supabase
-      .from("processed_invoices")
-      .select("id, invoice_id, status")
-      .eq("invoice_id", data.invoice_id)
-      .single();
-
-    if (!processedInvoice) return { success: false, error: "Invoice not found" };
-    if (processedInvoice.status === "voided") return { success: false, error: "Already voided" };
-
-    const { data: lineItems } = await supabase
-      .from("invoice_line_items")
-      .select("product_id, quantity")
-      .eq("processed_invoice_id", processedInvoice.id)
-      .eq("status", "processed");
-
-    let restored = 0;
-    if (lineItems?.length) {
-      for (const item of lineItems) {
-        if (item.product_id) {
-          const { data: rpcResult } = await supabase
-            .rpc("zoho_restore_stock", {
-              p_product_id: item.product_id,
-              p_qty: item.quantity,
-              p_invoice_id: data.invoice_id,
-            })
-            .single<{ success: boolean }>();
-          if (rpcResult?.success) restored++;
-        }
-      }
-    }
-
-    await supabase
-      .from("processed_invoices")
-      .update({ status: "voided", updated_at: new Date().toISOString() })
-      .eq("id", processedInvoice.id);
+    const {data: outcome,error} = await supabase.rpc("void_zoho_stock_invoice", data);
+    if (error || !outcome) return {success:false,error:error?.message || "Invoice reversal failed"};
+    const restored = outcome.itemsRestored;
 
     await logSync(supabase, {
       sync_type: "manual",
@@ -1260,10 +1001,18 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const startTime = Date.now();
-
+    let claimed=false;
+    let submitted=false;
     try {
+      // Resolve the sale from the authenticated branch before any remote action.
+      const {data:verified,error:accessError}=await (context.supabase as any).from("sales_entries")
+        .select("id,branch_id,quantity,sale_date,reference_no,status,unit_price,products!inner(name,sku,zoho_item_id)")
+        .eq("id",data.sale_id).eq("branch_id",data.branch_id).single();
+      if(accessError||!verified||verified.status!=="confirmed"||!verified.products)throw new Error("Invoice unavailable in the active branch");
+      data={sale_id:verified.id,branch_id:verified.branch_id,quantity:verified.quantity,sale_date:verified.sale_date,reference_no:verified.reference_no,
+        product_name:verified.products.name,sku:verified.products.sku,zoho_item_id:verified.products.zoho_item_id,product_rate:Number(verified.unit_price)};
       // Check if already synced (check both sales_entries and sync queue)
       const { data: existingSale } = (await supabase
         .from("sales_entries" as any)
@@ -1298,14 +1047,12 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
         };
       }
 
-      // Mark as syncing in sync queue
-      await (supabase as any)
-        .rpc("update_zoho_sync_status", {
-          p_sale_id: data.sale_id,
-          p_status: "syncing",
-        })
-        .catch(() => {});
-
+      // A failed claim must stop the request before it creates an external invoice.
+      const {error:queueError}=await (supabase as any).rpc("update_zoho_sync_status",{
+        p_sale_id:data.sale_id,p_status:"syncing"
+      });
+      if(queueError)throw new Error("Invoice sync unavailable");
+      claimed=true;
       // Load credentials
       const creds = await loadCredentials(supabase);
       const accessToken = await getZohoAccessToken(
@@ -1316,7 +1063,8 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
       );
 
       // Find or create customer
-      const customerName = data.branch_name || "Branch";
+      const {data:branch}=await context.supabase.from("branches").select("name").eq("id",verified.branch_id).single();
+      const customerName = branch?.name || "Branch";
       const customerId = await findOrCreateZohoCustomer(
         accessToken,
         creds.orgId ?? "",
@@ -1344,6 +1092,7 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
         notes: `Synced from Branch Keeper — Sale ID: ${data.sale_id}`,
       };
 
+      submitted=true;
       const invoiceRes = await fetch(
         `${getZohoBaseUrl(creds.domain)}/books/v3/invoices?organization_id=${creds.orgId}`,
         {
@@ -1357,8 +1106,8 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
       );
 
       if (!invoiceRes.ok) {
-        const body = await invoiceRes.text();
-        throw new Error(`Zoho invoice creation failed (${invoiceRes.status}): ${body}`);
+        submitted=invoiceRes.status>=500;
+        throw new Error(`Zoho invoice creation failed (${invoiceRes.status})`);
       }
 
       const invoiceData = (await invoiceRes.json()) as ZohoCreateInvoiceResponse;
@@ -1366,15 +1115,16 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
       const zohoInvoiceNumber = invoiceData.invoice.invoice_number;
 
       // Mark as synced
-      await (supabase as any).rpc("mark_invoice_zoho_synced", {
+      const {error:saveError}=await (supabase as any).rpc("mark_invoice_zoho_synced", {
         p_sale_id: data.sale_id,
         p_zoho_invoice_id: zohoInvoiceId,
         p_zoho_invoice_number: zohoInvoiceNumber,
       });
 
+      if(saveError)throw new Error("Reconcile the external invoice before retrying.");
       // Log success
       await logSync(supabase, {
-        sync_type: "invoice_push",
+        sync_type: "manual",
         status: "success",
         invoices_processed: 1,
         details: {
@@ -1398,7 +1148,7 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
       const errorMsg = err instanceof Error ? err.message : String(err);
 
       // Mark as failed
-      await (supabase as any)
+      if(claimed && !submitted)await (supabase as any)
         .rpc("mark_invoice_zoho_failed", {
           p_sale_id: data.sale_id,
           p_error_message: errorMsg,
@@ -1407,7 +1157,7 @@ export const pushInvoiceToZoho = createServerFn({ method: "POST" })
 
       // Log failure
       await logSync(supabase, {
-        sync_type: "invoice_push",
+        sync_type: "manual",
         status: "error",
         invoices_processed: 0,
         errors: [errorMsg],
@@ -1436,7 +1186,7 @@ export const retryZohoSync = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     // Load the sale with product info
     const { data: sale, error: saleErr } = (await supabase
@@ -1458,14 +1208,6 @@ export const retryZohoSync = createServerFn({ method: "POST" })
     if (syncTask?.status === "synced" && syncTask?.zoho_invoice_id) {
       throw new Error("Invoice already synced to Zoho");
     }
-
-    // Log retry activity
-    await (supabase as any)
-      .rpc("update_zoho_sync_status", {
-        p_sale_id: data.sale_id,
-        p_status: "syncing",
-      })
-      .catch(() => {});
 
     // Load branch name
     const { data: branch } = await supabase
@@ -1501,7 +1243,7 @@ export const getOutboundInvoices = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
 
     let q = (supabase as any)
       .from("sales_entries")
@@ -1536,7 +1278,7 @@ export const getOutboundInvoices = createServerFn({ method: "GET" })
 
 // ── Internal: Log Sync ──────────────────────────────────────
 async function logSync(
-  supabase: ReturnType<typeof getSupabaseAdmin>,
+  supabase: SupabaseClient<Database>,
   data: {
     sync_type: string;
     status: string;
@@ -1568,7 +1310,7 @@ export const getZohoWebhookLogs = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     let q = (supabase as any)
       .from("zoho_webhook_log")
       .select("*")
@@ -1585,7 +1327,7 @@ export const getZohoWebhookStats = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const { data: logs, error } = await (supabase as any)
       .from("zoho_webhook_log")
       .select("status, products_processed, total_quantity_deducted");
@@ -1610,11 +1352,12 @@ export const retryZohoWebhook = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
-    const { data: result, error } = await supabase.rpc("retry_zoho_webhook", {
+    const supabase = context.serverDb;
+    const { data: result, error } = await (supabase as any).rpc("retry_zoho_webhook", {
       p_log_id: data.log_id,
     });
     if (error) throw error;
+    if (result?.success === false) throw new Error(result.error || "Webhook needs review");
     return result;
   });
 
@@ -1625,8 +1368,8 @@ export const reverseZohoInvoice = createServerFn({ method: "POST" })
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
     await assertNotMaintenance(context.supabase);
 
-    const supabase = getSupabaseAdmin();
-    const { data: result, error } = await supabase.rpc("reverse_zoho_invoice", {
+    const supabase = context.serverDb;
+    const { data: result, error } = await (supabase as any).rpc("reverse_zoho_invoice", {
       p_zoho_invoice_id: data.zoho_invoice_id,
     });
     if (error) throw error;
@@ -1648,8 +1391,8 @@ export const processZohoInvoiceManual = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     await requireRole(context.supabase, context.userId, ["manager"]);
 
-    const supabase = getSupabaseAdmin();
-    const { data: result, error } = await supabase.rpc("process_zoho_invoice", {
+    const supabase = context.serverDb;
+    const { data: result, error } = await (supabase as any).rpc("process_zoho_invoice", {
       p_zoho_invoice_id: data.zoho_invoice_id,
       p_zoho_invoice_number: data.zoho_invoice_number ?? null,
       p_items: JSON.stringify(data.items),
@@ -1666,7 +1409,7 @@ export const getWebhookEndpointUrl = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await requireRole(context.supabase, context.userId, ["manager", "accounts"]);
 
-    const supabase = getSupabaseAdmin();
+    const supabase = context.serverDb;
     const { data: config } = await supabase
       .from("zoho_config")
       .select("organization_id")
@@ -1674,14 +1417,9 @@ export const getWebhookEndpointUrl = createServerFn({ method: "GET" })
       .single();
     const orgId = (config as any)?.organization_id ?? "YOUR_ORG_ID";
     return {
-      url: `https://${supabase.supabaseUrl.replace("https://", "")}/functions/v1/zoho-webhook`,
-      instructions: [
-        "1. Go to Zoho Books → Settings → Integrations → Webhooks",
-        "2. Add a new webhook with the URL above",
-        "3. Select events: Invoice Created, Invoice Updated, Invoice Voided",
-        "4. Set the webhook secret in Supabase: supabase secrets set ZOHO_WEBHOOK_SECRET=your_secret",
-        "5. Copy the same secret to the Zoho webhook configuration if supported",
-      ],
+      url: process.env.APP_ORIGIN && process.env.ZOHO_WEBHOOK_SECRET && process.env.ZOHO_WEBHOOK_BRANCH_ID
+        ? new URL("/api/zoho/webhook",process.env.APP_ORIGIN).href : "Configure the webhook on the server",
+      instructions: ["Send invoice events with the x-zoho-webhook-token header and organization ID."],
       org_id: orgId,
     };
   });

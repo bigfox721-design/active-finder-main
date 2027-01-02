@@ -1,9 +1,6 @@
-import { useCallback } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useBranch } from "./useBranch";
-import { useRawMaterials } from "./useRawMaterials";
-import { useCreateActivityLog } from "./useActivityLog";
 
 export type MaterialTransfer = {
   id: string;
@@ -13,7 +10,7 @@ export type MaterialTransfer = {
   product_name: string | null;
   raw_material_id: string | null;
   quantity: number;
-  status: "pending" | "in_transit" | "completed" | "cancelled";
+  status: "pending" | "requested" | "in_transit" | "completed" | "cancelled";
   notes: string | null;
   requested_by: string | null;
   completed_by: string | null;
@@ -29,11 +26,11 @@ export const useMaterialTransfers = () => {
     queryKey: ["material_transfers", branchId],
     enabled: !!branchId,
     queryFn: async () => {
-      let q = (supabase as any)
+      const q = (supabase as any)
         .from("material_transfers")
         .select("*, source:source_branch_id(name), dest:dest_branch_id(name)")
         .order("created_at", { ascending: false });
-      if (branchId) q = q.or(`source_branch_id.eq.${branchId},dest_branch_id.eq.${branchId}`);
+      // The API restricts this query to the caller's sending or receiving branch.
       const { data, error } = await q;
       if (error) throw error;
       return data as any[];
@@ -91,12 +88,6 @@ export const useUpdateTransferStatus = () => {
 
 export const useCreateMaterialRequest = () => {
   const qc = useQueryClient();
-  const logActivity = useCreateActivityLog();
-  const { data: rawMaterials } = useRawMaterials();
-  const materialName = useCallback(
-    (id: string) => rawMaterials?.find((m) => m.id === id)?.name ?? "Unknown",
-    [rawMaterials],
-  );
   return useMutation({
     mutationFn: async (input: {
       raw_material_id: string;
@@ -105,7 +96,8 @@ export const useCreateMaterialRequest = () => {
       requested_from_branch_id: string;
       notes?: string;
     }) => {
-      const { data, error } = await supabase.rpc("create_material_request", {
+      const { data, error } = await (supabase as any).rpc("create_material_request", {
+        p_idempotency_key: crypto.randomUUID(),
         p_raw_material_id: input.raw_material_id,
         p_quantity: input.quantity,
         p_requesting_branch_id: input.requesting_branch_id,
@@ -115,24 +107,18 @@ export const useCreateMaterialRequest = () => {
       if (error) throw error;
       return data;
     },
-    onSuccess: (_data, input) => {
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["material_transfers"] });
-      logActivity.mutate({
-        branch_id: input.requesting_branch_id,
-        action: "transfer_init",
-        description: `Material requested: ${materialName(input.raw_material_id)} x${input.quantity}`,
-      });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
     },
   });
 };
 
 export const useFulfillMaterialRequest = () => {
   const qc = useQueryClient();
-  const logActivity = useCreateActivityLog();
-  const { branchId } = useBranch();
   return useMutation({
     mutationFn: async (transferId: string) => {
-      const { data, error } = await supabase.rpc("fulfill_material_request", {
+      const { data, error } = await (supabase as any).rpc("fulfill_material_request", {
         p_transfer_id: transferId,
       });
       if (error) throw error;
@@ -140,23 +126,23 @@ export const useFulfillMaterialRequest = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["inventory_logs"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["material_requirements"] });
       qc.invalidateQueries({ queryKey: ["material_transfers"] });
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "transfer_complete",
-        description: "Material request fulfilled and sent",
-      });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
     },
   });
 };
 
 export const useCancelMaterialRequest = () => {
   const qc = useQueryClient();
-  const logActivity = useCreateActivityLog();
-  const { branchId } = useBranch();
   return useMutation({
     mutationFn: async (transferId: string) => {
-      const { data, error } = await supabase.rpc("cancel_material_request", {
+      const { data, error } = await (supabase as any).rpc("cancel_material_request", {
         p_transfer_id: transferId,
       });
       if (error) throw error;
@@ -164,12 +150,14 @@ export const useCancelMaterialRequest = () => {
     },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["raw_inventory"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock"] });
+      qc.invalidateQueries({ queryKey: ["inventory_logs"] });
+      qc.invalidateQueries({ queryKey: ["stock_history"] });
+      qc.invalidateQueries({ queryKey: ["raw_material_stock_bom"] });
+      qc.invalidateQueries({ queryKey: ["low_stock_materials"] });
+      qc.invalidateQueries({ queryKey: ["material_requirements"] });
       qc.invalidateQueries({ queryKey: ["material_transfers"] });
-      logActivity.mutate({
-        branch_id: branchId ?? undefined,
-        action: "transfer_init",
-        description: "Material request cancelled",
-      });
+      qc.invalidateQueries({ queryKey: ["activity_logs"] });
     },
   });
 };

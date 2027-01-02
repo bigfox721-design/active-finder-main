@@ -1,12 +1,5 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { ProtectedRoute } from "@/components/ProtectedRoute";
-import QcApprovals from "@/pages/QcApprovals";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 
 export const Route = createFileRoute("/qc-approvals")({
-  head: () => ({ meta: [{ title: "QC Approvals — Branch Keeper" }] }),
-  component: () => (
-    <ProtectedRoute roles={["manager"]}>
-      <QcApprovals />
-    </ProtectedRoute>
-  ),
+  beforeLoad: () => { throw redirect({ to: "/quality-status", replace: true }); },
 });

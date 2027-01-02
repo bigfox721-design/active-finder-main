@@ -134,7 +134,7 @@ export const useSaveProductInventory = () => {
       logActivity.mutate({
         action: "inventory_adjust",
         description: `Product inventory updated: ${input.product_name} — Plan: ${input.plan_qty}, Actual: ${input.actual_complete_qty}, Stock: ${input.stock_qty}`,
-        branch_id: branchId,
+        branch_id: branchId ?? undefined,
         product_id: input.product_id,
       });
     },
@@ -185,7 +185,7 @@ export const useSaveAccessoryInventory = () => {
       logActivity.mutate({
         action: "inventory_adjust",
         description: `Accessory inventory updated — Plan: ${input.plan_qty}, Actual: ${input.actual_complete_qty}, Stock: ${input.stock_qty}`,
-        branch_id: branchId,
+        branch_id: branchId ?? undefined,
       });
     },
   });

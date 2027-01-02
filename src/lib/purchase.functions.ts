@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { requireRole } from "@/integrations/supabase/role-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 import type { UserRole } from "@/lib/types";
 
 /**
@@ -13,7 +12,6 @@ import type { UserRole } from "@/lib/types";
  * server functions, which re-check role, branch and purchase-order ownership.
  */
 
-const admin = supabaseAdmin as unknown as SupabaseClient;
 
 export const SUPPLIER_BILL_BUCKET = "supplier-invoices";
 const SUPPLIER_BILL_ROLES = [
@@ -75,26 +73,9 @@ async function assertPurchaseBranchAccess(
   if (data !== true) throw new Error("You do not have access to this branch.");
 }
 
-function newFileUuid(): string {
-  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
-    return crypto.randomUUID();
-  }
-  const bytes = new Uint8Array(16);
-  crypto.getRandomValues(bytes);
-  bytes[6] = (bytes[6] & 0x0f) | 0x40;
-  bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-}
 
 type AllowedMime = "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
 
-const MIME_TO_EXT: Record<AllowedMime, string> = {
-  "application/pdf": "pdf",
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-};
 
 function resolveDeclaredMime(
   rawMime: string | null | undefined,
@@ -189,7 +170,8 @@ export const uploadPurchaseBillDocumentServer = createServerFn({ method: "POST" 
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const userDb = supabase as unknown as SupabaseClient;
     await assertPurchaseRole(supabase, userId);
 
@@ -236,44 +218,17 @@ export const uploadPurchaseBillDocumentServer = createServerFn({ method: "POST" 
       throw new Error("The selected file content does not match its document type.");
     }
 
-    const ext = MIME_TO_EXT[declaredMime];
-    const path = `${po.branch_id}/${po.id}/${newFileUuid()}.${ext}`;
-
-    const body = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer;
-
-    const { error: uploadError } = await admin.storage
-      .from(SUPPLIER_BILL_BUCKET)
-      .upload(path, body, {
-        contentType: declaredMime,
-        upsert: false,
-        cacheControl: "3600",
-      });
-
-    if (uploadError) {
-      console.error("[purchase] Could not store bill document:", uploadError.message);
-      throw new Error("Could not upload the bill document. Please try again.");
-    }
-
     const { data: recorded, error: rpcError } = await userDb.rpc("record_purchase_order_bill", {
       p_po_id: data.poId,
       p_supplier_bill_number: data.supplierBillNumber,
       p_bill_date: data.billDate,
       p_bill_amount: data.billAmount,
-      p_document_path: path,
+      p_content_base64: Buffer.from(bytes).toString("base64"),
+      p_mime_type: declaredMime,
       p_remarks: data.remarks ?? null,
     });
 
-    if (rpcError) {
-      // Do not leave an unreferenced document behind if the bill was rejected.
-      const { error: cleanupError } = await admin.storage.from(SUPPLIER_BILL_BUCKET).remove([path]);
-      if (cleanupError) {
-        console.error("[purchase] Could not clean up rejected bill upload:", cleanupError.message);
-      }
-      throw new Error(errorText(rpcError, "Could not record the supplier bill."));
-    }
+    if (rpcError) throw new Error(errorText(rpcError, "Could not record the supplier bill."));
 
     const rawBill = (recorded && typeof recorded === "object" ? recorded : {}) as Record<
       string,
@@ -299,7 +254,7 @@ export const uploadPurchaseBillDocumentServer = createServerFn({ method: "POST" 
         document_path: billText(rawBill.document_path),
         message: billText(rawBill.message),
       },
-      documentPath: path,
+      documentPath: billText(rawBill.document_path),
       fileName: data.fileName,
       mimeType: declaredMime,
       sizeBytes: bytes.byteLength,
@@ -332,7 +287,8 @@ export const uploadPurchaseOrderBillServer = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     const userDb = supabase as unknown as SupabaseClient;
     await assertPurchaseWriteRole(supabase, userId);
 
@@ -385,27 +341,6 @@ export const uploadPurchaseOrderBillServer = createServerFn({ method: "POST" })
       throw new Error("The selected file content does not match its document type.");
     }
 
-    const ext = MIME_TO_EXT[declaredMime];
-    const path = `${po.branch_id}/${po.id}/${newFileUuid()}.${ext}`;
-
-    const body = bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer;
-
-    const { error: uploadError } = await admin.storage
-      .from(SUPPLIER_BILL_BUCKET)
-      .upload(path, body, {
-        contentType: declaredMime,
-        upsert: false,
-        cacheControl: "3600",
-      });
-
-    if (uploadError) {
-      console.error("[purchase] Could not store bill document:", uploadError.message);
-      throw new Error("Could not upload the bill document. Please try again.");
-    }
-
     const { data: recorded, error: rpcError } = await userDb.rpc(
       "record_multi_item_purchase_order_bill",
       {
@@ -413,18 +348,13 @@ export const uploadPurchaseOrderBillServer = createServerFn({ method: "POST" })
         p_supplier_bill_number: data.supplierBillNumber,
         p_bill_date: data.billDate,
         p_bill_amount: data.billAmount,
-        p_document_path: path,
+        p_content_base64: Buffer.from(bytes).toString("base64"),
+        p_mime_type: declaredMime,
         p_remarks: data.remarks ?? null,
       },
     );
 
-    if (rpcError) {
-      const { error: cleanupError } = await admin.storage.from(SUPPLIER_BILL_BUCKET).remove([path]);
-      if (cleanupError) {
-        console.error("[purchase] Could not clean up rejected bill upload:", cleanupError.message);
-      }
-      throw new Error(errorText(rpcError, "Could not record the supplier bill."));
-    }
+    if (rpcError) throw new Error(errorText(rpcError, "Could not record the supplier bill."));
 
     const rawBill = (recorded && typeof recorded === "object" ? recorded : {}) as Record<
       string,
@@ -450,7 +380,7 @@ export const uploadPurchaseOrderBillServer = createServerFn({ method: "POST" })
         document_path: billText(rawBill.document_path),
         message: billText(rawBill.message),
       },
-      documentPath: path,
+      documentPath: billText(rawBill.document_path),
       fileName: data.fileName,
       mimeType: declaredMime,
       sizeBytes: bytes.byteLength,
@@ -496,7 +426,8 @@ export const getSupplierBillDocumentUrlServer = createServerFn({ method: "POST" 
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ billId: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { supabase, userId, serverDb } = context;
+    const admin = serverDb as unknown as SupabaseClient;
     await assertPurchaseRole(supabase, userId);
 
     const { data: billRow, error: billError } = await admin

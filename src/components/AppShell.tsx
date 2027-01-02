@@ -83,7 +83,7 @@ const SECTION_ITEM_ORDER: Record<NavSection, readonly string[]> = {
     "Stocks",
     "Suppliers",
   ],
-  QUALITY: ["Quality Status", "Quality Checks", "QC Approvals"],
+  QUALITY: ["Quality Status", "Quality Checks"],
   "SALES & ACCOUNTS": ["Incoming POs", "Sales"],
   "MASTER DATA": ["Products", "Bill of Materials", "Raw Materials", "Accessories", "Branches"],
   "MONITORING & AUDIT": ["TV Mode", "Activity Status", "History"],
@@ -179,13 +179,6 @@ const allLinks: NavItem[] = [
     label: "Quality Checks",
     icon: ClipboardCheck,
     roles: ["quality"],
-    section: "QUALITY",
-  },
-  {
-    to: "/qc-approvals",
-    label: "QC Approvals",
-    icon: ShieldCheck,
-    roles: ["manager"],
     section: "QUALITY",
   },
   {
@@ -352,9 +345,10 @@ export const AppShell = ({ children }: { children: ReactNode }) => {
   const logout = async () => {
     const userEmail = user?.email;
     const userId = user?.id;
-    (supabase as any)
+    await (supabase as any)
       .from("activity_logs")
       .insert({
+        branch_id: authoritativeBranchId,
         action: "user_logout",
         description: `User logged out: ${userEmail ?? "Unknown"}`,
         user_id: userId ?? null,

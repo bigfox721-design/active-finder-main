@@ -169,7 +169,11 @@ function matchesProfile(saved: ExistingUser | null, expected: ProfileInput): boo
   );
 }
 
-async function saveProfile(admin: SupabaseClient, profile: ProfileInput): Promise<boolean> {
+async function saveProfile(admin: SupabaseClient, profile: ProfileInput, hasProfileTrigger:boolean): Promise<boolean> {
+  if(!hasProfileTrigger){
+    const inserted=await admin.from("users").insert(profile).select(profileColumns).single();
+    return !inserted.error && matchesProfile((inserted.data as ExistingUser) ?? null,profile);
+  }
   const { id, ...fields } = profile;
   // Complete only the newly created trigger default; a concurrent assignment wins.
   const updated = await admin
@@ -217,6 +221,10 @@ async function handleExistingAuth(
   }
   if (
     !account.email_confirmed_at ||
+    account.is_anonymous ||
+    account.is_sso_user ||
+    ("mfa_required" in account && account.mfa_required) ||
+    ("has_password" in account && !account.has_password) ||
     account.deleted_at ||
     (account.banned_until && Date.parse(account.banned_until) > Date.now())
   ) {
@@ -254,6 +262,7 @@ export async function processUserRequest(
   admin: SupabaseClient,
   callerRole: string | null,
   payload: CreateUserRequest,
+  hasProfileTrigger=true,
 ): Promise<UserOperationResult> {
   try {
     if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
@@ -298,7 +307,7 @@ export async function processUserRequest(
     if (email.length > 255 || !EMAIL_REGEX.test(email)) {
       return result(400, { error: "Enter a valid email address", code: "INVALID_EMAIL" });
     }
-    if (!lookupOnly && !restoring && (password.length < 6 || password.length > 72)) {
+    if (!lookupOnly && !restoring && (password.length < 6 || new TextEncoder().encode(password).length > 72)) {
       return result(400, { error: "Password must be 6 to 72 characters", code: "WEAK_PASSWORD" });
     }
     if (!(ALLOWED_USER_ROLES as readonly string[]).includes(role)) {
@@ -422,11 +431,12 @@ export async function processUserRequest(
       return result(400, { error: authError.message, code: "AUTH_CREATE_FAILED" });
     }
 
-    const saved = await saveProfile(admin, { id: authData.user.id, ...fields });
+    const saved = await saveProfile(admin, { id: authData.user.id, ...fields },hasProfileTrigger);
     if (!saved) {
       return result(500, {
-        error:
-          "Sign-in created, but the assigned profile could not be verified. Refresh the list and review the account before retrying.",
+        error: hasProfileTrigger
+          ? "Sign-in created, but the assigned profile could not be verified. Refresh the list and review the account before retrying."
+          : "Account creation was rolled back because the profile could not be verified.",
         code: "PROFILE_SAVE_FAILED",
       });
     }

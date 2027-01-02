@@ -53,12 +53,14 @@ export default function ManagerOverridePage() {
   const createLog = useCreateActivityLog();
 
   const { data: users = [] } = useQuery({
-    queryKey: ["all_users"],
+    queryKey: ["all_users",branchId],
+    enabled: !!branchId,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
         .from("users")
         .select("id, name, email, role")
-        .eq("role", "user");
+        .eq("role", "user")
+        .eq("branch_id",branchId);
       if (error) throw error;
       return data as AppUser[];
     },

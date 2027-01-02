@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { supabaseAdmin } from "@/integrations/supabase/client.server";
 
 const BUSINESS_BUCKETS = [
   "incoming-production-orders",
@@ -48,7 +47,7 @@ export function extractQcPhotoPath(value: unknown): string | null {
   }
 }
 
-async function listAllObjects(bucket: string, prefix = ""): Promise<string[]> {
+async function listAllObjects(supabaseAdmin: import("@supabase/supabase-js").SupabaseClient,bucket: string, prefix = ""): Promise<string[]> {
   const results: string[] = [];
   let offset = 0;
   while (true) {
@@ -63,7 +62,7 @@ async function listAllObjects(bucket: string, prefix = ""): Promise<string[]> {
       if (item.id) {
         results.push(fullPath);
       } else {
-        const nested = await listAllObjects(bucket, fullPath);
+        const nested = await listAllObjects(supabaseAdmin,bucket, fullPath);
         results.push(...nested);
       }
     }
@@ -84,7 +83,7 @@ export const getClearAllDataPreflight = createServerFn({ method: "GET" })
 
     const storageCounts: Record<string, number> = {};
     for (const bucket of BUSINESS_BUCKETS) {
-      const files = await listAllObjects(bucket);
+      const files = await listAllObjects(context.serverDb,bucket);
       storageCounts[bucket] = files.length;
     }
 
@@ -283,7 +282,7 @@ export const clearAllData = createServerFn({ method: "POST" })
 
       // Storage cleanup: delete only approved manifest paths.
       for (const bucket of BUSINESS_BUCKETS) {
-        const allObjects = await listAllObjects(bucket);
+        const allObjects = await listAllObjects(context.serverDb,bucket);
         const approvedPaths = allObjects.filter((p) => approved.has(`${bucket}/${p}`));
 
         for (let i = 0; i < approvedPaths.length; i += 100) {
@@ -304,7 +303,7 @@ export const clearAllData = createServerFn({ method: "POST" })
             }
 
             const chunk = approvedPaths.slice(i, i + 100);
-            const { error: delErr } = await supabaseAdmin.storage
+            const { error: delErr } = await context.serverDb.storage
               .from(bucket)
               .remove(chunk);
             if (delErr) {
@@ -344,7 +343,7 @@ export const clearAllData = createServerFn({ method: "POST" })
           .filter((m) => m.bucket === bucket)
           .map((m) => m.path);
         if (approvedPaths.length === 0) continue;
-        const remaining = await listAllObjects(bucket);
+        const remaining = await listAllObjects(context.serverDb,bucket);
         for (const p of approvedPaths) {
           if (remaining.includes(p)) {
             leftovers.push({ bucket, path: p, error: "still present after cleanup" });
@@ -356,7 +355,7 @@ export const clearAllData = createServerFn({ method: "POST" })
       const leftovers2: ClearAllDataStorageFailure[] = [];
       const bucketVerification: Record<string, { approvedRemaining: number; totalRemaining: number }> = {};
       for (const bucket of BUSINESS_BUCKETS) {
-        const remaining = await listAllObjects(bucket);
+        const remaining = await listAllObjects(context.serverDb,bucket);
         const approvedRemaining = remaining.filter((p) =>
           approved.has(`${bucket}/${p}`),
         ).length;
@@ -499,7 +498,7 @@ export const retryClearAllDataStorage = createServerFn({ method: "POST" })
     for (const [bucket, paths] of byBucket.entries()) {
       for (let i = 0; i < paths.length; i += 100) {
         const chunk = paths.slice(i, i + 100);
-        const { error: delErr } = await supabaseAdmin.storage.from(bucket).remove(chunk);
+        const { error: delErr } = await context.serverDb.storage.from(bucket).remove(chunk);
         if (delErr) {
           for (const p of chunk) {
             stillFailed.push({ bucket, path: p, error: delErr.message });

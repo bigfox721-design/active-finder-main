@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import nodemailer from "nodemailer";
+import { requireManagerRole } from "@/integrations/supabase/role-middleware";
 
 function smtpPassword(host: string, password: string) {
   if (host.toLowerCase() !== "smtp.gmail.com") return password;
@@ -26,7 +27,9 @@ export const saveSmtpConfig = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => ConfigSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    await requireManagerRole(context.supabase, userId);
+    const supabase = context.serverDb;
     const { error } = await (supabase as any).from("smtp_config").upsert(
       {
         user_id: userId,
@@ -42,7 +45,9 @@ export const saveSmtpConfig = createServerFn({ method: "POST" })
 export const getSmtpConfig = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    await requireManagerRole(context.supabase, userId);
+    const supabase = context.serverDb;
     const { data, error } = await (supabase as any)
       .from("smtp_config")
       .select("smtp_email, smtp_host, smtp_port, smtp_secure")
@@ -56,7 +61,9 @@ export const sendTestEmail = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ to: z.string().trim().email().max(255) }).parse(input))
   .handler(async ({ data, context }) => {
-    const { supabase, userId } = context;
+    const { userId } = context;
+    await requireManagerRole(context.supabase, userId);
+    const supabase = context.serverDb;
     const { data: cfg, error } = await (supabase as any)
       .from("smtp_config")
       .select("smtp_email, smtp_password, smtp_host, smtp_port, smtp_secure")

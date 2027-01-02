@@ -47,7 +47,6 @@ import {
   useBigfoxSignedUrl,
 } from "@/hooks/useBigfoxSalesOrders";
 import {
-  uploadBigfoxInvoicePdf,
   useBigfoxEwayThreshold,
   useBigfoxInvoice,
   useBigfoxInvoiceDocuments,
@@ -154,7 +153,6 @@ async function downloadPdf(signedUrl: string, fileName: string) {
 function DocumentCard({
   invoiceId,
   orderId,
-  branchId,
   type,
   documents,
   canManage,
@@ -163,7 +161,6 @@ function DocumentCard({
 }: {
   invoiceId: string;
   orderId: string;
-  branchId: string;
   type: BigfoxInvoiceDocumentType;
   documents: BigfoxInvoiceDocument[];
   canManage: boolean;
@@ -182,15 +179,11 @@ function DocumentCard({
     if (!file) return;
     setBusy(true);
     try {
-      const uploaded = await uploadBigfoxInvoicePdf(branchId, orderId, type, file);
       await register.mutateAsync({
         invoiceId,
         orderId,
         documentType: type,
-        path: uploaded.path,
-        fileName: uploaded.fileName,
-        sha256: uploaded.sha256,
-        size: uploaded.size,
+        file,
       });
       toast.success(`${INVOICE_DOCUMENT_LABELS[type]} uploaded`);
       setFile(null);
@@ -322,14 +315,12 @@ function DocumentCard({
 function TriplicateInvoiceCard({
   invoice,
   orderId,
-  branchId,
   documents,
   canManage,
   receipt,
 }: {
   invoice: BigfoxSalesOrderInvoice;
   orderId: string;
-  branchId: string;
   documents: BigfoxInvoiceDocument[];
   canManage: boolean;
   receipt: BigfoxInvoiceReceipt | null;
@@ -370,15 +361,11 @@ function TriplicateInvoiceCard({
     if (!file || !canManage) return;
     setBusy(true);
     try {
-      const uploaded = await uploadBigfoxInvoicePdf(branchId, orderId, "triplicate_sealed", file);
       await register.mutateAsync({
         invoiceId: invoice.id,
         orderId,
         documentType: "triplicate_sealed",
-        path: uploaded.path,
-        fileName: uploaded.fileName,
-        sha256: uploaded.sha256,
-        size: uploaded.size,
+        file,
       });
       toast.success("Triplicate Invoice uploaded");
       setFile(null);
@@ -1133,7 +1120,6 @@ export default function BigfoxInvoiceDetailPage() {
                   key={`${invoice.id}-${receipt?.id}-${invoice.invoiced_qty}`}
                   invoice={invoice}
                   orderId={order.id}
-                  branchId={order.branch_id}
                   documents={documents}
                   canManage={canManage}
                   receipt={receipt}
@@ -1143,7 +1129,6 @@ export default function BigfoxInvoiceDetailPage() {
                   key={type}
                   invoiceId={invoice.id}
                   orderId={order.id}
-                  branchId={order.branch_id}
                   type={type}
                   documents={documents}
                   canManage={canManage}

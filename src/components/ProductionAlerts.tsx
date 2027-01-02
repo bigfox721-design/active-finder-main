@@ -68,7 +68,7 @@ export function ProductionAlerts() {
           .map((v) => v.trim())
           .filter(Boolean),
       });
-      if (error) toast.error(error.message);
+      if (error) toast.error(error.message?.trim() || "Could not save notification settings");
       else toast.success("Notification settings saved");
     } finally {
       setBusy(false);

@@ -515,6 +515,9 @@ export default function PurchaseOrderDetail() {
       "raw_material_stock",
       "raw_material_stock_summary",
       "raw_inventory",
+      "stock_history",
+      "material_requirements",
+      "workflow_stats",
     ].forEach((key) => {
       qc.invalidateQueries({ queryKey: [key] });
     });
@@ -577,6 +580,8 @@ export default function PurchaseOrderDetail() {
         throw new Error(`Cannot record ${qty}. Only ${maxRecordable} ${po.unit} can be recorded.`);
       }
       const { data, error } = await db.rpc("receive_po_goods", {
+        p_idempotency_key: crypto.randomUUID(),
+        p_branch_id: branchId,
         p_po_id: po.id,
         p_quantity: qty,
         p_notes: receiptNotes.trim() || null,

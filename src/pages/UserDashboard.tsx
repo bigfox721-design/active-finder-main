@@ -258,10 +258,7 @@ export default function UserDashboard() {
     enabled: !!branchId,
     queryFn: async () => {
       const { data, error } = await (supabase as any)
-        .from("workflow_stats_view")
-        .select("*")
-        .eq("branch_id", branchId!)
-        .single();
+        .rpc("get_production_dashboard_counts", { p_branch_id: branchId });
       if (error) throw error;
       return data;
     },

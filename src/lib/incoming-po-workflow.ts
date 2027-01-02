@@ -28,7 +28,8 @@ export const INCOMING_PO_ORDER_BASE_COLUMNS =
  * additive DDL is pending.
  */
 export const INCOMING_PO_ORDER_LIFECYCLE_COLUMNS =
-  "sent_at, sent_by, sales_order_id, sales_order_number";
+  "sent_at, sent_by, sales_order_id, sales_order_number, edit_count, revision_no, revision_of, " +
+  "revision_source_id, baseline_document_id, baseline_file_name, rejection_reason";
 
 export const INCOMING_PO_ORDER_COLUMNS =
   `${INCOMING_PO_ORDER_BASE_COLUMNS}, ${INCOMING_PO_ORDER_LIFECYCLE_COLUMNS}`;

@@ -10,7 +10,7 @@ export const INCOMING_PO_MAX_BYTES = 25 * 1024 * 1024;
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type JsonRecord = Record<string, any>;
 
-export type IncomingPoStatus = "draft" | "sent" | "rejected";
+export type IncomingPoStatus = "draft" | "sent" | "rejected" | "confirmed";
 export type IncomingPoExtractionStatus =
   | "pending"
   | "extracted"
